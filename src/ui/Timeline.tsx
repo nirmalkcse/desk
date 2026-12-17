@@ -5,7 +5,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Pe } from 'react'
 import { addDays, dateOf, daysBetween, formatDue, MONTHS, todayKey } from '../lib/dates'
 import { grouped } from '../lib/query'
-import { cardById, cardsOf, colsOf, thingById, undo, updateCard, useAppState } from '../lib/store'
+import { cardById, cardsOf, thingById, undo, updateCard } from '../lib/store'
+import { onSheet, sheetOn, Trace, useSeen } from './trace'
 import { membersOf, useSync } from '../lib/sync'
 import type { Card, ID } from '../lib/types'
 import { feel } from '../lib/feel'
@@ -17,8 +18,11 @@ const ROW = 36, HEAD = 30, ZOOM: [string, number][] = [['Weeks', 26], ['Months',
 type Drag = { id: ID; how: 'move' | 'start' | 'end'; x: number; by: number }
 const span = (c: Card): [string, string] | null => (c.due ? [c.start && c.start <= c.due ? c.start : c.due, c.due] : c.start ? [c.start, c.start] : null)
 
-export function Timeline({ spaceId }: { spaceId: ID }) {
-  useSync(); const s = useAppState(), shown = useShown(s, spaceId), look = useLook(spaceId), [zoom, setZoom] = useState(0), px = ZOOM[zoom][1], today = todayKey(), box = useRef<HTMLDivElement>(null), [drag, setDrag] = useState<Drag | null>(null), moved = useRef(false)
+export function Timeline({ spaceId }: { spaceId: ID }) { return <Trace space={spaceId}><TimelineIn spaceId={spaceId} /></Trace> }
+/** For real, or on the sheet that's lying here. */
+const change = (id: ID, p: { due?: string | null; start?: string | null }) => onSheet(id, p) || (updateCard(id, p), false)
+function TimelineIn({ spaceId }: { spaceId: ID }) {
+  useSync(); const s = useSeen(), changed = sheetOn(spaceId)?.data.cards as Record<ID, unknown> | undefined, shown = useShown(s, spaceId), look = useLook(spaceId), [zoom, setZoom] = useState(0), px = ZOOM[zoom][1], today = todayKey(), box = useRef<HTMLDivElement>(null), [drag, setDrag] = useState<Drag | null>(null), moved = useRef(false)
   const sp = s.spaces.find(x => x.id === spaceId), team = sp?.mode === 'team'
   const { rows, loose, from, days, at } = useMemo(() => {
     const all = cardsOf(s, spaceId).filter(shown), dated = all.filter(c => span(c)).sort((a, b) => (span(a)![0] + span(a)![1] < span(b)![0] + span(b)![1] ? -1 : 1)), loose = all.filter(c => !span(c) && !c.doneAt)
@@ -37,7 +41,7 @@ export function Timeline({ spaceId }: { spaceId: ID }) {
   const shift = (c: Card, d: Drag): [string, string] => { const [a, b] = span(c)!, n = d.by; return d.how === 'move' ? [addDays(a, n), addDays(b, n)] : d.how === 'start' ? [addDays(a, n) > b ? b : addDays(a, n), b] : [a, addDays(b, n) < a ? a : addDays(b, n)] }
   const down = (e: Pe, c: Card, how: Drag['how']) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); moved.current = false; setDrag({ id: c.id, how, x: e.clientX, by: 0 }) }
   const move = (e: Pe) => { if (!drag) return; const by = Math.round((e.clientX - drag.x) / px); if (Math.abs(e.clientX - drag.x) > 4) moved.current = true; if (by !== drag.by) { setDrag({ ...drag, by }); feel('tap') } }
-  const up = (c: Card) => { if (!drag) return; if (drag.by) { const [a, b] = shift(c, drag); updateCard(c.id, { due: b, start: a === b && !c.start ? null : a }); feel('drop'); toast(`${c.title || 'Untitled'} · ${a === b ? formatDue(b) : `${formatDue(a)} to ${formatDue(b)}`}`, undo) } else if (!moved.current) setUI({ card: c.id }); setDrag(null) }
+  const up = (c: Card) => { if (!drag) return; if (drag.by) { const [a, b] = shift(c, drag); const traced = change(c.id, { due: b, start: a === b && !c.start ? null : a }); feel('drop'); if (!traced) toast(`${c.title || 'Untitled'} · ${a === b ? formatDue(b) : `${formatDue(a)} to ${formatDue(b)}`}`, undo) } else if (!moved.current) setUI({ card: c.id }); setDrag(null) }
 
   const marks = useMemo(() => { const out: { x: number; label: string; big: boolean }[] = []; for (let i = 0; i < days; i++) { const k = addDays(from, i), d = dateOf(k); if (d.getDate() === 1) out.push({ x: i * px, label: MONTHS[d.getMonth()].slice(0, px < 5 ? 1 : undefined) + (d.getMonth() ? '' : ` ${d.getFullYear()}`), big: true }); else if (px > 15 && d.getDay() === 1) out.push({ x: i * px, label: String(d.getDate()), big: false }) } return out }, [from, days, px])
   const seen = rows.slice(win[0], win[1]), colour = (c: Card) => (c.labels.length ? lab(c.labels[0]) : sp ? lab(sp.color) : 'var(--lake)')
@@ -54,15 +58,14 @@ export function Timeline({ spaceId }: { spaceId: ID }) {
           {seen.map((r, k) => { const i = win[0] + k, y = HEAD + i * ROW
             if (!('id' in r)) return <div key={'h' + r.head} className="tl-h" style={{ top: y }}><span>{r.head}<small className="num">{r.n}</small></span></div>
             const [a, b] = drag?.id === r.id ? shift(r, drag) : span(r)!, x = X(a), w = Math.max(px, X(b) - x + px), tiny = w < 120
-            return <div key={r.id} data-card-id={r.id} className={'tl-b' + (r.doneAt ? ' done' : '') + (drag?.id === r.id ? ' drag' : '') + (isBlocked(s, r) ? ' wait' : '') + (!r.doneAt && r.due && r.due < today ? ' late' : '')} style={{ top: y + 4, left: x, width: w, '--c': colour(r) } as React.CSSProperties} role="button" tabIndex={0} aria-label={`${r.title}, ${formatDue(a)} to ${formatDue(b)}`}
+            return <div key={r.id} data-card-id={r.id} className={'tl-b' + (r.doneAt ? ' done' : '') + (drag?.id === r.id ? ' drag' : '') + (isBlocked(s, r) ? ' wait' : '') + (changed?.[r.id] ? ' moved' : '') + (!r.doneAt && r.due && r.due < today ? ' late' : '')} style={{ top: y + 4, left: x, width: w, '--c': colour(r) } as React.CSSProperties} role="button" tabIndex={0} aria-label={`${r.title}, ${formatDue(a)} to ${formatDue(b)}`}
               onPointerDown={e => down(e, r, 'move')} onPointerUp={() => up(r)} onPointerCancel={() => setDrag(null)}
-              onKeyDown={e => { const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (e.key === 'Enter') setUI({ card: r.id }); if (n) { e.preventDefault(); updateCard(r.id, e.shiftKey ? { due: addDays(b, n) < a ? a : addDays(b, n), start: r.start ?? a } : { due: addDays(b, n), start: r.start ? addDays(a, n) : null }) } }}>
+              onKeyDown={e => { const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (e.key === 'Enter') setUI({ card: r.id }); if (n) { e.preventDefault(); change(r.id, e.shiftKey ? { due: addDays(b, n) < a ? a : addDays(b, n), start: r.start ?? a } : { due: addDays(b, n), start: r.start ? addDays(a, n) : null }) } }}>
               <i className="tl-e l" onPointerDown={e => down(e, r, 'start')} /><span className={tiny ? 'out' : ''}>{r.title || 'Untitled'}</span><i className="tl-e r" onPointerDown={e => down(e, r, 'end')} />
             </div> })}
         </div>
       </div>
-      {loose.length > 0 && <section className="sec"><h2>Not placed yet<span className="c num">{loose.length}</span></h2><div className="tl-loose">{loose.slice(0, 40).map(c => <button key={c.id} data-card-id={c.id} className="pickchip" title="Put it on this week" onClick={() => { updateCard(c.id, { start: today, due: addDays(today, team && c.points ? Math.max(1, c.points) : 2) }); feel('stick'); toast('Placed from today', undo) }}>{c.title || 'Untitled'}</button>)}{loose.length > 40 && <span className="sub">{loose.length - 40} more</span>}</div></section>}
-      {!colsOf(s, spaceId).length && null}
+      {loose.length > 0 && <section className="sec"><h2>Not placed yet<span className="c num">{loose.length}</span></h2><div className="tl-loose">{loose.slice(0, 40).map(c => <button key={c.id} data-card-id={c.id} className="pickchip" title="Put it on this week" onClick={() => { change(c.id, { start: today, due: addDays(today, team && c.points ? Math.max(1, c.points) : 2) }); feel('stick'); toast('Placed from today', undo) }}>{c.title || 'Untitled'}</button>)}{loose.length > 40 && <span className="sub">{loose.length - 40} more</span>}</div></section>}
     </div>
   )
 }

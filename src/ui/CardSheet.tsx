@@ -13,9 +13,11 @@ import { closeCard, setUI, toast, useUI } from './ui'
 import { POINTS, PRIORITY } from './agile'
 import { GivePick, HandSlip } from './Handover'
 import { CardFields } from './Fields'
+import { attach, CardFiles, useDrop } from './Files'
 import { CardDecisions, Decide } from './Decisions'
-import { GoalPick, RepeatPick, saysRepeat, WaitPick, Waits } from './CardMore'
+import { GoalPick, RepeatPick, saysRepeat, WaitPick, Waits, WrittenIn } from './CardMore'
 import { isBlocked } from './look'
+import { ApprovePick, ApproveSlip, awaiting } from './Approve'
 import { Breakdown, Sparkle } from './ai'
 import { loadMembers, membersOf, roleOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
@@ -110,7 +112,7 @@ export function CardSheet({ id }: { id: string }) {
   const origin = useRef<HTMLElement | undefined>(undefined)
   const [open, setOpen] = useState<string | null>(null)
   const [extra, setExtra] = useState<{ steps?: boolean; notes?: boolean; ai?: boolean; decide?: boolean }>({})
-  const [hist, setHist] = useState(false)
+  const [hist, setHist] = useState(false), pickFile = useRef<HTMLInputElement>(null), over = useDrop(c?.spaceId ? id : null)
   useAutoGrow(title, c?.title ?? '')
   useAutoGrow(notes, c?.notes ?? '')
   useSync()
@@ -182,6 +184,8 @@ export function CardSheet({ id }: { id: string }) {
     ...(!c.repeat && !c.doneAt ? [['Repeat', () => setOpen('repeat')]] as [string, () => void][] : []),
     ...(!c.blockedBy?.length && c.spaceId ? [['Waits for', () => setOpen('wait')]] as [string, () => void][] : []),
     ...(!c.goalId && c.spaceId && s.things.some(t => t.type === 'goal' && t.spaceId === c.spaceId) ? [['Goal', () => setOpen('goal')]] as [string, () => void][] : []),
+    ...(shared && !c.approval ? [['Needs a yes from', () => setOpen('approve')]] as [string, () => void][] : []),
+    ...(c.spaceId ? [['Attach a file', () => { setOpen(null); pickFile.current?.click() }]] as [string, () => void][] : []),
     ...(c.spaceId ? [['Decision', () => { setExtra({ ...extra, decide: true }); setOpen(null) }]] as [string, () => void][] : []),
     ...(c.next == null && !c.doneAt ? [['Next line', () => { updateCard(c.id, { next: '' }); setOpen(null); setTimeout(() => document.querySelector<HTMLInputElement>('.lift-next input')?.focus(), 30) }]] as [string, () => void][] : []),
     ...(shared && !c.assignee ? [['Assignee', () => setOpen('assignee')]] as [string, () => void][] : []),
@@ -193,7 +197,8 @@ export function CardSheet({ id }: { id: string }) {
   return (
     <div className="lift" onMouseDown={e => { if (e.target === e.currentTarget) closeCard() }}>
       <div className="lift-veil" ref={veil} />
-      <div className="lift-paper" ref={paper} role="dialog" aria-modal="true" aria-label={c.title || 'Card'} onMouseDown={e => { if (!(e.target as HTMLElement).closest('.pill-wrap')) setOpen(null) }}>
+      <input ref={pickFile} type="file" multiple hidden onChange={e => { void attach(id, [...(e.target.files ?? [])]); e.target.value = '' }} />
+      <div className={'lift-paper' + (over ? ' dropping' : '')} ref={paper} role="dialog" aria-modal="true" aria-label={c.title || 'Card'} onMouseDown={e => { if (!(e.target as HTMLElement).closest('.pill-wrap')) setOpen(null) }}>
         <div className="lift-inner" ref={inner}>
           <div className="lift-top">
             <Pill name="where" {...P} label={<>{space ? <><i className="dot" style={{ background: lab(space.color) }} />{space.name}<span className="sep">›</span>{col?.name}</> : <><Icon n="inbox" s={14} />Inbox</>}</>}>
@@ -232,6 +237,7 @@ export function CardSheet({ id }: { id: string }) {
             {(c.goalId || open === 'goal') && c.spaceId && <Pill name="goal" {...P} empty={!c.goalId} icon={<Icon n="plane" s={14} />} label={thingById(s, c.goalId)?.name ?? 'Goal'}><GoalPick c={c} done={done} /></Pill>}
             {(c.repeat || open === 'repeat') && <Pill name="repeat" {...P} empty={!c.repeat} icon={<Icon n="reset" s={14} />} label={c.repeat ? saysRepeat(c.repeat) : 'Repeat'}><RepeatPick c={c} done={done} /></Pill>}
             {(!!c.blockedBy?.length || open === 'wait') && c.spaceId && <Pill name="wait" {...P} empty={!c.blockedBy?.length} tone={isBlocked(s, c) ? 'var(--clay)' : undefined} icon={<Icon n="clock" s={14} />} label={isBlocked(s, c) ? 'Waiting' : c.blockedBy?.length ? 'Ready' : 'Waits for'}><WaitPick c={c} /></Pill>}
+            {shared && (c.approval || open === 'approve') && <Pill name="approve" {...P} empty={!c.approval} icon={<Icon n="checks" s={14} />} label={c.approval ? (awaiting(c) ? 'Needs a yes' : 'Agreed') : 'Needs a yes from'}><ApprovePick c={c} /></Pill>}
             {/* Hidden pills: opened from the ＋ menu, they live here so their popover has a place. */}
             {!assignee && open === 'assignee' && <Pill name="assignee" {...P} empty label="Assignee"><PeoplePick c={c} people={people} done={done} /></Pill>}
             {c.points == null && open === 'points' && <Pill name="points" {...P} empty label="Points"><PointsPick c={c} done={done} /></Pill>}
@@ -247,10 +253,13 @@ export function CardSheet({ id }: { id: string }) {
           </div>
 
           <HandSlip c={c} />
+          <ApproveSlip c={c} />
           {!c.doneAt && c.next != null && <label className="lift-next"><span>Next, I’ll</span><input value={c.next} maxLength={140} aria-label="Next, I’ll" onChange={e => updateCard(c.id, { next: e.target.value })} onBlur={e => { if (!e.target.value.trim()) updateCard(c.id, { next: null }) }} /></label>}
           {extra.ai && <div className="ai-slot"><Breakdown c={c} auto onDone={() => setExtra(x => ({ ...x, ai: false }))} /></div>}
           <CardFields c={c} />
           <Waits c={c} />
+          <CardFiles c={c} />
+          <WrittenIn c={c} />
           {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
           {(c.notes || extra.notes) && (
             <textarea ref={notes} className="paper-notes" value={c.notes} placeholder="Notes" aria-label="Notes" onChange={e => updateCard(c.id, { notes: e.target.value })} />
@@ -272,11 +281,19 @@ export function CardSheet({ id }: { id: string }) {
   )
 }
 
+/** Names stand out where someone was mentioned. */
+function withNames(text: string, people: { name: string }[]): ReactNode[] {
+  const names = people.flatMap(p => [p.name, p.name.split(' ')[0]]).filter(Boolean).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return names.length ? text.split(new RegExp(`(@(?:${names.join('|')})(?![\\p{L}\\p{N}]))`, 'iu')).map((t, i) => (i % 2 ? <b key={i} className="at">{t}</b> : t)) : [text]
+}
 /** The conversation about a card, kept on the card. */
 function Talk({ card, spaceId }: { card: string; spaceId: string }) {
   const sy = syncOf(spaceId), me = getAuth()?.user
-  const [v, setV] = useState('')
+  const [v, setV] = useState(''), box = useRef<HTMLInputElement>(null)
   if (!sy || !me) return null
+  // Typing "@an" offers people whose name starts that way.
+  const at = /(?:^|\s)@([\p{L}\p{N}' -]{0,30})$/u.exec(v), names = at ? membersOf(spaceId).filter(m => m.id !== me.id && m.name.toLowerCase().startsWith(at[1].toLowerCase()) && m.name.toLowerCase() !== at[1].trim().toLowerCase()).slice(0, 6) : []
+  const put = (n: string) => { setV(v.slice(0, v.length - at![1].length) + n + ' '); box.current?.focus() }
   const list = sy.talk(card), canWrite = roleOf(spaceId) !== 'viewer'
   if (!list.length && !canWrite) return null
   return (
@@ -286,7 +303,7 @@ function Talk({ card, spaceId }: { card: string; spaceId: string }) {
         return (
           <div key={m.id} className={'talk-m' + (same ? ' same' : '')}>
             {same ? <span /> : <span className="av" style={{ background: lab(m.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(m.name)}</span>}
-            <div>{!same && <b>{m.name}<small>{ago(m.at)}</small></b>}<p>{m.text}</p></div>
+            <div>{!same && <b>{m.name}<small>{ago(m.at)}</small></b>}<p>{withNames(m.text, membersOf(spaceId))}{m.edited && <small> · edited</small>}</p></div>
             {m.by === me.id && <button className="icon" aria-label="Delete comment" onClick={() => { sy.removeComment(m.id); toast('Comment deleted', () => sy.comment(card, m.text)) }}><Icon n="x" s={13} /></button>}
           </div>
         )
@@ -294,7 +311,8 @@ function Talk({ card, spaceId }: { card: string; spaceId: string }) {
       {canWrite && (
         <form className="talk-m" onSubmit={e => { e.preventDefault(); sy.comment(card, v); setV('') }}>
           <span className="av" style={{ background: lab(me.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(me.name)}</span>
-          <input value={v} onChange={e => setV(e.target.value)} placeholder="Comment" aria-label="Write a comment" />
+          <input ref={box} value={v} onChange={e => setV(e.target.value)} placeholder="Comment, or @ someone" aria-label="Write a comment" autoComplete="off" onKeyDown={e => { if (names.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); put(names[0].name) } }} />
+          {names.length > 0 && <div className="pop ment"><div className="pick list">{names.map((n, i) => <button type="button" key={n.id} className={i ? '' : 'on'} onMouseDown={e => { e.preventDefault(); put(n.name) }}><span className="av mini" style={{ background: lab(n.color) }}>{initials(n.name)}</span>{n.name}</button>)}</div></div>}
         </form>
       )}
     </section>

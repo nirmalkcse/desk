@@ -4,6 +4,7 @@ import { CHOICES, saysRepeat } from '../lib/repeat'
 import { cardById, cardsOf, thingsOf, updateCard, useAppState } from '../lib/store'
 import type { Card, ID } from '../lib/types'
 import { Icon } from './bits'
+import { go } from './route'
 import { setUI } from './ui'
 
 /** Would waiting for `on` end up waiting for itself? */
@@ -31,5 +32,10 @@ export function GoalPick({ c, done }: { c: Card; done: () => void }) {
 }
 export function RepeatPick({ c, done }: { c: Card; done: () => void }) {
   return <div className="pick list">{CHOICES.map(([k, l]) => <button key={k} className={c.repeat === k ? 'on' : ''} onClick={() => { updateCard(c.id, { repeat: k }); done() }}>{l}</button>)}{c.repeat && <button onClick={() => { updateCard(c.id, { repeat: null }); done() }}>Stop repeating</button>}<span className="sub" style={{ padding: '6px 10px', margin: 0 }}>The next one appears when you finish this one.</span></div>
+}
+/** The documents that mention this card. */
+export function WrittenIn({ c }: { c: Card }) {
+  const list = thingsOf(useAppState(), c.spaceId, 'doc').filter(d => (d.data.links as string[] | undefined)?.includes(`card:${c.id}`))
+  return list.length ? <div className="waitlist"><p><span>In</span>{list.map(d => <button key={d.id} className="wlink" onClick={() => { setUI({ card: null }); go(`d-${d.id}`) }}>{d.name || 'Untitled'}</button>)}</p></div> : null
 }
 export { saysRepeat }

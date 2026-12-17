@@ -13,6 +13,7 @@ import { toast } from './ui'
 import { askNotifyOnce, notify, trayTitle } from '../lib/desktop'
 import { feel } from '../lib/feel'
 import { askNext } from './NextLine'
+import { focusUntil } from '../lib/post'
 
 type Mode = 'focus' | 'break'
 interface T { mode: Mode; endAt: number | null; left: number; planned?: number; card?: { id: string; title: string } | null }
@@ -43,6 +44,10 @@ export function Timer() {
     const id = setInterval(() => tick(x => x + 1), 1000)
     return () => clearInterval(id)
   }, [running])
+
+  // While you focus, notes for you wait at the door.
+  const focusing = t.mode === 'focus' ? t.endAt : null, told = useRef(false)
+  useEffect(() => { if (!focusing && !told.current) return; told.current = !!focusing; focusUntil(focusing ?? 0) }, [focusing])
 
   // A block ends: log it, offer to close its card, then a break (a longer one every fourth time).
   const endFocus = (minutes: number) => {

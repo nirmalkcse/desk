@@ -10,7 +10,8 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
+import * as Y from 'yjs'
 import { AccessToken } from 'livekit-server-sdk'
 import { config } from './config'
 import { bearer, clientIp, HttpError, json, log, readBody, safety, tooMany } from './http'
@@ -24,14 +25,24 @@ import './spaces'
 import './orgs'
 import './sso'
 import * as hub from './hub'
-import { inRoom, join, liveStats, ROOM_ID, saveAll } from './live'
+import { digest } from './notices'
+import { docText, startSearch } from './search'
+import { sweep } from './files'
+import './forms'
+import { roleIn } from './access'
+import { inRoom, join, liveStats, readOnly, ROOM_ID, saveAll, settled } from './live'
 import { nightly } from './backup'
 import { iceServers } from './ice'
 
 const LK = config.livekit, started = Date.now()
 app.db = await openDb(); await migrate(app.db)
 app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf
-await hub.start()
+await hub.start(); await startSearch()
+/** Which space a document is in. */
+const docSpace = async (id: string) => await app.db.get<{ space_id: string; data: string }>("SELECT space_id, data FROM space_rows WHERE kind = 'things' AND id = ? AND gone = 0", id)
+const docConns = new Map<WebSocket, { space: string; user: string }>()
+await app.db.hear((ch, text) => { if (ch !== 'access') return; const [space, user] = JSON.parse(text); docConns.forEach((v, ws) => { if (v.space === space && (!user || v.user === user)) void roleIn(space, v.user).then(r => { if (!r || (r === 'viewer') !== readOnly.has(ws)) ws.close(4003, 'access changed') }) }) })
+settled.push((id, doc) => { if (!id.startsWith('doc-')) return; const text = textOf(doc.getXmlFragment('default')); void docSpace(id.slice(4)).then(d => d && docText(d.space_id, id.slice(4), JSON.parse(d.data).name ?? '', text)).catch(e => log('doc text', (e as Error).message)) })
 /** Can we still read the database? */
 const healthy = async () => { try { return !!await app.db.get('SELECT 1 AS ok') } catch { return false } }
 
@@ -39,6 +50,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 // The desktop app runs from its own origin; allow it (and any listed in DESK_ORIGINS) to call the API.
 const ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', ...config.origins])
 let closing = false
+/** A document's words, without its shape. */
+function textOf(n: Y.XmlFragment | Y.XmlElement): string { return n.toArray().map(x => (x instanceof Y.XmlText ? x.toDelta().map((d: { insert: unknown }) => (typeof d.insert === 'string' ? d.insert : '')).join('') : x instanceof Y.XmlElement ? (x.nodeName === 'mention' ? String(x.getAttribute('label') ?? '') : textOf(x) + '\n') : '')).join('') }
 
 const server = http.createServer(async (req, res) => {
   safety(req, res)
@@ -99,7 +112,7 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 })
+const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024, handleProtocols: p => (p.has('desk') ? 'desk' : false) })
 server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy())
   const m = /^\/yjs\/([^/?]+)/.exec(req.url ?? ''), no = (why: string) => { socket.write(`HTTP/1.1 ${why}\r\n\r\n`); socket.destroy() }
@@ -110,6 +123,15 @@ server.on('upgrade', (req, socket, head) => {
   if (!m || !ROOM_ID.test(m[1])) return socket.destroy()
   // Shared spaces moved to /live. An older tab is told so, and its copy stays safe until it's reloaded.
   if (m[1].startsWith('space-')) return no('426 Upgrade Required')
+  // Documents belong to a space, so they're for the people in it. The token comes in a header browsers let pages set.
+  if (m[1].startsWith('doc-')) {
+    void (async () => {
+      const token = /desk\.token\.([\w-]+)/.exec(String(req.headers['sec-websocket-protocol'] ?? ''))?.[1], me = await userFor(token), d = me && await docSpace(m[1].slice(4)), role = d ? await roleIn(d.space_id, me!.id) : null
+      if (!role) return no('403 Forbidden')
+      wss.handleUpgrade(req, socket, head, ws => { if (role === 'viewer') readOnly.add(ws); docConns.set(ws, { space: d!.space_id, user: me!.id }); ws.on('close', () => docConns.delete(ws)); join(ws, m[1]) })
+    })().catch(() => no('500 Server Error'))
+    return
+  }
   wss.handleUpgrade(req, socket, head, ws => join(ws, m[1]))
 })
 
@@ -127,5 +149,5 @@ async function shutdown() {
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
 process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e))
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
-nightly(saveAll)
+nightly(saveAll); digest(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
 server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

@@ -179,6 +179,31 @@ a space with 50,000 cards, and an edit reaches all of them in about 12 ms.
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT` | The same for Microsoft (`…/sso/microsoft/back`) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Any other provider: Okta, Keycloak, Authentik… (`…/sso/company/back`) |
 
+## Planning, writing and working together
+
+Nothing here shows until a space needs it: small spaces stay a board and a list.
+
+- **See it your way**: filter, group and sort any space, and keep the ways of looking that are useful. **Fields** of your own
+  (text, numbers, choices, dates, people, links). A **table** you can write in, with many rows changed in one undoable step.
+- **Timeline**: drag a card to move it, its ends to stretch it. Lines show what has to finish first. **Goals** gather cards
+  from across the board. Work can **wait for** other work, **repeat**, or **need a yes** from someone.
+- **Overview**: where things stand, written from the work itself: what finished, what's stuck, when it'll likely be done
+  (drawn from six weeks of real history, or not at all). Every line opens the cards behind it. It says nothing about people's speed.
+- **Documents**: written together live, offline too. `/` for shapes, `@` for people, `[[` for cards. Select words and make them a card.
+- **Search** (⌘K) looks inside cards, comments, documents and decisions, only in spaces you can open. **Attachments**: drop, paste or choose.
+- **Requests**: a page anyone can ask from without an account. Each becomes a card, and they get a link to see how it's going.
+
+**Working with manners**, the part that's Desk's own:
+
+- **Tracing paper**: lay a see-through sheet over a board or timeline and try a plan, alone or together. Nothing underneath
+  changes until you press it down: all of it, or one card.
+- **Slip it under the door**: a note waits for someone's next break. The sender is never told when, or that they're busy.
+  *It can't wait* knocks at once, and runs out after five an hour.
+- **Trade, don't pile**: say how much your desk holds. When it's full, whoever asks picks which of *their own* requests should wait.
+- **Decisions that know when to reopen**: "we present the conservative case, *unless the deadline moves*". If it moves, it's
+  back on the table once, with why.
+- **For you**: only what someone meant you to see (handed over, mentioned, answered). Everything else stays where it is.
+
 ## What's in Phase 4: desktop, AI and integrations
 
 ### Desktop apps (Tauri 2, `src-tauri/`)

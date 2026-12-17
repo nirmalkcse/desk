@@ -6,6 +6,7 @@ import { useAppState } from '../lib/store'
 import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { AccountForm, Colours, Security } from './signin'
+import { Face, RoomSetting } from './Post'
 import { go } from './route'
 
 export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
@@ -24,6 +25,7 @@ export function AccountDialog() {
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}><Avatar u={auth.user} size={44} /><div><b>{auth.user.name}</b><div className="sub" style={{ margin: 0 }}>{auth.user.email}</div></div></div>
             <input className="input" value={name} aria-label="Your name" onChange={e => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== auth.user.name) updateMe({ name: name.trim() }).then(() => toast('Name updated')).catch(() => toast('Couldn’t update your name')) }} />
             <Colours value={auth.user.color} pick={color => void updateMe({ color }).catch(() => {})} />
+            <RoomSetting />
             <Security />
             <button className="btn wide" onClick={() => { signOut(); close(); toast('Signed out') }}>Sign out</button>
           </div>
@@ -98,7 +100,7 @@ export function ShareDialog({ id }: { id: string }) {
             <ul className="members">
               {membersOf(id).map((m: Member) => (
                 <li key={m.id}>
-                  <Avatar u={m} /><span className="who"><b>{m.name}{m.id === auth.user.id ? ' (you)' : ''}</b></span>
+                  <Face u={m} space={id} /><span className="who"><b>{m.name}{m.id === auth.user.id ? ' (you)' : ''}</b></span>
                   {m.via ? <span className="sub" style={{ margin: 0 }}>{ROLE_LABEL[m.role]} · {m.via === 'everyone' ? 'everyone' : m.via}</span> : myRole === 'owner' && m.id !== auth.user.id ? (
                     <>
                       <select aria-label={`Role for ${m.name}`} value={m.role} onChange={e => setMemberRole(id, m.id, e.target.value as Role).catch(fail)}>
@@ -138,7 +140,7 @@ export function SpacePresence({ id }: { id: string }) {
   const st = sy.status
   return (
     <span className="presence">
-      {others.slice(0, 4).map(u => <Avatar key={u.id} u={u} ring />)}
+      {others.slice(0, 4).map(u => <Face key={u.id} u={u} ring space={id} />)}
       {others.length > 4 && <span className="more">+{others.length - 4}</span>}
       {st !== 'online' && <span className="sub" role="status" style={{ margin: 0 }} title="Changes are saved here and will sync when you reconnect.">{st === 'offline' ? 'Offline' : 'Reconnecting…'}</span>}
       {roleOf(id) === 'viewer' && <span className="badge">View only</span>}

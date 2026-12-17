@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
+import { AskPage, FormPage } from './Forms'
+import { InboxPage } from './Post'
 import { Timeline } from './Timeline'
 import { Overview } from './Overview'
 import { ViewBar } from './ViewBar'
@@ -37,11 +39,13 @@ function viewsFor(s: ReturnType<typeof useAppState>, id: string): View[] {
   const v: View[] = ['board', 'list']
   if (sp?.mode === 'team' || countOf(s, id).all >= 10 || cardsOf(s, id).some(c => c.due)) v.push('table', 'calendar', 'timeline')
   if (sp?.mode === 'team' || s.things.some(t => t.spaceId === id && (t.type === 'goal' || t.type === 'decision'))) v.push('overview')
+  if (sp?.mode === 'team' || s.things.some(t => t.spaceId === id && t.type === 'doc')) v.push('docs')
   if (sp?.mode === 'team') v.push('backlog', 'insights')
   return v
 }
 
 const BARS = new Set<View>(['board', 'list', 'table', 'timeline', 'calendar'])
+const DocPage = lazy(() => import('./DocPage')), DocList = lazy(() => import('./DocPage').then(m => ({ default: m.DocList })))
 const RoomPage = lazy(() => import('../rooms/RoomPage'))
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
@@ -91,7 +95,7 @@ function SpaceHeader({ id }: { id: string }) {
   const setView = (v: View) => setPref('views', { ...s.prefs.views, [id]: v })
   const team = sp.mode === 'team'
   const { all, done: doneN } = countOf(s, id)
-  const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], timeline: ['Timeline', 'sliders'], overview: ['Overview', 'note'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
+  const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], timeline: ['Timeline', 'sliders'], overview: ['Overview', 'smile'], docs: ['Documents', 'note'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
   return (
     <>
       <IconPick sp={sp} />
@@ -157,7 +161,7 @@ export function App() {
 
   const view: View = space && viewsFor(s, space.id).includes(s.prefs.views[space.id] ?? 'board') ? s.prefs.views[space.id] ?? 'board' : 'board'
   return (
-    <div className="app">
+    <div className={'app' + (/^(form|ask)-/.test(route) ? ' bare' : '')}>
       <main className="main">
         {space && <header className="top"><SpaceHeader id={space.id} /></header>}
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
@@ -168,12 +172,17 @@ export function App() {
           {space && view === 'table' && <TableView spaceId={space.id} />}
           {space && view === 'calendar' && <CalendarView spaceId={space.id} />}
           {space && view === 'timeline' && <Timeline spaceId={space.id} />}
+          {space && view === 'docs' && <Suspense fallback={null}><DocList spaceId={space.id} /></Suspense>}
+          {route.startsWith('d-') && <Suspense fallback={<div className="calm">Opening…</div>}><DocPage key={route} id={route.slice(2)} /></Suspense>}
           {space && view === 'overview' && <Overview spaceId={space.id} />}
           {space && view === 'backlog' && <Backlog spaceId={space.id} />}
           {space && view === 'insights' && <Insights spaceId={space.id} />}
           {route === 'desk' && <Desk />}
+          {route === 'inbox' && <InboxPage />}
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
+          {route.startsWith('form-') && <FormPage id={route.slice(5)} />}
+          {route.startsWith('ask-') && <AskPage token={route.slice(4)} />}
           {route.startsWith('org-') && <OrgPage key={route} id={route.slice(4)} />}
           {route.startsWith('team-') && <TeamPage token={route.slice(5)} />}
           {/^(signed-|signin-failed)/.test(route) && <SignedPage key={route} hash={route} />}

@@ -12,6 +12,7 @@ import { PRIORITY } from './agile'
 import { Icon, lab, LABEL_NAMES } from './bits'
 import { FieldsDialog } from './Fields'
 import { setFilter, setLook, useLook } from './look'
+import { TraceStart } from './trace'
 import { toast } from './ui'
 import { feel } from '../lib/feel'
 
@@ -51,6 +52,7 @@ export function ViewBar({ spaceId, view, setView, canGroup }: { spaceId: ID; vie
       {canGroup && <Menu name="Sort" on={!!look.sort} label={<>Sort{look.sort && <b>{sorts.find(x => x[0] === look.sort!.by)?.[1]}</b>}</>}>{close => <div className="pick list">{sorts.map(([k, l]) => <button key={k} className={(look.sort?.by ?? '') === k ? 'on' : ''} onClick={() => { setLook(spaceId, { sort: k ? { by: k, dir: 1 } : undefined }); close() }}>{l}</button>)}</div>}</Menu>}
       {!empty && <button className="vb quiet" onClick={() => setLook(spaceId, { filter: {} })}>Clear</button>}
       {(!empty || look.group || look.sort) && !now && <Menu name="Keep this view" label="Keep this view">{close => <form className="pick give" onSubmit={e => { e.preventDefault(); const n = (e.currentTarget.elements[0] as HTMLInputElement).value.trim(); if (!n) return; addThing('view', spaceId, n, { look, view }, getAuth()?.user.id); toast(`“${n}” kept`, undo); close() }}><input className="input" autoFocus maxLength={60} placeholder="Name it" aria-label="Name this view" /><button className="btn primary wide">Keep</button></form>}</Menu>}
+      {(view === 'board' || view === 'timeline') && <TraceStart space={spaceId} />}
       <span className="grow" />
       {views.map(v => <Menu key={v.id} name={v.name} on={now === v} label={v.name}>{close => <div className="pick list"><button onClick={() => { setLook(spaceId, { filter: {}, group: undefined, sort: undefined, ...v.data.look }); setView(v.data.view); close() }}>Show</button><button onClick={() => { updateThing(v.id, { data: { look, view } }); toast('Updated', undo); close() }}>Replace with what I see now</button><button onClick={() => { deleteThing(v.id); toast('View removed', undo); close() }}>Remove</button></div>}</Menu>)}
       <button className="vb quiet" onClick={() => setEdit(true)}>Fields</button>

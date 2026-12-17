@@ -3,6 +3,7 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import pkg from './package.json' with { type: 'json' }
 
@@ -25,5 +26,6 @@ export default defineConfig({
   css: { postcss: {} },
   build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },
   server: { proxy: { '/api': 'http://localhost:8787', '/yjs': { target: 'ws://localhost:8787', ws: true }, '/live': { target: 'ws://localhost:8787', ws: true } } },
-  test: { environment: 'node' },
+  // Tests keep their things in a temporary folder, never in data/.
+  test: { environment: 'node', env: { DESK_DATA: path.join(os.tmpdir(), 'desk-unit-tests') }, include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
 })

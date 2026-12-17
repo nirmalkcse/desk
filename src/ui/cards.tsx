@@ -1,13 +1,15 @@
 import { memo } from 'react'
 import type { Card, Space } from '../lib/types'
 import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
-import { toggleDone, undo, getState, cardsIn } from '../lib/store'
+import { toggleDone, undo, getState, cardsIn, colsOf } from '../lib/store'
 import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { membersOf, syncOf, useSync } from '../lib/sync'
 import { initials } from '../rooms/me'
 import { saysRepeat } from '../lib/repeat'
 import { isBlocked } from './look'
+import { awaiting } from './Approve'
+import { onSheet, sheetOn, TraceMark } from './trace'
 
 export function Due({ c }: { c: Card }) {
   if (!c.due) return null
@@ -18,11 +20,12 @@ export function Due({ c }: { c: Card }) {
 
 function Meta({ c, space }: { c: Card; space?: Space }) {
   const wait = isBlocked(getState(), c), n = c.checklist.length, k = c.checklist.filter(x => x.done).length
-  if (!c.due && !c.labels.length && !n && !c.notes && !space && !c.points && !c.priority && !c.assignee && !c.repeat && !c.files?.length && !wait) return null
+  if (!c.due && !c.labels.length && !n && !c.notes && !space && !c.points && !c.priority && !c.assignee && !c.repeat && !c.files?.length && !wait && !c.approval) return null
   return (
     <div className="meta">
       {space && <span className="tagsp"><i className="dot" style={{ background: lab(space.color) }} />{space.name}</span>}
       {(c.priority ?? 0) >= 3 && <span className="prio">{c.priority === 4 ? 'Urgent' : 'High'}</span>}
+      {c.approval && awaiting(c) && <span className="waits yes" title="Someone has to say yes">Needs a yes</span>}
       {wait && <span className="waits" title="Waiting on something that isn’t finished">Waiting</span>}
       <Due c={c} />{c.repeat && <span title={saysRepeat(c.repeat)}><Icon n="reset" s={12} /></span>}
       {c.files && c.files.length > 0 && <span className="num" title={`${c.files.length} attached`}><Icon n="clip" s={13} />{c.files.length}</span>}
@@ -38,8 +41,10 @@ function Meta({ c, space }: { c: Card; space?: Space }) {
 /** Tick a card, with Undo, and a small celebration at inbox zero. */
 export function finish(c: Card) {
   const wasDone = !!c.doneAt
+  if (sheetOn(c.spaceId)) { const cols = colsOf(getState(), c.spaceId!); onSheet(c.id, { columnId: (wasDone ? cols.find(x => !x.done) : cols.find(x => x.done))?.id }); return }
   toggleDone(c.id)
   if (wasDone) return
+  if (awaiting(c)) { toast(`Done, though ${c.approval!.ask.length - c.approval!.ok.length === 1 ? 'someone hasn’t' : 'not everyone has'} said yes yet`, undo); return }
   const inboxLeft = !c.spaceId && cardsIn(getState(), null).some(x => !x.doneAt)
   toast(!c.spaceId && !inboxLeft ? 'Inbox zero. Paper plane away ✈' : 'Done', undo)
 }
@@ -65,6 +70,7 @@ export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: C
       <div className="t">{c.title || 'Untitled'}</div>
       <Meta c={c} />
       {!lift && c.spaceId && <CardLive c={c} />}
+      {!lift && <TraceMark c={c} />}
       {c.lucky && <span className="lucky" title="Made at 11:11">★</span>}
     </div>
   )

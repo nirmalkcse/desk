@@ -8,6 +8,7 @@ import { App } from './ui/App'
 import { initDesktop } from './lib/desktop'
 import { startSync, syncUi } from './lib/sync'
 import { toast } from './ui/ui'
+import { loud, startPost } from './lib/post'
 import { growDialogsFromTouch } from './ui/grow'
 import { enableTilt } from './ui/tilt'
 import { Safe } from './ui/Safe'
@@ -18,7 +19,8 @@ watchForErrors()
 init().then(() => {
   initDesktop()
   syncUi.notice = m => toast(m, undefined, 7000)
-  startSync()
+  startSync(); startPost()
+  loud.show = n => toast(`${n.by ?? 'Someone'} knocked: ${n.text}`, () => { location.hash = 'inbox' }, 15_000, 'Open')
   growDialogsFromTouch(document.getElementById('root')!)
   enableTilt()
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)

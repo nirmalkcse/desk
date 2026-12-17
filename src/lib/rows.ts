@@ -29,7 +29,7 @@ export const SPEC: Record<Kind, Record<string, Check>> = {
   cards: {
     id, spaceId: id, columnId: maybe(id), title: text(500), notes: text(100_000), due: maybe(day), time: maybe(text(5)), labels: list(8, num), checklist: list(300, shape({ id, text: text(500), done: bool })), order: num,
     createdAt: num, updatedAt: num, doneAt: maybe(num), archivedAt: maybe(num), lucky: maybe(bool), points: maybe(num), priority: maybe(num), sprintId: maybe(id), assignee: maybe(id), next: maybe(text(200)),
-    start: maybe(day), blockedBy: list(60, id), goalId: maybe(id), repeat: maybe(text(60)), askedBy: maybe(id), files: list(60, shape({ id, name: text(200), size: num, type: text(120) })),
+    start: maybe(day), blockedBy: list(60, id), goalId: maybe(id), repeat: maybe(text(60)), askedBy: maybe(id), approval: maybe(shape({ by: text(80), ask: list(30, id), ok: list(30, id), no: maybe(shape({ by: id, why: text(300) })) })), files: list(60, shape({ id, name: text(200), size: num, type: text(120) })),
     handoff: maybe(shape({ from: id, to: id, at: num, note: text(300), said: text(300), back: text(300) })),
   },
   sprints: { id, spaceId: id, name: text(60), goal: text(500), start: day, end: day, status: text(10), closedAt: maybe(num), retro: maybe(text(5000)), committed: maybe(num), completed: maybe(num) },

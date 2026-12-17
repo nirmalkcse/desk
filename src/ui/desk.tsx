@@ -19,6 +19,7 @@ import { setUI, toast } from './ui'
 import { Section } from './views'
 import { Lamp } from './Lamp'
 import { Handed } from './Handover'
+import { ForYou } from './Post'
 import { StickyNote, stuckIds, tidyUp } from './notes'
 import { useRow } from './stickies'
 import { usePlaces } from './paper/places'
@@ -70,6 +71,7 @@ export function Desk() {
         <p className="sample-hint"><button className="linkish" onClick={() => { const sp = loadSample(); go(`s-${sp}`); toast('Sample added', undo) }}>Load a sample workspace</button></p>
       )}
 
+      <ForYou />
       <Handed />
       {next && <UpNext c={next} late={late.includes(next)} />}
 

@@ -6,9 +6,10 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Column, ID } from '../lib/types'
-import { activeSprint, addCard, addColumn, cardById, cardsIn, colsOf, deleteColumn, getState, moveCard, renameColumn, setWip, undo, useAppState } from '../lib/store'
+import { activeSprint, addCard, addColumn, cardById, cardsIn, colsOf, deleteColumn, getState, moveCard, renameColumn, setWip, undo } from '../lib/store'
 import { SprintBar } from './agile'
 import { Windowed } from './Windowed'
+import { addOnSheet, onSheet, sheetOn, Trace, useSeen } from './trace'
 import { useLook, useShown } from './look'
 import { isEmpty } from '../lib/query'
 import { feel, pulse } from '../lib/feel'
@@ -17,7 +18,7 @@ import { Icon, shake } from './bits'
 import { setUI, toast } from './ui'
 
 function SortableCard({ id, i }: { id: ID; i: number }) {
-  const c = cardById(useAppState(), id)
+  const c = cardById(useSeen(), id)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   if (!c) return null
   return (
@@ -64,7 +65,7 @@ function InlineAdd({ col }: { col: Column }) {
   const add = () => {
     const v = ref.current?.value.trim() ?? ''
     if (!v) { shake(ref.current); return }
-    addCard({ title: v, spaceId: col.spaceId, columnId: col.id, atEnd: true })
+    if (!addOnSheet(col.spaceId, col.id, v)) addCard({ title: v, spaceId: col.spaceId, columnId: col.id, atEnd: true })
     if (ref.current) ref.current.value = ''
   }
   return (
@@ -82,7 +83,7 @@ function InlineAdd({ col }: { col: Column }) {
 
 function ColumnBox({ col, ids }: { col: Column; ids: ID[] }) {
   const { setNodeRef, isOver } = useDroppable({ id: col.id })
-  const total = cardsIn(useAppState(), col.id).length
+  const total = cardsIn(useSeen(), col.id).length
   return (
     <section className="col" aria-label={col.name} data-drop={`col:${col.id}`}>
       <ColumnHead col={col} count={ids.length} total={total} />
@@ -112,8 +113,9 @@ function NewColumn({ spaceId }: { spaceId: ID }) {
   )
 }
 
-export function Board({ spaceId }: { spaceId: ID }) {
-  const s = useAppState()
+export function Board({ spaceId }: { spaceId: ID }) { return <Trace space={spaceId}><BoardIn spaceId={spaceId} /></Trace> }
+function BoardIn({ spaceId }: { spaceId: ID }) {
+  const s = useSeen(), tracing = !!sheetOn(spaceId)
   const cols = colsOf(s, spaceId), shown = useShown(s, spaceId), narrowed = !isEmpty(useLook(spaceId).filter)
   const [showAll, setShowAll] = useState(false)
   const team = s.spaces.find(x => x.id === spaceId)?.mode === 'team'
@@ -154,9 +156,9 @@ export function Board({ spaceId }: { spaceId: ID }) {
       const from = colOf(a, base)
       if (from !== to || base[to].indexOf(a) !== idx) {
         // With a sprint filter, convert the visible index to a position among all cards in the column.
-        const all = cardsIn(getState(), to).map(c => c.id).filter(x => x !== a)
+        const all = cardsIn(tracing ? s : getState(), to).map(c => c.id).filter(x => x !== a)
         const before = list[idx - 1]
-        moveCard(a, to, before ? all.indexOf(before) + 1 : (sprint || narrowed) && list[idx + 1] ? all.indexOf(list[idx + 1]) : 0)
+        if (tracing) { const l = list.filter(x => x !== a), p = cardById(s, l[idx - 1]), n = cardById(s, l[idx]); onSheet(a, { columnId: to, order: p && n ? (p.order + n.order) / 2 : p ? p.order + 1 : n ? n.order - 1 : 0 }) } else moveCard(a, to, before ? all.indexOf(before) + 1 : (sprint || narrowed) && list[idx + 1] ? all.indexOf(list[idx + 1]) : 0)
         feel('drop')
         requestAnimationFrame(() => pulse(document.querySelector(`.board [data-card-id="${a}"]`), 'settle'))
         const col = cols.find(c => c.id === to)

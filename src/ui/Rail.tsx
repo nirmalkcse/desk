@@ -17,6 +17,8 @@ import { toast } from './ui'
 import { feel, pulse } from '../lib/feel'
 import { Lamp } from './Lamp'
 import { Mark } from './Logo'
+import { PRESETS } from '../lib/presets'
+import { usePost } from '../lib/post'
 
 type Peek = { key: string; top: number }
 
@@ -28,7 +30,7 @@ export function Rail({ route }: { route: string }) {
   const rail = useRef<HTMLElement>(null)
   const timer = useRef<number>(0)
 
-  const spaces = liveSpaces(s)
+  const spaces = liveSpaces(s), fresh = usePost().list.filter(n => !n.seen).length
 
   const show = (key: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect(), base = rail.current!.getBoundingClientRect()
@@ -48,6 +50,7 @@ export function Rail({ route }: { route: string }) {
     const body = <>
       {kind === 'new' ? <span className="rk-new" aria-hidden="true"><Icon n="plus" s={15} /></span> : <Glyph kind={kind} color={color!} size={36} />}
       {ring != null && <svg className="rk-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22.5" /><circle cx="24" cy="24" r="22.5" className="fill" style={{ '--p': ring } as CSSProperties} /></svg>}
+      {k === 'desk' && fresh > 0 && <i className="rk-new-dot" aria-label={`${fresh} for you`} />}
       <span className="sr">{label}</span>
     </>
     const common = {
@@ -184,17 +187,19 @@ function QuickAdd({ spaceId, label }: { spaceId: string | null; label: string })
 }
 
 function NewSpace({ close }: { close: () => void }) {
-  const ref = useRef<HTMLInputElement>(null)
+  const ref = useRef<HTMLInputElement>(null), [kind, setKind] = useState('plain')
   useEffect(() => { ref.current?.focus() }, [])
   return (
     <form className="pk-newspace" onSubmit={e => {
       e.preventDefault()
       const v = ref.current!.value.trim()
       if (!v) { shake(ref.current); return }
-      const id = addSpace(v); close(); go(`s-${id}`); feel('success')
+      const id = addSpace(v, PRESETS.find(p => p.id === kind)); close(); go(`s-${id}`); feel('success')
     }}>
       <b>New space</b>
       <input ref={ref} className="input" placeholder="Name" aria-label="Space name" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close() } }} />
+      <div className="presets" role="radiogroup" aria-label="Start from">{PRESETS.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => { setKind(p.id); feel('tap'); ref.current?.focus() }}>{p.name}<small>{p.says}</small></button>)}</div>
+      <button className="btn primary">Create</button>
     </form>
   )
 }

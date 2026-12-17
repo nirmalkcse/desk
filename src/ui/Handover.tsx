@@ -11,6 +11,7 @@ import { membersOf, useSync } from '../lib/sync'
 import { feel } from '../lib/feel'
 import { Avatar } from './account'
 import { Icon, shake } from './bits'
+import { Trade, useRoom } from './Post'
 import { setUI, toast } from './ui'
 
 const nameIn = (space: string | null, id: string) => (space ? membersOf(space).find(m => m.id === id)?.name : undefined) ?? 'Someone'
@@ -22,19 +23,20 @@ export function offer(c: Card, to: string, note: string) {
   feel('stick'); toast(`${first(nameIn(c.spaceId, to))} will say it back`, undo)
 }
 const set = (c: Card, h: Partial<Handoff>) => updateCard(c.id, { handoff: { ...c.handoff!, ...h } })
-const accept = (c: Card) => { const to = c.handoff!.to; updateCard(c.id, { assignee: to, handoff: null }); logCard('handoff', c.id, `Handed to ${nameIn(c.spaceId, to)}`); feel('success'); toast(`It’s ${first(nameIn(c.spaceId, to))}’s now`, undo) }
+const accept = (c: Card) => { const to = c.handoff!.to; updateCard(c.id, { assignee: to, askedBy: c.handoff!.from, handoff: null }); logCard('handoff', c.id, `Handed to ${nameIn(c.spaceId, to)}`); feel('success'); toast(`It’s ${first(nameIn(c.spaceId, to))}’s now`, undo) }
 const drop = (c: Card, text: string) => { updateCard(c.id, { handoff: null }); logCard('handoff', c.id, text); feel('tap') }
 
 /** Pick who, and say what matters. */
 export function GivePick({ c, to, done }: { c: Card; to: { id: string; name: string; color: number }; done: () => void }) {
-  const ref = useRef<HTMLInputElement>(null)
+  const ref = useRef<HTMLInputElement>(null), room = useRoom(c.spaceId, to.id), [asked, setAsked] = useState(false)
+  if (room?.full && !asked) return <div className="pick give"><span className="give-to"><Avatar u={to} size={24} /><b>{to.name}</b></span><Trade name={to.name} room={room} go={() => setAsked(true)} /></div>
   return (
     <form className="pick give" onSubmit={e => { e.preventDefault(); offer(c, to.id, ref.current!.value); done() }}>
       <span className="give-to"><Avatar u={to} size={24} /><b>{to.name}</b></span>
       <input ref={ref} className="input" autoFocus maxLength={300} placeholder="What matters most? (optional)" aria-label="What matters most" />
       <button className="btn primary wide">Hand it over</button>
       <p className="ai-note">{first(to.name)} says back what they’ll do. It’s yours until you agree.</p>
-      <button type="button" className="linkish quiet centre" onClick={() => { updateCard(c.id, { assignee: to.id }); done() }}>Just assign it</button>
+      <button type="button" className="linkish quiet centre" onClick={() => { updateCard(c.id, { assignee: to.id, askedBy: getAuth()?.user.id }); done() }}>Just assign it</button>
     </form>
   )
 }

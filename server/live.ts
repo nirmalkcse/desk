@@ -32,6 +32,8 @@ interface Room {
 /** Connections that may only read (viewers of a shared space). */
 export const readOnly = new WeakSet<WebSocket>()
 const rooms = new Map<string, Room>()
+/** Called a little after a document settles down, with what's in it. */
+export const settled: ((id: string, doc: Y.Doc) => void)[] = []
 /** A secret each connection is given, to prove it's really in the room when it asks to join a big call. */
 const keys = new Map<string, string>()
 export const inRoom = (key: unknown, room: string) => typeof key === 'string' && keys.get(key) === room
@@ -61,7 +63,8 @@ export function readDoc(id: string): Y.Doc {
   return doc
 }
 
-const later = (r: Room) => { r.saveT ??= setTimeout(() => { r.saveT = undefined; void append(r) }, 250) }
+const tellT = new Map<string, NodeJS.Timeout>()
+const later = (r: Room) => { clearTimeout(tellT.get(r.id)); tellT.set(r.id, setTimeout(() => { tellT.delete(r.id); if (rooms.get(r.id) === r) settled.forEach(f => f(r.id, r.doc)) }, 2000)); r.saveT ??= setTimeout(() => { r.saveT = undefined; void append(r) }, 250) }
 /** Add what's new to the log. One write at a time per document; a failed write is kept and tried again. */
 function append(r: Room) {
   return r.busy = r.busy.then(async () => {
@@ -141,6 +144,7 @@ export function join(ws: WebSocket, id: string) {
     aw.removeAwarenessStates(r.awareness, ids, null)
     // Last one out: put it away, unless someone comes back while we do.
     if (r.conns.size) return
+    if (tellT.has(id)) { clearTimeout(tellT.get(id)); tellT.delete(id); settled.forEach(f => f(id, r.doc)) }
     void append(r)
     r.busy = r.busy.then(() => (r.logged ? fold(r) : undefined)).catch(e => log('could not put away', id, (e as Error).message)).then(() => { if (!r.conns.size && !r.unsaved.length && rooms.get(id) === r) { rooms.delete(id); clearTimeout(r.outT); clearTimeout(r.movedT); r.awareness.destroy(); r.doc.destroy() } })
   })

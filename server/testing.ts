@@ -12,9 +12,13 @@ import './spaces'
 import './orgs'
 import './sso'
 import * as hub from './hub'
+import './notices'
+import './files'
+import './forms'
+import { startSearch } from './search'
 
 export async function serve(db: Db) {
-  app.db = db; await migrate(db); app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf; await hub.start()
+  app.db = db; await migrate(db); app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf; await hub.start(); await startSearch()
   const s = http.createServer((q, r) => { void handle(q, r, new URL(q.url!, 'http://x')).then(ok => { if (!ok) json(r, 404, { error: 'not-found' }) }, e => { if (!r.headersSent) json(r, e instanceof HttpError ? e.status : 500, { error: e instanceof HttpError ? e.code : String(e?.stack ?? e) }) }) })
   s.on('upgrade', hub.upgrade); await new Promise<void>(r => s.listen(0, r)); const port = (s.address() as AddressInfo).port
   const call = async (method: string, path: string, body?: unknown, token?: string) => { const r = await fetch(`http://localhost:${port}/api/${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), t = await r.text(); return { status: r.status, body: (() => { try { return JSON.parse(t) } catch { return t } })() as any } }

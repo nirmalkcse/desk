@@ -50,6 +50,16 @@ const STEPS: string[] = [
    CREATE TABLE identities (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, PRIMARY KEY (provider, subject));
    CREATE INDEX identities_user ON identities(user_id);
    CREATE TABLE one_time (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT, data TEXT NOT NULL DEFAULT '{}', expires BIGINT NOT NULL)`,
+  // 5. The calm inbox, focus, and how much someone's desk holds.
+  `CREATE TABLE notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at BIGINT NOT NULL, show_at BIGINT NOT NULL, seen BIGINT, mailed BIGINT, kind TEXT NOT NULL, by_id TEXT, by_name TEXT, by_color INTEGER, space_id TEXT, card_id TEXT, text TEXT NOT NULL, ref TEXT);
+   CREATE INDEX notices_user ON notices(user_id, show_at);
+   CREATE TABLE focusing (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, ends BIGINT NOT NULL);
+   ALTER TABLE users ADD COLUMN room INTEGER`,
+  // 6. Attachments.
+  `CREATE TABLE files (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, name TEXT NOT NULL, size BIGINT NOT NULL, type TEXT NOT NULL, hash TEXT NOT NULL, by_id TEXT, at BIGINT NOT NULL);
+   CREATE INDEX files_space ON files(space_id)`,
+  // 7. Requests from outside.
+  `CREATE TABLE asks (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, card_id TEXT NOT NULL, at BIGINT NOT NULL)`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

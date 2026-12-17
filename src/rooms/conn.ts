@@ -88,9 +88,10 @@ export class RoomConn {
 
   private connect() {
     if (this.closed) return
-    const url = wsUrl(`yjs/${this.id}`) + (this.token ? `?token=${encodeURIComponent(this.token)}` : '')
+    const url = wsUrl(`yjs/${this.id}`)
     let ws: WebSocket
-    try { ws = new WebSocket(url) } catch { return this.fail() }
+    // The token goes in a header, not the address, so it never ends up in a log.
+    try { ws = this.token ? new WebSocket(url, ['desk', `desk.token.${this.token}`]) : new WebSocket(url) } catch { return this.fail() }
     ws.binaryType = 'arraybuffer'
     this.ws = ws
     ws.onopen = () => {

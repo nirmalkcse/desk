@@ -14,6 +14,7 @@ import { api, getAuth, onAuth, refreshMe, type OrgRef, type SpaceRef } from './a
 import { addedEvents, applyDelta, flush, getState, liveSpaces, onChange, patchDirect, uid, type Delta } from './store'
 import { cardById, cardsOf } from './find'
 import { wsUrl } from './server'
+import { shareFiles } from './files'
 import type { Card, Column, ID, LogEvent, Space, Sprint, State, Thing } from './types'
 
 export type Role = SpaceRef['role']
@@ -216,8 +217,8 @@ class SpaceSync {
   }
   /** Everything's here. Send what was waiting, and settle what only this device had. */
   private arrived() {
-    const first = !this.ready; this.ready = true
-    if (seeds.delete(this.id)) { for (const c of everything(getState(), this.id)) this.dirty.set(c.k + c.id, c); const own = new Set(cardsOf(getState(), this.id).map(c => c.id)); this.said.push(...getState().events.filter(e => e.cardId && own.has(e.cardId))) }
+    const first = !this.ready, fresh = seeds.delete(this.id); this.ready = true
+    if (fresh) { for (const c of everything(getState(), this.id)) this.dirty.set(c.k + c.id, c); const own = new Set(cardsOf(getState(), this.id).map(c => c.id)); this.said.push(...getState().events.filter(e => e.cardId && own.has(e.cardId))) }
     else if (first && this.seen) {
       // Coming from a version that synced differently: keep recent work made here that never arrived, and let go of the rest.
       const recent = Date.now() - 3 * 86400_000, s = getState(), gone: Partial<Delta> = {}
@@ -226,6 +227,7 @@ class SpaceSync {
     }
     this.seen = null
     for (const o of [...this.out.values()].sort((a, b) => (a.op < b.op ? -1 : 1))) line.say({ t: 'push', space: this.id, ...o })
+    if (fresh) void shareFiles(this.id)
     if (this.dirty.size || this.said.length) this.pack()
     line.say({ t: 'here', space: this.id, ...this.me }); void loadMembers(this.id); bump()
   }

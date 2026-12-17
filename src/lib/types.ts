@@ -76,9 +76,11 @@ export interface Card {
   /** How it comes back once it's done: see repeat.ts. */
   repeat?: string | null
   files?: FileRef[]
+  approval?: Approval | null
   /** Who asked for it, if not whoever has it. */
   askedBy?: ID | null
 }
+export interface Approval { by: ID; ask: ID[]; ok: ID[]; no?: { by: ID; why: string } | null }
 export interface FileRef { id: ID; name: string; size: number; type: string }
 /** Everything else a space can hold. `data` depends on the type. */
 export interface Thing { id: ID; spaceId: ID | null; type: ThingType; name: string; order: number; createdAt: number; updatedAt: number; by?: ID | null; archivedAt?: number | null; data: Record<string, any> }
@@ -112,7 +114,7 @@ export interface LogEvent {
   by?: string
 }
 
-export type View = 'board' | 'list' | 'table' | 'calendar' | 'timeline' | 'backlog' | 'insights' | 'overview'
+export type View = 'board' | 'list' | 'table' | 'calendar' | 'timeline' | 'backlog' | 'insights' | 'overview' | 'docs'
 
 export interface Prefs {
   theme: 'system' | 'light' | 'dark'

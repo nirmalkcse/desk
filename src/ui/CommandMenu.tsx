@@ -1,8 +1,9 @@
 import { Glyph } from './Glyph'
 import { kindOf, type SpaceKind } from '../lib/kinds'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { api, getAuth } from '../lib/auth'
 import type { State } from '../lib/types'
-import { addSpace, getState, hasSample, liveSpaces, loadSample, removeSample, setPref, undo, redo, useAppState } from '../lib/store'
+import { addSpace, cardById, getState, hasSample, liveSpaces, loadSample, removeSample, setPref, undo, redo, useAppState } from '../lib/store'
 import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { go } from './route'
@@ -12,11 +13,20 @@ import { getPlaces } from './paper/places'
 import { call, canShare } from '../rooms/call'
 import { askShare } from '../rooms/Stage'
 
-export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; run: () => void }
+export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; sub?: ReactNode; run: () => void }
 
 const match = (label: string, q: string) => {
   const l = label.toLowerCase()
   return q.split(/\s+/).every(w => l.includes(w))
+}
+
+interface Hit { space: string; kind: string; id: string; card: string | null; title: string; snip: string }
+/** What the server finds: comments, documents, and cards in spaces this device hasn't opened. */
+function useFar(q: string, close: () => void): Item[] {
+  const [hits, setHits] = useState<Hit[]>([])
+  useEffect(() => { if (q.trim().length < 2 || !getAuth()) { setHits([]); return } let on = true; const t = setTimeout(() => { api<Hit[]>(`search?q=${encodeURIComponent(q)}`).then(h => { if (on) setHits(h) }, () => {}) }, 160); return () => { on = false; clearTimeout(t) } }, [q])
+  const mark = (t: string) => t.split(/[⟦⟧]/).map((x, i) => (i % 2 ? <mark key={i}>{x}</mark> : x)), name = (id: string) => getState().spaces.find(x => x.id === id)?.name ?? ''
+  return hits.map(h => ({ group: 'Found inside', label: h.title || (h.kind === 'comment' ? cardById(getState(), h.card)?.title ?? 'A comment' : 'Untitled'), icon: h.kind === 'comment' ? 'chat' : h.kind === 'doc' ? 'note' : h.kind === 'decision' ? 'checks' : 'board', sub: <>{mark(h.snip)} <i>{name(h.space)}</i></>, run: () => { close(); const c = h.kind === 'card' ? h.id : h.card; if (h.kind === 'doc') go(`d-${h.id}`); else if (c && cardById(getState(), c)) setUI({ cmd: false, card: c }); else { setPref('views', { ...getState().prefs.views, ...(h.kind === 'decision' || h.kind === 'goal' ? { [h.space]: 'overview' } : {}) }); go(`s-${h.space}`) } } }))
 }
 
 export function CommandMenu() {
@@ -24,7 +34,7 @@ export function CommandMenu() {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const close = () => setUI({ cmd: false })
-  const items = useMemo(() => buildItems(s, q, close), [q, s]) // eslint-disable-line
+  const far = useFar(q, close), items = useMemo(() => { const here = buildItems(s, q, close), had = new Set(here.map(i => i.label)); const more = far.filter(f => !had.has(f.label)), at = here.findIndex(i => i.group === 'AI assist' || i.label.startsWith('New space')); return at < 0 ? [...here, ...more] : [...here.slice(0, at), ...more, ...here.slice(at)] }, [q, s, far]) // eslint-disable-line
   const cur = Math.min(sel, items.length - 1)
   let last = ''
   return (
@@ -47,7 +57,7 @@ export function CommandMenu() {
               <li key={i} id={`cmd-${i}`} role="option" aria-selected={i === cur} className={i === cur ? 'on' : ''}
                 onMouseMove={() => i !== cur && setSel(i)} onClick={it.run}>
                 {it.kind ? <Glyph kind={it.kind} color={lab(it.color ?? 0)} size={22} /> : it.color != null ? <i className="dot" style={{ background: lab(it.color) }} /> : <Icon n={it.icon ?? 'note'} s={17} />}
-                <span>{it.label}</span>
+                <span>{it.label}{it.sub && <small className="cmd-sub">{it.sub}</small>}</span>
                 {it.keys && <span className="k">{it.keys.map(k => <kbd key={k}>{k}</kbd>)}</span>}
               </li>,
             ]

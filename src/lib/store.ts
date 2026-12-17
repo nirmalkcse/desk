@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Card, Column, Field, FieldValue, ID, LogEvent, Prefs, Space, Sprint, State, EventKind, Thing, ThingType } from './types'
 import { addDays, daysBetween, todayKey } from './dates'
 import { nextDay } from './repeat'
+import type { Preset } from './presets'
 import { hasSample, withSample, withoutSample } from './sample'
 import { load, nothing, save } from './db'
 import { cardById, cardsIn, changed, follow, inSprint, type Pair } from './find'
@@ -270,9 +271,10 @@ export function freshColor(s: State): number {
   for (let k = 0; k < 8; k++) { const c = (s.spaces.length + k * 3) % 8; if (used[c] === least) return c }
   return 0
 }
-export function addSpace(name: string): ID {
+export function addSpace(name: string, preset?: Preset): ID {
   const s = state
-  const { space, columns } = spaceWithColumns(name.trim(), freshColor(s), (liveSpaces(s).at(-1)?.order ?? -1) + 1)
+  let { space, columns } = spaceWithColumns(name.trim(), freshColor(s), (liveSpaces(s).at(-1)?.order ?? -1) + 1)
+  if (preset) { space = { ...space, ...(preset.mode ? { mode: preset.mode } : {}), ...(preset.fields ? { fields: preset.fields.map(f => ({ ...f, id: uid().slice(0, 8) })) } : {}) }; columns = preset.columns.map((n, i) => ({ id: uid(), spaceId: space.id, name: n, order: i, done: i === preset.columns.length - 1 })) }
   commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...columns] })
   return space.id
 }
@@ -340,7 +342,7 @@ export function addCard(p: NewCard): ID {
   return card.id
 }
 
-type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next' | 'handoff' | 'start' | 'blockedBy' | 'goalId' | 'repeat' | 'files' | 'askedBy'>> & { [f: `f:${string}`]: FieldValue | undefined }
+type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next' | 'handoff' | 'start' | 'blockedBy' | 'goalId' | 'repeat' | 'files' | 'askedBy' | 'approval'>> & { [f: `f:${string}`]: FieldValue | undefined }
 export function updateCard(id: ID, p: Editable) {
   const s = state
   const key = `card:${id}:${Object.keys(p).join(',')}`
@@ -524,6 +526,20 @@ export function moveMany(ids: ID[], columnId: ID) {
   let order = (cardsIn(state, columnId).at(-1)?.order ?? -1) + 1, events = state.events; const pick = new Map(ids.map(id => [id, order++])), now = Date.now()
   for (const id of ids) { const c = cardById(state, id); if (c && c.columnId !== columnId) { events = log({ ...state, events }, 'move', id, col.name); if (col.done !== isDone(c)) events = log({ ...state, events }, col.done ? 'done' : 'reopen', id) } }
   commit({ ...state, cards: state.cards.map(c => (pick.has(c.id) && c.columnId !== columnId ? { ...c, columnId, spaceId: col.spaceId, order: pick.get(c.id)!, doneAt: col.done ? c.doneAt ?? now : null, updatedAt: now } : c)), events })
+}
+/** Make a sheet of tracing paper real: all its changes at once, as if each had been done by hand. `rest` is what's left on the sheet. */
+export function pressDown(cards: Record<ID, Partial<Card>>, added: Card[], sheet: ID, rest: Thing['data'] | null) {
+  let events = state.events; const now = Date.now(), cols = new Map(state.columns.map(c => [c.id, c]))
+  const next = state.cards.map(c => {
+    const p = cards[c.id]; if (!p) return c
+    const col = p.columnId ? cols.get(p.columnId) : undefined, done = col ? (col.done ? c.doneAt ?? now : null) : c.doneAt
+    if (col && p.columnId !== c.columnId) { events = log({ ...state, events }, 'move', c.id, col.name); if (!!done !== isDone(c)) events = log({ ...state, events }, done ? 'done' : 'reopen', c.id) }
+    if (p.due !== undefined && p.due !== c.due) events = log({ ...state, events }, 'due', c.id, p.due ?? '')
+    if (p.assignee !== undefined && (p.assignee ?? null) !== (c.assignee ?? null)) events = log({ ...state, events }, 'assign', c.id, p.assignee ?? '')
+    return { ...c, ...p, doneAt: done, updatedAt: now }
+  })
+  for (const c of added) events = log({ ...state, events }, 'create', c.id, cols.get(c.columnId ?? '')?.name ?? '')
+  commit({ ...state, cards: [...next, ...added.map(c => ({ ...c, createdAt: now, updatedAt: now, doneAt: cols.get(c.columnId ?? '')?.done ? now : null }))], events, things: rest ? state.things.map(t => (t.id === sheet ? { ...t, data: rest, updatedAt: now } : t)) : state.things.filter(t => t.id !== sheet) })
 }
 export function setFields(spaceId: ID, fields: Field[]) { commit({ ...state, spaces: state.spaces.map(x => (x.id === spaceId ? { ...x, fields } : x)) }, `fields:${spaceId}`) }
 
