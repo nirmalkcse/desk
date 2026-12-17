@@ -33,8 +33,12 @@ Browsers allow microphones and screen sharing only on `https://` or `localhost`,
 Free, on any computer or small server you have:
 
 ```bash
-docker compose up -d --build     # or: npm ci && npm run build && npm start
+./setup.sh                       # asks a few questions, then it's running (needs Docker)
+npm ci && npm run build && npm start     # or without Docker
 ```
+
+`setup.sh` can give it a real address with automatic HTTPS, turn on big video calls, and use Postgres. Run it again to change
+your answers; the old ones are kept beside it.
 
 Everything Desk keeps is in **one folder** (`/data` in the container, `data/` otherwise): accounts, rooms, files and backups.
 Every change is saved within a quarter of a second. A backup is made every night and the last 14 are kept.
@@ -48,16 +52,30 @@ npm run restore                  # lists them; with the server stopped, add: -- 
 | --- | --- |
 | `DESK_URL` | The address people use, such as `https://desk.example.com`. Turns on strict HTTPS |
 | `DESK_PROXIES` | How many proxies are in front (usually `1`). Without it, everyone behind one shares the same sign-in limit |
+| `DESK_SIGNUP` | `invite`: only people who've been invited, or whose company has its own sign-in, can make an account |
 | `DESK_DATA` | Where Desk keeps everything |
 | `DESK_BACKUPS`, `BACKUP_DIR` | How many nightly backups to keep (`0` for none), and where |
+| `DATABASE_URL` | Use Postgres (see below) |
+| `DESK_METRICS` | A password for `/metrics`, for Prometheus and Grafana. Without it there's nothing there |
+| `DESK_PRIVATE_HOOKS` | `on` lets webhooks and calendars reach addresses inside your own network |
+| `DESK_TRUST_DOMAINS` | Domains organisations here own, if they can't be proved in public DNS |
 | `DESK_AI_OPEN` | `on` lets people use AI without signing in. Only for a server nobody else can reach |
 
-`/healthz` says whether it's well, for uptime checks. If something breaks in someone's browser, the error (never their
-work) is written to this server's log and sent nowhere else. Security: [SECURITY.md](SECURITY.md).
+`/#status` tells anyone whether it's working and how the last 30 days went. `/healthz` is for uptime checks. If something breaks
+in someone's browser, the error (never their work) is written to this server's log and sent nowhere else. Security: [SECURITY.md](SECURITY.md).
 
-**Checks:** `npm run check` (types, tests, build), `npm run check:crash` (killed server, lost database, restored backup) and
-`npm run check:security` (against a running server) and
-`npm run check:browser` (real Chrome: rooms, calls, music, notes, offline, and **speed with 50,000 cards**). The first three run on every push (`.github/workflows/ci.yml`).
+**More than one server.** One ordinary computer is plenty for a thousand people. For more, or to update without stopping, run
+several with the same `DATABASE_URL` and a load balancer in front. They share spaces, rooms, documents and who's where.
+Attachments are files, so give them all the same `DESK_DATA` folder (a network disk). Updating: restart them one at a time;
+people move to another by themselves. Postgres has its own backups: use `pg_dump`.
+
+On one 12-thread laptop-class PC, four servers and one Postgres held 10,000 people working in 200 spaces. One server was killed
+midway: everyone was back within 5 seconds, and all 20,526 changes were kept (`npx tsx tests/company.mts`).
+
+**Checks:** `npm run check` (types, tests, build), `npm run check:crash` (killed server, lost database, restored backup),
+`npm run check:security`, `npm run check:servers` (two servers on a real Postgres, one killed) and
+`npm run check:browser` (real Chrome: everything above, accessibility, and **speed with 50,000 cards**; `PG=1` for Postgres).
+All but the last run on every push (`.github/workflows/ci.yml`).
 
 ## Host it free on Cloudflare Pages
 
@@ -178,6 +196,17 @@ a space with 50,000 cards, and an edit reaches all of them in about 12 ms.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Continue with Google. Register `<DESK_URL>/api/auth/sso/google/back` with them |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT` | The same for Microsoft (`…/sso/microsoft/back`) |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Any other provider: Okta, Keycloak, Authentik… (`…/sso/company/back`) |
+
+## For companies
+
+All of it free, for everyone. In an organisation's page:
+
+- **Company sign-in** with OpenID Connect or SAML (Okta, Entra, Google Workspace, Keycloak and others). First you prove you own the
+  domain, with one DNS record, so nobody can set up a sign-in that pretends to be your company.
+- **Directory** (SCIM): accounts appear when people join and close the moment they leave. Teams stay in step.
+- **Roles**: owner, can edit, can comment, can view. Someone who comments can also answer, and say yes when asked, but not change anything.
+- **Rules**: two-step sign-in for all, only company sign-in, no outsiders, emptying the drawer after a while, and legal hold.
+- **The record** of who did what, and **Take everything**: one zip with every space, document, attachment and the record.
 
 ## Planning, writing and working together
 

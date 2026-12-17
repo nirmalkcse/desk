@@ -1,4 +1,4 @@
-# Runs on every push and pull request: types, tests, build, known vulnerabilities, and the security checks against a live server.
+# Runs on every push and pull request: types, tests, build, known vulnerabilities, the security checks, and two servers on a real Postgres.
 name: Checks
 on: { push: {}, pull_request: {} }
 permissions: { contents: read }
@@ -14,9 +14,5 @@ jobs:
       - run: npm run check
       - run: npm run check:crash
       - run: npm audit --omit=dev --audit-level=high
-      - name: Security checks on a running server
-        env: { PORT: 8799, DESK_DATA: /tmp/desk, DB_PATH: /tmp/desk/desk.db }
-        run: |
-          npm start & 
-          for i in $(seq 30); do curl -sf localhost:8799/healthz && break; sleep 1; done
-          npm run check:security
+      - run: npm run check:security
+      - run: npm run check:servers
