@@ -57,6 +57,8 @@ export interface Card {
   sprintId?: ID | null
   /** Account id of the member this card is assigned to (shared spaces). */
   assignee?: string | null
+  /** The next line: what you'll do when you pick this up again, left when you stopped. */
+  next?: string | null
 }
 
 export interface Sprint {

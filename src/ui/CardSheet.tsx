@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card, LogEvent } from '../lib/types'
-import { archiveCard, colsOf, liveSpaces, moveCard, sprintsOf, toggleDone, undo, updateCard, uid, useAppState } from '../lib/store'
+import { archiveCard, cardById, colsOf, liveSpaces, moveCard, sprintsOf, toggleDone, undo, updateCard, uid, useAppState } from '../lib/store'
 import { addDays, dateOf, formatDue, formatTime, todayKey } from '../lib/dates'
 import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
 import { closeCard, setUI, toast, useUI } from './ui'
@@ -99,7 +99,7 @@ function Steps({ c, autoFocus }: { c: Card; autoFocus: boolean }) {
 export function CardSheet({ id }: { id: string }) {
   const s = useAppState()
   const ui = useUI()
-  const c = s.cards.find(x => x.id === id)
+  const c = cardById(s, id)
   const paper = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null), veil = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLTextAreaElement>(null), notes = useRef<HTMLTextAreaElement>(null)
   const origin = useRef<HTMLElement | undefined>(undefined)
@@ -173,6 +173,7 @@ export function CardSheet({ id }: { id: string }) {
     ...(!c.labels.length ? [['Labels', () => setOpen('labels')]] as [string, () => void][] : []),
     ...(!showSteps ? [['Checklist', () => { setExtra({ ...extra, steps: true }); setOpen(null) }]] as [string, () => void][] : []),
     ...(!c.notes && !extra.notes ? [['Notes', () => { setExtra({ ...extra, notes: true }); setOpen(null); setTimeout(() => notes.current?.focus(), 30) }]] as [string, () => void][] : []),
+    ...(c.next == null && !c.doneAt ? [['Next line', () => { updateCard(c.id, { next: '' }); setOpen(null); setTimeout(() => document.querySelector<HTMLInputElement>('.lift-next input')?.focus(), 30) }]] as [string, () => void][] : []),
     ...(shared && !c.assignee ? [['Assignee', () => setOpen('assignee')]] as [string, () => void][] : []),
     ...(team && c.points == null ? [['Points', () => setOpen('points')]] as [string, () => void][] : []),
     ...(team && !c.priority ? [['Priority', () => setOpen('priority')]] as [string, () => void][] : []),
@@ -231,6 +232,7 @@ export function CardSheet({ id }: { id: string }) {
             </Pill>
           </div>
 
+          {!c.doneAt && c.next != null && <label className="lift-next"><span>Next, I’ll</span><input value={c.next} maxLength={140} aria-label="Next, I’ll" onChange={e => updateCard(c.id, { next: e.target.value })} onBlur={e => { if (!e.target.value.trim()) updateCard(c.id, { next: null }) }} /></label>}
           {extra.ai && <div className="ai-slot"><Breakdown c={c} auto onDone={() => setExtra(x => ({ ...x, ai: false }))} /></div>}
           {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
           {(c.notes || extra.notes) && (

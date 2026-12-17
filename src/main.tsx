@@ -24,6 +24,13 @@ init().then(() => {
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)
 })
 
+// Open with no internet, and say so when a newer Desk has arrived. Never while developing, or in the desktop app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !('__TAURI_INTERNALS__' in window)) addEventListener('load', () => {
+  const had = !!navigator.serviceWorker.controller
+  void navigator.serviceWorker.register('./sw.js').catch(() => { /* blocked: it just needs the internet to open */ })
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Desk was updated', () => location.reload(), 20_000, 'Reload') })
+})
+
 try {
   console.log('%cHello from Desk.%c\nYou found the console egg. Try ↑↑↓↓←→←→BA on a board.', 'font:600 15px system-ui;color:#2f4f86', 'font:13px system-ui;color:#6b6963')
 } catch { /* no console */ }

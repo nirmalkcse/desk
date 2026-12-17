@@ -1423,3 +1423,20 @@ html:has(.mu-float.on) .callmini{right:392px}
 /* ── If something breaks (Safe.tsx) ── */
 .broke{display:grid;justify-items:center;align-content:center;gap:8px;min-height:60vh;text-align:center;color:var(--muted)}.broke.whole{min-height:100vh}
 .broke h2{margin:14px 0 0;color:var(--ink);font-size:19px}.broke p{margin:0 0 12px}
+
+/* ── Long lists draw only what's in view (Windowed.tsx) ── */
+.win-gap{overflow-anchor:none;pointer-events:none}.tv.long{table-layout:fixed}.tv.long th:nth-child(2){width:46%}.tv.long .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wall-more{margin:14px 2px 0;border:0;background:none;color:var(--muted);font:600 13px var(--font);cursor:pointer;padding:6px 10px;border-radius:9px}.wall-more:hover{color:var(--ink);background:light-dark(rgba(28,26,23,.045),rgba(255,255,255,.06))}
+
+/* ── The next line (NextLine.tsx): a slip of paper above the dock, and the line wherever the card is ── */
+.nextline{position:fixed;left:50%;bottom:96px;z-index:60;translate:-50% 0;display:flex;align-items:center;gap:12px;width:min(620px,calc(100vw - 24px));padding:12px 10px 12px 18px;border-radius:6px 6px 14px 14px;background:light-dark(#fffdf6,#2b2925);color:var(--ink);box-shadow:0 1px 0 light-dark(rgba(28,26,23,.05),rgba(255,255,255,.06)),0 22px 44px -18px light-dark(rgba(28,26,23,.36),rgba(0,0,0,.8));animation:nl-in .55s cubic-bezier(.2,.9,.25,1) both}
+.nextline.bye{animation:nl-out .26s ease-in both}@keyframes nl-in{from{opacity:0;translate:-50% 26px}}@keyframes nl-out{to{opacity:0;translate:-50% 16px}}
+@media(min-width:900px){.nextline{left:calc(50% + 34px)}}
+.nl-t{flex:0 1 auto;min-width:0;max-width:32%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--muted)}
+.nextline label,.lift-next{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;font:400 18px/1.4 Kalam,"Segoe Print",cursive}.nextline label span,.lift-next span{flex:none;color:var(--muted)}
+.nextline input,.lift-next input{flex:1;min-width:0;border:0;border-bottom:1.5px solid var(--line);background:none;color:inherit;font:inherit;padding:0 0 1px;outline:0}.nextline input:focus,.lift-next input:focus{border-color:var(--butter)}
+.lift-next{margin:14px 0 4px 36px}
+.un-next{margin:8px 0 0;font:400 18px/1.4 Kalam,"Segoe Print",cursive;color:var(--ink)}.un-next span{color:var(--muted)}
+.note-next{margin-top:6px;font-size:14.5px;line-height:1.25;opacity:.78;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media(max-width:700px){.nl-t{display:none}}
+@media(prefers-reduced-motion:reduce){.nextline,.nextline.bye{animation:none}}

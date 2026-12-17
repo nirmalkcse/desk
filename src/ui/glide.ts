@@ -13,17 +13,17 @@ export const journey = (px: number) => Math.round(Math.min(1500, 620 + Math.abs(
 const placeOf = (el: HTMLElement, box: HTMLElement) => { let y = 0, e: HTMLElement | null = el; while (e && e !== box) { y += e.offsetTop; e = e.offsetParent as HTMLElement | null } return y }
 const drift = (el: HTMLElement) => parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '0') || 0
 
-/** Rows are marked data-card-id; headings that should move with them, data-glide. `done` is which cards are finished. */
-export function useGlide(box: RefObject<HTMLElement | null>, done: Set<string>) {
-  const was = useRef<{ at: Map<string, number>; done: Set<string> } | null>(null)
+/** Rows are marked data-card-id; headings that should move with them, data-glide. `isDone` says which cards are finished. */
+export function useGlide(box: RefObject<HTMLElement | null>, isDone: (id: string) => boolean) {
+  const was = useRef<{ at: Map<string, number>; done: Map<string, boolean> } | null>(null)
   useLayoutEffect(() => {
     const root = box.current
     if (!root) return
     const els = [...root.querySelectorAll<HTMLElement>('[data-card-id],[data-glide]')], keyOf = (e: HTMLElement) => e.dataset.cardId ?? `#${e.dataset.glide}`
     const at = new Map(els.map(e => [keyOf(e), placeOf(e, root)])), old = was.current
-    was.current = { at, done }
+    const done = new Map([...at.keys()].map(k => [k, isDone(k)])); was.current = { at, done }
     if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const moved = new Set([...at.keys()].filter(k => old.at.has(k) && old.done.has(k) !== done.has(k)))
+    const moved = new Set([...at.keys()].filter(k => old.at.has(k) && old.done.get(k) !== done.get(k)))
     if (!moved.size) return
     for (const el of els) {
       const k = keyOf(el), from = old.at.get(k)

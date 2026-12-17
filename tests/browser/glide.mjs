@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core'
+let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'PASS' : 'FAIL', n, x) }
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }); const c = await b.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' }); const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message))
+await p.goto((process.env.DESK ?? 'http://localhost:8799') + '/#sample'); await p.waitForTimeout(1000); await p.evaluate(() => { location.hash = [...document.querySelectorAll('.rail a[href^="#s-"]')][1].getAttribute('href') }); await p.waitForTimeout(700)
+const track = (id, ms) => p.evaluate(async ([id, ms]) => { const o = [], t0 = performance.now(); while (performance.now() - t0 < ms) { const e = document.querySelector(`.glides [data-card-id="${id}"]`); o.push([Math.round(performance.now() - t0), e.getBoundingClientRect().top]); await new Promise(requestAnimationFrame) } return o }, [id, ms])
+for (const view of ['List', 'Table']) {
+  await p.getByRole('tab', { name: view }).click(); await p.waitForTimeout(700)
+  const row = p.locator('.glides [data-card-id]').nth(1), id = await row.getAttribute('data-card-id'), name = (await row.locator('.t').first().textContent()).trim(), y0 = (await row.boundingBox()).y
+  await row.locator('.check').click(); const run = track(id, 2300); await p.waitForTimeout(760); await p.screenshot({ path: `.shots/w-${view}.png` }); const path = await run, end = path.at(-1)[1], ys = path.map(v => v[1])
+  const step = Math.max(...ys.slice(1).map((v, i) => Math.abs(v - ys[i]))), at200 = path.find(v => v[0] > 180)[1]
+  ok(`${view}: waits a beat where it was`, Math.abs(at200 - y0) < 6, `${name}`); ok(`${view}: then travels down, never jumping`, end - y0 > 60 && step < (end - y0) * .16, `${Math.round(end - y0)}px, biggest step ${step.toFixed(0)}px`); ok(`${view}: never goes backwards`, ys.every((v, i) => !i || v >= ys[i - 1] - 1.5)); ok(`${view}: it's finished`, await p.locator(`.glides [data-card-id="${id}"].done`).count() === 1)
+  await p.locator('.toast button', { hasText: 'Undo' }).last().click(); await p.waitForTimeout(2200); ok(`${view}: undo brings it back up`, Math.abs((await p.locator(`.glides [data-card-id="${id}"]`).boundingBox()).y - y0) < 2); ok(`${view}: nothing left behind`, await p.evaluate(() => !document.querySelector('.gliding')))
+}
+const t = p.locator('.glides [data-card-id]:not(.done) .check'); await t.nth(0).click(); await p.waitForTimeout(150); await t.nth(1).click(); await p.waitForTimeout(150); await t.nth(0).click(); await p.waitForTimeout(2600); ok('three in quick succession all arrive', await p.evaluate(() => !document.querySelector('.gliding') && [...document.querySelectorAll('.glides [data-card-id]')].every(e => getComputedStyle(e).translate === 'none' || getComputedStyle(e).translate === '0px'))); ok('no errors', !p.errs.length, p.errs[0] ?? '')
+await b.close(); console.log(bad ? `${bad} FAILED` : 'ALL PASSED')

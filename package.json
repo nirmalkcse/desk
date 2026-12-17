@@ -17,7 +17,8 @@
     "backup": "tsx server/tools.ts backup",
     "restore": "tsx server/tools.ts restore",
     "check": "npm run typecheck && npm test && vite build",
-    "check:crash": "tsx server/crash-check.ts"
+    "check:crash": "tsx server/crash-check.ts",
+    "check:browser": "node tests/run.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -45,6 +46,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
     "livekit-server-sdk": "^2.20.2",
+    "playwright-core": "^1.66.0",
     "three": "^0.171.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",

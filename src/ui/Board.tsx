@@ -6,16 +6,16 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Column, ID } from '../lib/types'
-import { activeSprint, addCard, addColumn, cardsIn, colsOf, deleteColumn, getState, moveCard, renameColumn, setWip, undo, useAppState } from '../lib/store'
+import { activeSprint, addCard, addColumn, cardById, cardsIn, colsOf, deleteColumn, getState, moveCard, renameColumn, setWip, undo, useAppState } from '../lib/store'
 import { SprintBar } from './agile'
+import { Windowed } from './Windowed'
 import { feel, pulse } from '../lib/feel'
 import { CardFace } from './cards'
 import { Icon, shake } from './bits'
 import { setUI, toast } from './ui'
 
 function SortableCard({ id, i }: { id: ID; i: number }) {
-  const s = useAppState()
-  const c = s.cards.find(x => x.id === id)
+  const c = cardById(useAppState(), id)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   if (!c) return null
   return (
@@ -86,7 +86,7 @@ function ColumnBox({ col, ids }: { col: Column; ids: ID[] }) {
       <ColumnHead col={col} count={ids.length} total={total} />
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className={'col-list' + (isOver ? ' over' : '')}>
-          {ids.map((id, i) => <SortableCard key={id} id={id} i={i} />)}
+          <Windowed keys={ids} guess={74} gap={10} from={60} row={(id, i) => <SortableCard id={id} i={i} />} />
           {!ids.length && <div className="empty-col">{col.done ? 'Finished cards land here' : 'Drop cards here'}</div>}
         </div>
       </SortableContext>
@@ -164,7 +164,7 @@ export function Board({ spaceId }: { spaceId: ID }) {
     }
     setDrag(null); setActive(null)
   }
-  const activeCard = active ? s.cards.find(c => c.id === active) : undefined
+  const activeCard = active ? cardById(s, active) : undefined
 
   return (
     <>

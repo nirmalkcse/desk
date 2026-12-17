@@ -74,7 +74,7 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
       const name = q.trim() && t !== 'new space' ? q.trim().replace(/^new space\s*/i, '') : 'New space'
       const id = addSpace(name || 'New space'); go(`s-${id}`); close(); toast(`Space “${name || 'New space'}” created`, undo)
     } },
-    ...(stuckIds(s.cards, getPlaces()).length ? [{ group: 'Actions', label: 'Tidy up sticky notes', icon: 'undo', run: () => { close(); setTimeout(tidyUp, 220) } }] : []),
+    ...(stuckIds(s, getPlaces()).length ? [{ group: 'Actions', label: 'Tidy up sticky notes', icon: 'undo', run: () => { close(); setTimeout(tidyUp, 220) } }] : []),
     { group: 'Go to', label: 'My desk', icon: 'desk', keys: ['G', 'D'], run: () => { go('desk'); close() } },
     { group: 'Go to', label: 'Logbook', icon: 'book', keys: ['G', 'L'], run: () => { go('logbook'); close() } },
     { group: 'Go to', label: 'Drawer (archive)', icon: 'drawer', run: () => { go('drawer'); close() } },

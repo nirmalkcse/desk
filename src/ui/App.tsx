@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
+import { NextLine } from './NextLine'
 import { Suspense, lazy, useEffect, useRef } from 'react'
-import { archiveSpace, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
+import { archiveSpace, cardsOf, countOf, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
 import type { View } from '../lib/types'
 import { Board } from './Board'
 import { CardSheet } from './CardSheet'
@@ -26,10 +27,9 @@ import { go, useRoute } from './route'
 
 /** Views appear as they become useful (progressive disclosure). */
 function viewsFor(s: ReturnType<typeof useAppState>, id: string): View[] {
-  const cards = s.cards.filter(c => c.spaceId === id && !c.archivedAt)
   const sp = s.spaces.find(x => x.id === id)
   const v: View[] = ['board', 'list']
-  if (sp?.mode === 'team' || cards.length >= 10 || cards.some(c => c.due)) v.push('table', 'calendar')
+  if (sp?.mode === 'team' || countOf(s, id).all >= 10 || cardsOf(s, id).some(c => c.due)) v.push('table', 'calendar')
   if (sp?.mode === 'team') v.push('backlog', 'insights')
   return v
 }
@@ -82,8 +82,7 @@ function SpaceHeader({ id }: { id: string }) {
   const view: View = views.includes(s.prefs.views[id] ?? 'board') ? s.prefs.views[id] ?? 'board' : 'board'
   const setView = (v: View) => setPref('views', { ...s.prefs.views, [id]: v })
   const team = sp.mode === 'team'
-  const all = s.cards.filter(c => c.spaceId === id && !c.archivedAt)
-  const doneN = all.filter(c => c.doneAt).length
+  const { all, done: doneN } = countOf(s, id)
   const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
   return (
     <>
@@ -110,7 +109,7 @@ function SpaceHeader({ id }: { id: string }) {
         if (!rid) { rid = newRoomId(); linkRoom(id, rid) }
         rememberRoom(rid, sp.name); go(`room-${rid}`)
       }}><Icon n="sound" s={15} />Room</button>
-      <div className="space-progress" role="img" aria-label={`${doneN} of ${all.length} cards done`} title={`${doneN} of ${all.length} done`}><i style={{ width: `${all.length ? (doneN / all.length) * 100 : 0}%` }} /></div>
+      <div className="space-progress" role="img" aria-label={`${doneN} of ${all} cards done`} title={`${doneN} of ${all} done`}><i style={{ width: `${all ? (doneN / all) * 100 : 0}%` }} /></div>
       <button className="icon" aria-label="Archive space" title="Archive space" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo) }}><Icon n="archive" /></button>
     </>
   )
@@ -171,6 +170,7 @@ export function App() {
         </div>
       </main>
       {ui.card && <CardSheet key={ui.card} id={ui.card} />}
+      <NextLine />
       {ui.cmd && <CommandMenu />}
       {ui.keys && <Shortcuts />}
       {ui.ai && <AiDialog key={ui.ai} />}

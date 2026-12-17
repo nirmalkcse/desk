@@ -6,12 +6,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getState, logFocus, setPref, toggleDone, useAppState } from '../lib/store'
+import { getState, logFocus, setPref, useAppState } from '../lib/store'
 import { keyOf, todayKey } from '../lib/dates'
 import { Icon } from './bits'
 import { toast } from './ui'
 import { askNotifyOnce, notify, trayTitle } from '../lib/desktop'
 import { feel } from '../lib/feel'
+import { askNext } from './NextLine'
 
 type Mode = 'focus' | 'break'
 interface T { mode: Mode; endAt: number | null; left: number; planned?: number; card?: { id: string; title: string } | null }
@@ -50,8 +51,8 @@ export function Timer() {
     const n = sessions.length + 1, long = (p.longEvery ?? 4) > 0 && n % (p.longEvery ?? 4) === 0
     const br = long ? (p.longBreakMin ?? 15) : p.breakMin
     const card = t.card
-    if (card && !getState().cards.find(c => c.id === card.id)?.doneAt) toast(`Done with “${card.title}”?`, () => toggleDone(card.id), 9000, 'Mark done')
-    else toast(`${long ? 'Long break' : 'Break'} · ${br} min`)
+    // Mid-task? Leave yourself a line for when you're back. Otherwise just say it's break time.
+    if (!askNext(card?.id, true)) toast(`${long ? 'Long break' : 'Break'} · ${br} min`)
     notify('Focus block done', `Nice work. Take ${br} minutes.`)
     set({ mode: 'break', endAt: Date.now() + br * MIN, left: 0, planned: br * MIN, card })
   }
@@ -80,7 +81,7 @@ export function Timer() {
     dock.classList.toggle('breaking', running && t.mode === 'break')
   })
 
-  const toggle = () => { if (!running) askNotifyOnce(); feel('tap'); set(running ? { ...t, endAt: null, left } : { ...t, endAt: Date.now() + left, planned: total }) }
+  const toggle = () => { if (!running) askNotifyOnce(); else if (t.mode === 'focus' && total - left > MIN) askNext(t.card?.id); feel('tap'); set(running ? { ...t, endAt: null, left } : { ...t, endAt: Date.now() + left, planned: total }) }
   const reset = () => set({ mode: 'focus', endAt: null, left: prefs.focusMin * MIN, planned: prefs.focusMin * MIN, card: null })
   // Nudge the length of the block you're about to start (or add time to the running one).
   const nudge = (min: number) => {
@@ -104,6 +105,7 @@ export function Timer() {
       const card = (e as CustomEvent<{ id: string; title: string }>).detail, cur = tRef.current
       const p = getState().prefs
       askNotifyOnce(); feel('tap')
+      if (cur.endAt && cur.mode === 'focus' && cur.card && cur.card.id !== card.id) askNext(cur.card.id)
       if (cur.endAt && cur.mode === 'focus') set({ ...cur, card })
       else set({ mode: 'focus', endAt: Date.now() + p.focusMin * MIN, left: p.focusMin * MIN, planned: p.focusMin * MIN, card })
     }

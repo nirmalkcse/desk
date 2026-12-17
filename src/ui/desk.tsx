@@ -5,10 +5,10 @@
  *   Later today: sticky notes. The paper is rendered (tools/notes), the writing is yours.
  *   The week: seven quiet columns. The tray: inbox items you can send to today or tomorrow.
  */
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Card } from '../lib/types'
-import { addDays, dateOf, formatDue, formatTime, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
-import { cardsIn, hasSample, loadSample, setDueMany, undo, updateCard, useAppState } from '../lib/store'
+import { addDays, dateOf, formatDue, formatTime, todayKey, WEEKDAYS } from '../lib/dates'
+import { cardsIn, dueBetween, finishedBetween, hasSample, loadSample, setDueMany, undo, updateCard, useAppState } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { feel } from '../lib/feel'
 import { go } from './route'
@@ -29,10 +29,10 @@ export function Desk() {
   const now = new Date(), today = todayKey(now)
   const me = useAuth()?.user.id
   const { late, due, inbox, soon, doneToday } = useMemo(() => {
-    const live = s.cards.filter(c => !c.archivedAt && !(c.spaceId && s.spaces.find(x => x.id === c.spaceId)?.archivedAt))
-    const open = live.filter(c => !c.doneAt)
+    const away = new Set(s.spaces.filter(x => x.archivedAt).map(x => x.id)), here = (c: Card) => !(c.spaceId && away.has(c.spaceId))
+    const open = dueBetween(s, '', addDays(today, 7)).filter(c => !c.doneAt && here(c))
     const byDue = (a: Card, b: Card) => (a.due! + (a.time ?? '99')).localeCompare(b.due! + (b.time ?? '99'))
-    const doneToday = live.filter(c => c.doneAt && keyOf(new Date(c.doneAt)) === today && (c.due === today || !c.spaceId))
+    const doneToday = finishedBetween(s, today, today).filter(c => here(c) && (c.due === today || !c.spaceId))
     return {
       late: open.filter(c => c.due && c.due < today).sort(byDue),
       due: [...open.filter(c => c.due === today).sort(byDue), ...doneToday.filter(c => c.due === today)],
@@ -40,13 +40,13 @@ export function Desk() {
       soon: open.filter(c => c.due && c.due > today && c.due <= addDays(today, 7)).sort(byDue),
       doneToday,
     }
-  }, [s, today])
-  const mine = me ? s.cards.filter(c => c.assignee === me && !c.doneAt && !c.archivedAt && !(c.due && c.due <= addDays(today, 7))) : []
+  }, [s.cards, s.spaces, today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = useMemo(() => (me ? s.cards.filter(c => c.assignee === me && !c.doneAt && !c.archivedAt && !(c.due && c.due <= addDays(today, 7))) : []), [s.cards, me, today])
   const todays = [...late, ...due]
   const next = todays.find(c => !c.doneAt)
   const places = usePlaces()
   const rest = todays.filter(c => c !== next && !places[c.id]) // the ones you've stuck somewhere are there, not here
-  const moved = stuckIds(s.cards, places)
+  const moved = stuckIds(s, places)
   const left = todays.filter(c => !c.doneAt).length
   const doneN = doneToday.length, total = doneN + left
   const h = now.getHours()
@@ -104,16 +104,24 @@ function UpNext({ c, late }: { c: Card; late: boolean }) {
           <button className="un-link" onClick={() => finish(c)}><Icon n="checks" s={14} />Done</button>
         </div>
       </div>
+      {c.next && <p className="un-next"><span>Next, I’ll</span> {c.next}</p>}
       <p className="un-meta">{late ? <em className="late">Overdue · {formatDue(c.due!)}</em> : c.time ? formatTime(c.time) : 'Today'}{sp && <> · {sp.name}</>}{steps && <> · {steps}</>}</p>
     </section>
   )
 }
 
+const WALL = 14
 /** Today's notes, in a row until you stick them somewhere. */
 function Wall({ cards }: { cards: Card[] }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useRow(ref, cards.map(c => c.id).join())
-  return <div className="wall" ref={ref}>{cards.map((x, i) => <StickyNote key={x.id} c={x} i={i} />)}</div>
+  const ref = useRef<HTMLDivElement>(null), [all, setAll] = useState(false)
+  // Nobody can work from a wall of three hundred notes. The first few, and the rest when you ask.
+  const some = all || cards.length <= WALL + 4 ? cards.slice(0, 200) : cards.slice(0, WALL), more = cards.length - some.length
+  useRow(ref, some.map(c => c.id).join())
+  return <>
+    <div className="wall" ref={ref}>{some.map((x, i) => <StickyNote key={x.id} c={x} i={i} />)}</div>
+    {more > 0 && !all && <button className="wall-more" onClick={() => setAll(true)}>{more.toLocaleString()} more</button>}
+    {more > 0 && all && <p className="sub">{more.toLocaleString()} more. Search, or open a space, to find them.</p>}
+  </>
 }
 
 /** The next seven days as quiet columns. */

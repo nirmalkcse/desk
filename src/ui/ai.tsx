@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card } from '../lib/types'
 import { AI_MESSAGE, AiFail, ai, askInput, standupInput, weeklyInput, ASK_LIMIT } from '../lib/ai'
-import { addCard, getState, undo, updateCard, uid, useAppState } from '../lib/store'
+import { addCard, cardById, getState, undo, updateCard, uid, useAppState } from '../lib/store'
 import { Icon } from './bits'
 import { setUI, toast, useUI } from './ui'
 
@@ -80,7 +80,7 @@ export function AiDialog() {
     text = `${d.note}\n\nWins:\n${d.wins.map(x => `• ${x}`).join('\n')}\n\nSlipped:\n${d.slipped.map(x => `• ${x}`).join('\n')}\n\nNext week:\n${d.next.map(x => `• ${x}`).join('\n')}`
   } else if (a.data && kind === 'ask') {
     const d = a.data as { answer: string; cardIds: string[] }
-    const cards = d.cardIds.map(id => s.cards.find(c => c.id === id)).filter(Boolean) as Card[]
+    const cards = d.cardIds.map(id => cardById(s, id)).filter(Boolean) as Card[]
     body = <><p>{d.answer}</p>{cards.length > 0 && <><h4>From these cards</h4>{cards.map(c => <button key={c.id} className="ai-ref" onClick={() => setUI({ ai: null, card: c.id })}><Icon n="note" s={14} />{c.title}</button>)}</>}
       {meta && meta.total > meta.sent && <p className="ai-note">Looked at your {meta.sent} most recently updated cards of {meta.total}.</p>}</>
     text = d.answer

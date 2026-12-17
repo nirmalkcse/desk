@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import type { Card, Column, ID, LogEvent, Prefs, Space, Sprint, State, EventKind } from './types'
 import { addDays, todayKey } from './dates'
 import { hasSample, withSample, withoutSample } from './sample'
-import { load, save } from './db'
+import { load, nothing, save } from './db'
+import { cardById, cardsIn, changed, follow, inSprint, type Pair } from './find'
 
 /*
  * One immutable state tree. Every action builds a new tree and records the
@@ -68,19 +69,16 @@ interface Step { before: Patch; after: Patch }
 const undoStack: Step[] = []
 const redoStack: Step[] = []
 
-function diff(a: State, b: State): Step | null {
+/** Everything that changed between two states, entity by entity. */
+export type Delta = { [T in Table]: Pair<State[T][number]>[] }
+export const deltaOf = (a: State, b: State): Delta => ({ spaces: changed(a.spaces, b.spaces), columns: changed(a.columns, b.columns), cards: changed(a.cards, b.cards), sprints: changed(a.sprints, b.sprints) })
+
+function stepOf(d: Delta): Step | null {
   const before: Patch = {}, after: Patch = {}
   let any = false
-  for (const t of TABLES) {
-    if (a[t] === b[t]) continue
-    const am = new Map<ID, unknown>((a[t] as { id: ID }[]).map(x => [x.id, x]))
-    const bm = new Map<ID, unknown>((b[t] as { id: ID }[]).map(x => [x.id, x]))
-    for (const id of new Set([...am.keys(), ...bm.keys()])) {
-      if (am.get(id) === bm.get(id)) continue
-      ;(before[t] ??= {})[id] = am.get(id) ?? null
-      ;(after[t] ??= {})[id] = bm.get(id) ?? null
-      any = true
-    }
+  for (const t of TABLES) for (const [was, now] of d[t]) {
+    const id = (was ?? now)!.id
+    ;(before[t] ??= {})[id] = was; (after[t] ??= {})[id] = now; any = true
   }
   return any ? { before, after } : null
 }
@@ -90,38 +88,52 @@ export function applyPatch(s: State, p: Patch): State {
   for (const t of TABLES) {
     const ch = p[t]
     if (!ch) continue
-    const seen = new Set<ID>()
-    const list = (s[t] as { id: ID }[]).flatMap(x => {
-      if (!(x.id in ch)) return [x]
-      seen.add(x.id)
-      return ch[x.id] ? [ch[x.id]] : []
-    })
-    for (const [id, v] of Object.entries(ch)) if (v && !seen.has(id)) list.push(v as { id: ID })
+    const left = new Map(Object.entries(ch)), list: { id: ID }[] = []
+    for (const x of s[t] as { id: ID }[]) {
+      if (!(x.id in ch)) { list.push(x); continue }
+      left.delete(x.id)
+      if (ch[x.id]) list.push(ch[x.id] as { id: ID })
+    }
+    for (const v of left.values()) if (v) list.push(v as { id: ID })
     ;(out as Record<Table, unknown>)[t] = list
   }
   return out
 }
 
 export type Source = 'local' | 'undo' | 'remote'
-const changeSubs = new Set<(prev: State, next: State, source: Source) => void>()
-/** For the sync engine: every state change, with where it came from. */
-export const onChange = (f: (prev: State, next: State, source: Source) => void) => { changeSubs.add(f); return () => { changeSubs.delete(f) } }
+type OnChange = (prev: State, next: State, source: Source, delta: Delta) => void
+const changeSubs = new Set<OnChange>()
+/** For the sync engine: every state change, what it changed, and where it came from. */
+export const onChange = (f: OnChange) => { changeSubs.add(f); return () => { changeSubs.delete(f) } }
 
 const emit = () => listeners.forEach(l => l())
 export const getState = () => state
 export const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 export const useAppState = () => useSyncExternalStore(subscribe, getState, getState)
 
-function setState(next: State, source: Source) {
+/** Pure: history that was added at the end, or null if it was replaced. */
+export function addedEvents(a: LogEvent[], b: LogEvent[]): LogEvent[] | null {
+  if (a === b) return []
+  const last = a.at(-1); if (!last) return b
+  let i = b.length - 1; while (i >= 0 && b[i] !== last) i--
+  // Long histories drop their oldest entries from memory (never from storage); that isn't a rewrite.
+  return i < 0 || (i + 1 < a.length && b[0] !== a[a.length - i - 1]) ? null : b.slice(i + 1)
+}
+function setState(next: State, source: Source, delta = deltaOf(state, next)) {
   const prev = state
   state = next
+  follow(next, delta.cards)
+  const added = addedEvents(prev.events, next.events)
+  for (const [was, now] of delta.cards) pending.cards.set((was ?? now)!.id, now)
+  if (!added) pending.rewrite = true; else pending.events.push(...added)
+  if (prev.spaces !== next.spaces || prev.columns !== next.columns || prev.sprints !== next.sprints || prev.rooms !== next.rooms || prev.prefs !== next.prefs) pending.meta = true
   persist(); emit()
-  changeSubs.forEach(f => f(prev, next, source))
+  changeSubs.forEach(f => f(prev, next, source, delta))
 }
 
 function commit(next: State, coalesce = '') {
   const now = Date.now()
-  const step = diff(state, next)
+  const delta = deltaOf(state, next), step = stepOf(delta)
   const merge = coalesce && coalesce === lastCoalesce && now - lastAt < 1500 && undoStack.length
   if (step) {
     if (merge) {
@@ -137,7 +149,7 @@ function commit(next: State, coalesce = '') {
     redoStack.length = 0
   }
   lastCoalesce = coalesce; lastAt = now
-  setState(next, 'local')
+  setState(next, 'local', delta)
 }
 
 export function undo(): boolean {
@@ -162,6 +174,7 @@ export function applyRemote(next: State) { setState(next, 'remote') }
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let dirty = false
+let pending = nothing()
 const tab = uid()
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('desk') : null
 
@@ -173,18 +186,25 @@ function persist() {
 export async function flush() {
   if (!dirty) return
   dirty = false
-  if (await save(state)) channel?.postMessage({ from: tab })
+  const ch = pending, now = state; pending = nothing()
+  // Other tabs are told exactly what changed, so they don't read everything again.
+  if (await save(now, ch)) channel?.postMessage({ from: tab, cards: [...ch.cards], events: ch.rewrite ? null : ch.events, all: ch.rewrite ? now.events : undefined, meta: ch.meta ? { spaces: now.spaces, columns: now.columns, sprints: now.sprints, rooms: now.rooms, prefs: now.prefs } : undefined })
 }
 
 export async function init(): Promise<void> {
   const saved = await load()
   state = saved && saved.v === 1 ? { ...emptyState(), ...saved, prefs: { ...DEFAULT_PREFS, ...saved.prefs } } : seed()
-  if (!saved) persist()
+  follow(state, null)
+  if (!saved) { pending.meta = true; persist() }
   emit()
-  if (channel) channel.onmessage = async e => {
-    if (e.data?.from === tab || dirty) return
-    const s = await load()
-    if (s) { state = s; emit() }
+  if (channel) channel.onmessage = e => {
+    const m = e.data as { from: string; cards?: [ID, Card | null][]; events?: LogEvent[] | null; all?: LogEvent[]; meta?: Partial<State> } | undefined
+    if (!m || m.from === tab) return
+    if (!m.cards) { void load().then(s => { if (s) { state = { ...emptyState(), ...s }; follow(state, null); emit() } }); return } // a tab from an older version
+    // Anything we've changed ourselves in this moment and not saved yet stays ours.
+    const theirs = m.cards.filter(([id]) => !pending.cards.has(id)), had = new Set(m.events?.map(x => x.id)), next = { ...applyPatch(state, { cards: Object.fromEntries(theirs) }), ...(pending.meta ? {} : m.meta) }
+    if (m.all) next.events = m.all; else if (m.events?.length) next.events = [...state.events.filter(x => !had.has(x.id)), ...m.events]
+    const cards = changed(state.cards, next.cards); state = next; follow(next, cards); emit()
   }
   if (typeof window !== 'undefined') {
     addEventListener('pagehide', () => { flush() })
@@ -193,25 +213,24 @@ export async function init(): Promise<void> {
 }
 
 /** For tests. */
-export function _reset(s: State) { state = s; undoStack.length = 0; redoStack.length = 0; lastCoalesce = '' }
+export function _reset(s: State) { state = s; follow(s, null); undoStack.length = 0; redoStack.length = 0; lastCoalesce = '' }
 /** Direct, non-undoable change (sharing flags, joined spaces). */
 export function patchDirect(next: State) { setState(next, 'local') }
 
 // ---------- helpers ----------
 
+/** How much history stays in memory. Storage keeps all of it. */
+export const KEEP_EVENTS = 60_000
 const log = (s: State, kind: EventKind, cardId: ID | null, text = ''): LogEvent[] => {
   const ev = [...s.events, { id: uid(), at: Date.now(), kind, cardId, text }]
-  return ev.length > 5000 ? ev.slice(-5000) : ev
+  return ev.length > KEEP_EVENTS ? ev.slice(-KEEP_EVENTS) : ev
 }
 const patchCard = (s: State, id: ID, p: Partial<Card>): Card[] =>
   s.cards.map(c => (c.id === id ? { ...c, ...p, updatedAt: Date.now() } : c))
 
 export const colsOf = (s: State, spaceId: ID) => s.columns.filter(c => c.spaceId === spaceId).sort((a, b) => a.order - b.order)
 export const doneCol = (s: State, spaceId: ID) => s.columns.find(c => c.spaceId === spaceId && c.done)
-export const cardsIn = (s: State, columnId: ID | null, spaceId: ID | null = null) =>
-  s.cards
-    .filter(c => !c.archivedAt && (columnId ? c.columnId === columnId : c.spaceId === spaceId && !c.columnId))
-    .sort((a, b) => a.order - b.order)
+export { cardById, cardsIn, cardsOf, countOf, dueBetween, finishedBetween, inDrawer, inSprint } from './find'
 export const liveSpaces = (s: State) => s.spaces.filter(x => !x.archivedAt).sort((a, b) => a.order - b.order)
 export const isDone = (c: Card) => c.doneAt != null
 
@@ -312,20 +331,20 @@ export function addCard(p: NewCard): ID {
   return card.id
 }
 
-type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee'>>
+type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next'>>
 export function updateCard(id: ID, p: Editable) {
   const s = state
   const key = `card:${id}:${Object.keys(p).join(',')}`
-  const prev = s.cards.find(c => c.id === id)
+  const prev = cardById(s, id)
   const events = p.assignee !== undefined && prev && (prev.assignee ?? null) !== p.assignee ? log(s, 'assign', id, p.assignee ?? '') : s.events
   commit({ ...s, cards: patchCard(s, id, p), events }, key)
 }
 
 /** Move to a column (or Inbox when columnId is null) at a position. */
 export function moveCard(id: ID, columnId: ID | null, index: number, spaceId?: ID | null) {
-  const before = state.cards.find(c => c.id === id)
+  const before = cardById(state, id)
   const s = state
-  const card = s.cards.find(c => c.id === id)
+  const card = cardById(s, id)
   if (!card) return
   const col = columnId ? s.columns.find(c => c.id === columnId) : undefined
   const sp = col ? col.spaceId : (spaceId ?? null)
@@ -338,21 +357,21 @@ export function moveCard(id: ID, columnId: ID | null, index: number, spaceId?: I
   if (nowDone !== wasDone) events = log({ ...s, events }, nowDone ? 'done' : 'reopen', id)
   commit({
     ...s,
-    cards: patchCard(s, id, { columnId, spaceId: sp, order, doneAt: nowDone ? (card.doneAt ?? Date.now()) : null, ...(before?.spaceId !== sp ? { sprintId: null } : {}) }),
+    cards: patchCard(s, id, { columnId, spaceId: sp, order, doneAt: nowDone ? (card.doneAt ?? Date.now()) : null, ...(nowDone && card.next ? { next: null } : {}), ...(before?.spaceId !== sp ? { sprintId: null } : {}) }),
     events,
   })
 }
 
 export function toggleDone(id: ID) {
   const s = state
-  const card = s.cards.find(c => c.id === id)
+  const card = cardById(s, id)
   if (!card) return
   if (card.spaceId) {
     const target = isDone(card) ? colsOf(s, card.spaceId).find(c => !c.done) : doneCol(s, card.spaceId)
     if (target) return moveCard(id, target.id, 0)
   }
   const done = !isDone(card)
-  commit({ ...s, cards: patchCard(s, id, { doneAt: done ? Date.now() : null }), events: log(s, done ? 'done' : 'reopen', id) })
+  commit({ ...s, cards: patchCard(s, id, { doneAt: done ? Date.now() : null, ...(done && card.next ? { next: null } : {}) }), events: log(s, done ? 'done' : 'reopen', id) })
 }
 
 export function archiveCard(id: ID) {
@@ -361,7 +380,7 @@ export function archiveCard(id: ID) {
 }
 export function restoreCard(id: ID) {
   const s = state
-  const card = s.cards.find(c => c.id === id)
+  const card = cardById(s, id)
   if (!card) return
   // If its space or column is gone, it comes back to the Inbox.
   const colOk = !card.columnId || s.columns.some(c => c.id === card.columnId)
@@ -382,13 +401,11 @@ export function setDueMany(ids: ID[], due: string) {
 export function logFocus(minutes: number, cardId: ID | null = null) {
   const s = state
   // Not undoable: it records something that happened.
-  state = { ...s, events: log(s, 'focus', cardId, String(minutes)) }
-  persist(); emit()
+  setState({ ...s, events: log(s, 'focus', cardId, String(minutes)) }, 'local')
 }
 
 export function setPref<K extends keyof Prefs>(k: K, v: Prefs[K]) {
-  state = { ...state, prefs: { ...state.prefs, [k]: v } }
-  persist(); emit()
+  setState({ ...state, prefs: { ...state.prefs, [k]: v } }, 'local')
 }
 
 // ---------- rooms (Phase 2) ----------
@@ -399,12 +416,10 @@ export const newRoomId = () => 'r' + Array.from({ length: 11 }, () => 'abcdefghi
 export function rememberRoom(id: string, name: string) {
   const prev = state.rooms.find(r => r.id === id)
   if (prev && prev.name === name && Date.now() - prev.at < 60000) return
-  state = { ...state, rooms: [{ id, name, at: Date.now() }, ...state.rooms.filter(r => r.id !== id)].slice(0, 30) }
-  persist(); emit()
+  setState({ ...state, rooms: [{ id, name, at: Date.now() }, ...state.rooms.filter(r => r.id !== id)].slice(0, 30) }, 'local')
 }
 export function forgetRoom(id: string) {
-  state = { ...state, rooms: state.rooms.filter(r => r.id !== id) }
-  persist(); emit()
+  setState({ ...state, rooms: state.rooms.filter(r => r.id !== id) }, 'local')
 }
 export function linkRoom(spaceId: ID, roomId: string) {
   commit({ ...state, spaces: state.spaces.map(x => (x.id === spaceId ? { ...x, roomId } : x)) })
@@ -438,7 +453,7 @@ export function startSprint(id: ID) {
   const s = state
   const sp = s.sprints.find(x => x.id === id)
   if (!sp || activeSprint(s, sp.spaceId)) return false
-  const cards = s.cards.filter(c => c.sprintId === id && !c.archivedAt)
+  const cards = inSprint(s, id)
   const committed = cards.reduce((n, c) => n + (c.points ?? 0), 0)
   commit({ ...s, sprints: s.sprints.map(x => (x.id === id ? { ...x, status: 'active', start: x.start < todayKey() ? todayKey() : x.start, committed } : x)) })
   return true
@@ -448,7 +463,7 @@ export function completeSprint(id: ID, moveTo: ID | null, retro = '') {
   const s = state
   const sp = s.sprints.find(x => x.id === id)
   if (!sp) return
-  const cards = s.cards.filter(c => c.sprintId === id && !c.archivedAt)
+  const cards = inSprint(s, id)
   const completed = cards.filter(c => c.doneAt).reduce((n, c) => n + (c.points ?? 0), 0)
   commit({
     ...s,

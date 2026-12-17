@@ -10,3 +10,4 @@ src-tauri/gen
 tools/*/.build/
 desk.bundle
 desk-source.zip
+.shots/

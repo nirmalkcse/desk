@@ -5,9 +5,9 @@
  */
 import { useEffect, useMemo, type CSSProperties } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { Card, ID } from '../lib/types'
+import type { Card, ID, State } from '../lib/types'
 import { addDays, dateOf, formatDue, formatTime, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
-import { getState, moveCard, undo, updateCard, useAppState } from '../lib/store'
+import { cardById, getState, moveCard, undo, updateCard, useAppState } from '../lib/store'
 import { feel } from '../lib/feel'
 import { finish } from './cards'
 import { Check, Icon, lab } from './bits'
@@ -36,6 +36,7 @@ export function StickyNote({ c, i = 0, at }: { c: Card; i?: number; at?: Place }
         <Check on={!!c.doneAt} onToggle={() => { if (!c.doneAt) feel('pen'); finish(c) }} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
       </div>
       <div className="t"><span>{c.title || 'Untitled'}</span></div>
+      {c.next && !c.doneAt && <div className="note-next">→ {c.next}</div>}
       <div className="note-meta">
         {sp && <span>{sp.name}</span>}
         {c.labels.length > 0 && <span className="ix-labels">{c.labels.map(l => <i key={l} style={{ background: lab(l) }} />)}</span>}
@@ -48,11 +49,11 @@ export function StickyNote({ c, i = 0, at }: { c: Card; i?: number; at?: Place }
 /** Notes stay up until they're finished, and through the day they were. */
 const showing = (c: Card, today: string) => !c.archivedAt && (!c.doneAt || keyOf(new Date(c.doneAt)) === today)
 /** Cards that are stuck somewhere, on any page. */
-export function stuckIds(cards: Card[], places: Record<ID, Place>) { const t = todayKey(); return cards.filter(c => places[c.id] && showing(c, t)).map(c => c.id) }
+export function stuckIds(s: State, places: Record<ID, Place>) { const t = todayKey(); return Object.keys(places).filter(id => { const c = cardById(s, id); return c && showing(c, t) }) }
 
 /** Every note goes back where it belongs, and you see it go. */
 export function tidyUp() {
-  const all = getPlaces(), ids = stuckIds(getState().cards, all), was = ids.map(id => [id, all[id]] as const)
+  const all = getPlaces(), ids = stuckIds(getState(), all), was = ids.map(id => [id, all[id]] as const)
   if (!ids.length) return
   feel('tap'); send(ids, () => unstick(ids), () => 'desk')
   toast('Tidied up', () => send(ids, () => putBack(was), id => all[id].page))
@@ -61,21 +62,21 @@ export function tidyUp() {
 /** The notes stuck on the page you're looking at. It scrolls with it. */
 export function StuckNotes({ route }: { route: string }) {
   const s = useAppState(), places = usePlaces(), today = todayKey()
-  const here = useMemo(() => s.cards.filter(c => places[c.id]?.page === route && showing(c, today)), [s.cards, places, route, today])
+  const here = useMemo(() => Object.keys(places).filter(id => places[id].page === route).map(id => cardById(s, id)).filter((c): c is Card => !!c && showing(c, today)), [s.cards, places, route, today])
   const low = Math.max(0, ...here.map(c => places[c.id].y + places[c.id].w + 40))
   return <div className="stuck">{here.map(c => <StickyNote key={c.id} c={c} at={places[c.id]} />)}{low > 0 && <i className="stuck-end" style={{ top: low }} />}</div>
 }
 
 /** Your hand: one for the whole app, so it doesn't drop anything when the page changes. */
 export function NotesHand({ route }: { route: string }) {
-  const s = useAppState(), id = useHeld(), today = todayKey(), c = s.cards.find(x => x.id === id)
+  const s = useAppState(), id = useHeld(), today = todayKey(), c = cardById(s, id)
   usePlaces(); useEffect(nudge)
   useStickies(route, {
     onPick: hold, onEnd: release,
     // In one go, so the note is there on the page the moment your hand lets go.
     onStick: (id, at) => flushSync(() => { stick(id, at); hold(null) }),
     onDrop: (id, to) => {
-      const c = getState().cards.find(x => x.id === id), was = getPlaces()[id]
+      const c = cardById(getState(), id), was = getPlaces()[id]
       if (!c) return
       const back = () => { undo(); if (was) stick(id, was) }
       if (to === 'done') { if (!c.doneAt) finish(c); return }

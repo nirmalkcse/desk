@@ -7,7 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Space } from '../lib/types'
-import { addSpace, cardsIn, colsOf, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'
+import { addSpace, cardsIn, cardsOf, colsOf, countOf, dueBetween, finishedBetween, inDrawer, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'
 import { addDays, dateOf, formatDue, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
 import { Icon, capture, lab, shake } from './bits'
 import { go } from './route'
@@ -99,9 +99,8 @@ function PeekCard({ center, children, ...rest }: { center: number; children: Rea
 function PeekBody({ k, close }: { k: string; close: () => void }) {
   const s = useAppState()
   const today = todayKey()
-  const live = s.cards.filter(c => !c.archivedAt)
   if (k === 'desk') {
-    const due = live.filter(c => c.due && c.due <= today && (!c.doneAt || keyOf(new Date(c.doneAt)) === today))
+    const due = dueBetween(s, '', today).filter(c =>  (!c.doneAt || keyOf(new Date(c.doneAt)) === today))
     return <>
       <PeekHead title="Today" meta={due.length ? `${due.filter(c => c.doneAt).length} of ${due.length} done` : 'Nothing due'} href="#desk" close={close} />
       <div className="pk-list">
@@ -115,7 +114,7 @@ function PeekBody({ k, close }: { k: string; close: () => void }) {
     </>
   }
   if (k === 'logbook') {
-    const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i - 6); return { d, n: live.filter(c => c.doneAt && keyOf(new Date(c.doneAt)) === d).length } })
+    const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i - 6); return { d, n: finishedBetween(s, d, d).length } })
     const peak = Math.max(1, ...week.map(w => w.n)), total = week.reduce((n, w) => n + w.n, 0)
     return <>
       <PeekHead title="Logbook" meta={`${total} finished this week`} href="#logbook" close={close} />
@@ -130,7 +129,7 @@ function PeekBody({ k, close }: { k: string; close: () => void }) {
     </div>
   </>
   if (k === 'drawer') {
-    const n = s.cards.filter(c => c.archivedAt).length + s.spaces.filter(x => x.archivedAt).length
+    const n = inDrawer(s).length + s.spaces.filter(x => x.archivedAt).length
     return <PeekHead title="Drawer" meta={n ? `${n} archived` : 'Empty'} href="#drawer" close={close} />
   }
   if (k === 'new') return <NewSpace close={close} />
@@ -140,8 +139,8 @@ function PeekBody({ k, close }: { k: string; close: () => void }) {
 
 function SpacePeek({ sp, close }: { sp: Space; close: () => void }) {
   const s = useAppState()
-  const all = s.cards.filter(c => c.spaceId === sp.id && !c.archivedAt)
-  const done = all.filter(c => c.doneAt).length
+  const all = cardsOf(s, sp.id)
+  const done = countOf(s, sp.id).done
   const pct = all.length ? Math.round(done / all.length * 100) : 0
   const next = all.filter(c => !c.doneAt && c.due).sort((a, b) => a.due!.localeCompare(b.due!))[0]
   const cols = colsOf(s, sp.id)

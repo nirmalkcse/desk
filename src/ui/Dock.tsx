@@ -6,8 +6,8 @@
  * the dock's own bottom edge fills up as the progress bar.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { hasSample, liveSpaces, loadSample, newRoomId, rememberRoom, removeSample, setPref, undo, useAppState, addSpace, findSpace } from '../lib/store'
-import { addDays, formatDue, formatTime, keyOf, todayKey } from '../lib/dates'
+import { countOf, dueBetween, finishedBetween, hasSample, liveSpaces, loadSample, newRoomId, rememberRoom, removeSample, setPref, undo, useAppState, addSpace, findSpace } from '../lib/store'
+import { addDays, formatDue, formatTime, todayKey } from '../lib/dates'
 import { parseQuick } from '../lib/parse'
 import { useAuth } from '../lib/auth'
 import { Icon, capture, lab, shake } from './bits'
@@ -82,13 +82,12 @@ export function Dock({ route }: { route: string }) {
   }
   const run = () => (cur === 0 ? add() : results[cur - 1]?.run())
 
-  const open = s.cards.filter(c => !c.archivedAt && !c.doneAt)
-  const leftToday = open.filter(c => c.due && c.due <= today).length
+  const leftToday = dueBetween(s, '', today).reduce((n, c) => n + (c.doneAt ? 0 : 1), 0)
   const hereName = here ? here.name : route === 'logbook' ? 'Logbook' : route === 'drawer' ? 'Drawer' : route.startsWith('room-') ? (s.rooms.find(r => `room-${r.id}` === route)?.name ?? 'Room') : 'My desk'
   const herePage: PageKind = route === 'logbook' ? 'logbook' : route === 'drawer' ? 'drawer' : route.startsWith('room-') ? 'rooms' : 'desk'
   const hereIcon = here ? <Glyph kind={kindOf(here)} color={lab(here.color)} size={30} /> : <Glyph kind={herePage} color={PAGE_COLOR[herePage]} size={30} />
   const theme = s.prefs.theme
-  const week = s.cards.filter(c => c.doneAt && keyOf(new Date(c.doneAt)) > addDays(today, -7)).length
+  const week = finishedBetween(s, addDays(today, -6), '9').length
 
   return (
     <nav className={'dock' + (panel === 'fan' ? ' fanned' : '')} ref={ref} aria-label="Main">
@@ -138,9 +137,9 @@ export function Dock({ route }: { route: string }) {
         <div className="fan" role="menu" aria-label="Go to">
           {places.map((p, i) => {
             const sp = p.r.startsWith('s-') ? s.spaces.find(x => `s-${x.id}` === p.r) : undefined
-            const all = sp ? s.cards.filter(c => c.spaceId === sp.id && !c.archivedAt) : []
-            const pct = all.length ? Math.round((all.filter(c => c.doneAt).length / all.length) * 100) : 0
-            const openN = sp ? all.filter(c => !c.doneAt).length : p.r === 'desk' ? leftToday : week
+            const n = sp ? countOf(s, sp.id) : { all: 0, done: 0 }
+            const pct = n.all ? Math.round((n.done / n.all) * 100) : 0
+            const openN = sp ? n.all - n.done : p.r === 'desk' ? leftToday : week
             const meta = sp ? `${openN} open · ${pct}%` : p.r === 'desk' ? (openN ? `${openN} due today` : 'All clear today') : `${openN} done this week`
             const isHere = route === p.r
             return (

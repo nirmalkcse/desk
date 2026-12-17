@@ -6,7 +6,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import type { Card, ID } from '../lib/types'
 import { addDays, dateOf, daysBetween, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
-import { toggleDone, undo, useAppState } from '../lib/store'
+import { finishedBetween, toggleDone, undo, useAppState } from '../lib/store'
 import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { Glyph } from './Glyph'
@@ -23,7 +23,7 @@ export function Logbook() {
   const today = todayKey()
   const spaceOf = (id: ID | null) => (id ? s.spaces.find(x => x.id === id) : undefined)
 
-  const all = useMemo(() => s.cards.filter(c => c.doneAt && !c.archivedAt && daysBetween(keyOf(new Date(c.doneAt)), today) <= 90), [s.cards, today])
+  const all = useMemo(() => finishedBetween(s, addDays(today, -90), '9'), [s.cards, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = only ? all.filter(c => c.spaceId === only) : all
   const days = useMemo(() => {
     const m = new Map<string, { cards: Card[]; focus: number }>()

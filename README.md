@@ -56,7 +56,8 @@ npm run restore                  # lists them; with the server stopped, add: -- 
 work) is written to this server's log and sent nowhere else. Security: [SECURITY.md](SECURITY.md).
 
 **Checks:** `npm run check` (types, tests, build), `npm run check:crash` (killed server, lost database, restored backup) and
-`npm run check:security` (against a running server). All run on every push (`.github/workflows/ci.yml`).
+`npm run check:security` (against a running server) and
+`npm run check:browser` (real Chrome: rooms, calls, music, notes, offline, and **speed with 50,000 cards**). The first three run on every push (`.github/workflows/ci.yml`).
 
 ## Host it free on Cloudflare Pages
 
@@ -126,7 +127,10 @@ Phones can watch shared screens but most can't share their own.
 - **Focus timer** (25/5, 50/10, 15/3) that survives reloads.
 - Light and dark themes from the plan's palette, reduced-motion support, optional sounds. The **lamp** in the sidebar (or `L`)
   switches them: the dark is a film that peels off the page, or is laid back over it (`src/ui/film.ts`, `daylight.ts`).
-- Local-first: data lives in IndexedDB (localStorage fallback), syncs between open tabs.
+- Local-first: data lives in IndexedDB (localStorage fallback), syncs between open tabs. **Opens with no internet**, too.
+- **The next line**: stop in the middle of something and you can leave yourself one handwritten line, "Next, I'll…". It's on
+  top when you come back. Skip it three times and it stops offering.
+- **Fast at any size**: with 50,000 cards, Desk opens in about half a second and everything else takes under a twentieth.
 
 ## What's in Phase 3: agile and canvas
 
