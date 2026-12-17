@@ -1,0 +1,494 @@
+import { useSyncExternalStore } from 'react'
+import type { Card, Column, ID, LogEvent, Prefs, Space, Sprint, State, EventKind } from './types'
+import { addDays, todayKey } from './dates'
+import { hasSample, withSample, withoutSample } from './sample'
+import { load, save } from './db'
+
+/*
+ * One immutable state tree. Every action builds a new tree and records the
+ * previous one for undo. Actions are named and small on purpose: each maps to
+ * one server mutator when sync arrives (Phase 2), so the UI won't change.
+ */
+
+export const uid = () =>
+  (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+    ? crypto.randomUUID().slice(0, 12)
+    : Math.random().toString(36).slice(2, 14)
+
+const DEFAULT_PREFS: Prefs = { theme: 'system', sound: false, focusMin: 25, breakMin: 5, views: {} }
+
+export function emptyState(): State {
+  return { v: 1, rooms: [], sprints: [], spaces: [], columns: [], cards: [], events: [], prefs: { ...DEFAULT_PREFS } }
+}
+
+function makeCard(p: Partial<Card> & { title: string }, now = Date.now()): Card {
+  return {
+    id: uid(), spaceId: null, columnId: null, notes: '', due: null, time: null, labels: [], checklist: [],
+    order: 0, createdAt: now, updatedAt: now, doneAt: null, archivedAt: null, ...p,
+  }
+}
+
+function spaceWithColumns(name: string, color: number, order: number, now = Date.now()) {
+  const space: Space = { id: uid(), name, color, order, createdAt: now, archivedAt: null }
+  const columns: Column[] = ['To do', 'Doing', 'Done'].map((n, i) => ({ id: uid(), spaceId: space.id, name: n, order: i, done: i === 2 }))
+  return { space, columns }
+}
+
+export function seed(now = Date.now()): State {
+  const s = emptyState()
+  const { space, columns } = spaceWithColumns('My first space', 5, 0, now)
+  const [todo, doing, done] = columns
+  s.spaces = [space]
+  s.columns = columns
+  s.cards = [
+    makeCard({ title: 'Drag me to Doing', notes: 'Cards are sticky notes. Pick one up and drop it in another column. Tick the circle to finish it.', spaceId: space.id, columnId: todo.id, order: 0 }, now),
+    makeCard({ title: 'Open me for details', notes: 'Dates, labels, steps and notes live here. Everything saves itself.', spaceId: space.id, columnId: todo.id, order: 1, checklist: [{ id: uid(), text: 'Add a checklist item', done: false }, { id: uid(), text: 'Tick it off', done: false }] }, now),
+    makeCard({ title: 'Type in the dock to add or search', spaceId: space.id, columnId: doing.id, order: 0, labels: [5] }, now),
+    makeCard({ title: 'Make your first card', spaceId: space.id, columnId: done.id, order: 0, doneAt: now }, now),
+    makeCard({ title: 'Type a task above, like “Read case notes fri 5pm”', order: 0 }, now),
+  ]
+  return s
+}
+
+// ---------- state, subscriptions, undo ----------
+
+let state: State = emptyState()
+const listeners = new Set<() => void>()
+let lastCoalesce = '', lastAt = 0
+
+/*
+ * Undo records what each action changed (entity before/after), not whole snapshots.
+ * Undo puts back only those entities, so it reverts your own edit without wiping out
+ * changes other people made in a shared space since then.
+ */
+type Table = 'spaces' | 'columns' | 'cards' | 'sprints'
+const TABLES: Table[] = ['spaces', 'columns', 'cards', 'sprints']
+type Patch = Partial<Record<Table, Record<ID, unknown | null>>>
+interface Step { before: Patch; after: Patch }
+const undoStack: Step[] = []
+const redoStack: Step[] = []
+
+function diff(a: State, b: State): Step | null {
+  const before: Patch = {}, after: Patch = {}
+  let any = false
+  for (const t of TABLES) {
+    if (a[t] === b[t]) continue
+    const am = new Map<ID, unknown>((a[t] as { id: ID }[]).map(x => [x.id, x]))
+    const bm = new Map<ID, unknown>((b[t] as { id: ID }[]).map(x => [x.id, x]))
+    for (const id of new Set([...am.keys(), ...bm.keys()])) {
+      if (am.get(id) === bm.get(id)) continue
+      ;(before[t] ??= {})[id] = am.get(id) ?? null
+      ;(after[t] ??= {})[id] = bm.get(id) ?? null
+      any = true
+    }
+  }
+  return any ? { before, after } : null
+}
+
+export function applyPatch(s: State, p: Patch): State {
+  const out = { ...s }
+  for (const t of TABLES) {
+    const ch = p[t]
+    if (!ch) continue
+    const seen = new Set<ID>()
+    const list = (s[t] as { id: ID }[]).flatMap(x => {
+      if (!(x.id in ch)) return [x]
+      seen.add(x.id)
+      return ch[x.id] ? [ch[x.id]] : []
+    })
+    for (const [id, v] of Object.entries(ch)) if (v && !seen.has(id)) list.push(v as { id: ID })
+    ;(out as Record<Table, unknown>)[t] = list
+  }
+  return out
+}
+
+export type Source = 'local' | 'undo' | 'remote'
+const changeSubs = new Set<(prev: State, next: State, source: Source) => void>()
+/** For the sync engine: every state change, with where it came from. */
+export const onChange = (f: (prev: State, next: State, source: Source) => void) => { changeSubs.add(f); return () => { changeSubs.delete(f) } }
+
+const emit = () => listeners.forEach(l => l())
+export const getState = () => state
+export const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+export const useAppState = () => useSyncExternalStore(subscribe, getState, getState)
+
+function setState(next: State, source: Source) {
+  const prev = state
+  state = next
+  persist(); emit()
+  changeSubs.forEach(f => f(prev, next, source))
+}
+
+function commit(next: State, coalesce = '') {
+  const now = Date.now()
+  const step = diff(state, next)
+  const merge = coalesce && coalesce === lastCoalesce && now - lastAt < 1500 && undoStack.length
+  if (step) {
+    if (merge) {
+      const last = undoStack[undoStack.length - 1]
+      for (const t of TABLES) {
+        for (const [id, v] of Object.entries(step.before[t] ?? {})) if (!(id in (last.before[t] ?? {}))) (last.before[t] ??= {})[id] = v
+        Object.assign((last.after[t] ??= {}), step.after[t] ?? {})
+      }
+    } else {
+      undoStack.push(step)
+      if (undoStack.length > 200) undoStack.shift()
+    }
+    redoStack.length = 0
+  }
+  lastCoalesce = coalesce; lastAt = now
+  setState(next, 'local')
+}
+
+export function undo(): boolean {
+  const step = undoStack.pop()
+  if (!step) return false
+  redoStack.push(step); lastCoalesce = ''
+  setState(applyPatch(state, step.before), 'undo')
+  return true
+}
+export function redo(): boolean {
+  const step = redoStack.pop()
+  if (!step) return false
+  undoStack.push(step); lastCoalesce = ''
+  setState(applyPatch(state, step.after), 'undo')
+  return true
+}
+
+/** Changes that arrived from other people: applied, saved and shown, but never undone by our ⌘Z. */
+export function applyRemote(next: State) { setState(next, 'remote') }
+
+// ---------- persistence and other tabs ----------
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let dirty = false
+const tab = uid()
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('desk') : null
+
+function persist() {
+  dirty = true
+  clearTimeout(timer)
+  timer = setTimeout(flush, 200)
+}
+export async function flush() {
+  if (!dirty) return
+  dirty = false
+  if (await save(state)) channel?.postMessage({ from: tab })
+}
+
+export async function init(): Promise<void> {
+  const saved = await load()
+  state = saved && saved.v === 1 ? { ...emptyState(), ...saved, prefs: { ...DEFAULT_PREFS, ...saved.prefs } } : seed()
+  if (!saved) persist()
+  emit()
+  if (channel) channel.onmessage = async e => {
+    if (e.data?.from === tab || dirty) return
+    const s = await load()
+    if (s) { state = s; emit() }
+  }
+  if (typeof window !== 'undefined') {
+    addEventListener('pagehide', () => { flush() })
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
+  }
+}
+
+/** For tests. */
+export function _reset(s: State) { state = s; undoStack.length = 0; redoStack.length = 0; lastCoalesce = '' }
+/** Direct, non-undoable change (sharing flags, joined spaces). */
+export function patchDirect(next: State) { setState(next, 'local') }
+
+// ---------- helpers ----------
+
+const log = (s: State, kind: EventKind, cardId: ID | null, text = ''): LogEvent[] => {
+  const ev = [...s.events, { id: uid(), at: Date.now(), kind, cardId, text }]
+  return ev.length > 5000 ? ev.slice(-5000) : ev
+}
+const patchCard = (s: State, id: ID, p: Partial<Card>): Card[] =>
+  s.cards.map(c => (c.id === id ? { ...c, ...p, updatedAt: Date.now() } : c))
+
+export const colsOf = (s: State, spaceId: ID) => s.columns.filter(c => c.spaceId === spaceId).sort((a, b) => a.order - b.order)
+export const doneCol = (s: State, spaceId: ID) => s.columns.find(c => c.spaceId === spaceId && c.done)
+export const cardsIn = (s: State, columnId: ID | null, spaceId: ID | null = null) =>
+  s.cards
+    .filter(c => !c.archivedAt && (columnId ? c.columnId === columnId : c.spaceId === spaceId && !c.columnId))
+    .sort((a, b) => a.order - b.order)
+export const liveSpaces = (s: State) => s.spaces.filter(x => !x.archivedAt).sort((a, b) => a.order - b.order)
+export const isDone = (c: Card) => c.doneAt != null
+
+function orderAt(list: Card[], index: number): number {
+  const prev = list[index - 1], next = list[index]
+  if (prev && next) return (prev.order + next.order) / 2
+  if (prev) return prev.order + 1
+  if (next) return next.order - 1
+  return 0
+}
+
+export function findSpace(s: State, query: string): Space | undefined {
+  const q = query.trim().toLowerCase()
+  if (!q) return
+  const sp = liveSpaces(s)
+  return sp.find(x => x.name.toLowerCase() === q)
+    ?? sp.find(x => x.name.toLowerCase().startsWith(q))
+    ?? sp.find(x => x.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)))
+}
+
+// ---------- actions ----------
+
+/** The label colour fewest live spaces use, so neighbouring swatches differ. */
+export function freshColor(s: State): number {
+  const used = Array(8).fill(0)
+  for (const x of liveSpaces(s)) used[x.color % 8]++
+  const least = Math.min(...used)
+  for (let k = 0; k < 8; k++) { const c = (s.spaces.length + k * 3) % 8; if (used[c] === least) return c }
+  return 0
+}
+export function addSpace(name: string): ID {
+  const s = state
+  const { space, columns } = spaceWithColumns(name.trim(), freshColor(s), (liveSpaces(s).at(-1)?.order ?? -1) + 1)
+  commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...columns] })
+  return space.id
+}
+export function updateSpace(id: ID, p: Partial<Pick<Space, 'name' | 'color' | 'kind'>>) {
+  commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, ...p } : x)) }, `space:${id}`)
+}
+export function archiveSpace(id: ID) {
+  commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, archivedAt: Date.now() } : x)) })
+}
+export function restoreSpace(id: ID) {
+  commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, archivedAt: null } : x)) })
+}
+export function deleteSpaceForever(id: ID) {
+  const s = state
+  commit({ ...s, spaces: s.spaces.filter(x => x.id !== id), columns: s.columns.filter(c => c.spaceId !== id), cards: s.cards.filter(c => c.spaceId !== id) })
+}
+
+export function addColumn(spaceId: ID, name: string): ID {
+  const s = state
+  const cols = colsOf(s, spaceId)
+  const d = cols.findIndex(c => c.done)
+  // New columns go just before Done.
+  const before = d >= 0 ? cols[d] : undefined
+  const prev = d > 0 ? cols[d - 1] : d < 0 ? cols.at(-1) : undefined
+  const order = before ? (prev ? (prev.order + before.order) / 2 : before.order - 1) : (prev?.order ?? -1) + 1
+  const col: Column = { id: uid(), spaceId, name: name.trim() || 'New column', order, done: false }
+  commit({ ...s, columns: [...s.columns, col] })
+  return col.id
+}
+export function renameColumn(id: ID, name: string) {
+  commit({ ...state, columns: state.columns.map(c => (c.id === id ? { ...c, name } : c)) }, `col:${id}`)
+}
+export function deleteColumn(id: ID) {
+  const s = state
+  const col = s.columns.find(c => c.id === id)
+  if (!col || col.done) return
+  const target = colsOf(s, col.spaceId).find(c => c.id !== id && !c.done)
+  if (!target) return
+  const base = (cardsIn(s, target.id).at(-1)?.order ?? -1) + 1
+  let i = 0
+  commit({
+    ...s,
+    columns: s.columns.filter(c => c.id !== id),
+    cards: s.cards.map(c => (c.columnId === id ? { ...c, columnId: target.id, order: base + i++ } : c)),
+  })
+}
+
+export interface NewCard { title: string; spaceId?: ID | null; columnId?: ID | null; due?: string | null; time?: string | null; atEnd?: boolean; sprintId?: ID | null }
+
+export function addCard(p: NewCard): ID {
+  const s = state
+  const spaceId = p.spaceId ?? null
+  let columnId = p.columnId ?? null
+  if (spaceId && !columnId) columnId = colsOf(s, spaceId).find(c => !c.done)?.id ?? null
+  const list = cardsIn(s, columnId, spaceId)
+  const now = new Date()
+  const col = columnId ? s.columns.find(c => c.id === columnId) : undefined
+  const card = makeCard({
+    title: p.title.trim(), spaceId, columnId, due: p.due ?? null, time: p.time ?? null, sprintId: p.sprintId ?? (spaceId ? activeSprint(s, spaceId)?.id ?? null : null),
+    order: p.atEnd ? orderAt(list, list.length) : orderAt(list, 0),
+    doneAt: col?.done ? now.getTime() : null,
+    lucky: now.getHours() % 12 === 11 && now.getMinutes() === 11 ? true : undefined,
+  })
+  commit({ ...s, cards: [...s.cards, card], events: log(s, 'create', card.id, col?.name ?? 'Inbox') })
+  return card.id
+}
+
+type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee'>>
+export function updateCard(id: ID, p: Editable) {
+  const s = state
+  const key = `card:${id}:${Object.keys(p).join(',')}`
+  const prev = s.cards.find(c => c.id === id)
+  const events = p.assignee !== undefined && prev && (prev.assignee ?? null) !== p.assignee ? log(s, 'assign', id, p.assignee ?? '') : s.events
+  commit({ ...s, cards: patchCard(s, id, p), events }, key)
+}
+
+/** Move to a column (or Inbox when columnId is null) at a position. */
+export function moveCard(id: ID, columnId: ID | null, index: number, spaceId?: ID | null) {
+  const before = state.cards.find(c => c.id === id)
+  const s = state
+  const card = s.cards.find(c => c.id === id)
+  if (!card) return
+  const col = columnId ? s.columns.find(c => c.id === columnId) : undefined
+  const sp = col ? col.spaceId : (spaceId ?? null)
+  const list = cardsIn(s, columnId, sp).filter(c => c.id !== id)
+  const order = orderAt(list, Math.max(0, Math.min(index, list.length)))
+  const wasDone = isDone(card)
+  const nowDone = col ? col.done : wasDone
+  let events = s.events
+  if (card.columnId !== columnId) events = log({ ...s, events }, 'move', id, col?.name ?? 'Inbox')
+  if (nowDone !== wasDone) events = log({ ...s, events }, nowDone ? 'done' : 'reopen', id)
+  commit({
+    ...s,
+    cards: patchCard(s, id, { columnId, spaceId: sp, order, doneAt: nowDone ? (card.doneAt ?? Date.now()) : null, ...(before?.spaceId !== sp ? { sprintId: null } : {}) }),
+    events,
+  })
+}
+
+export function toggleDone(id: ID) {
+  const s = state
+  const card = s.cards.find(c => c.id === id)
+  if (!card) return
+  if (card.spaceId) {
+    const target = isDone(card) ? colsOf(s, card.spaceId).find(c => !c.done) : doneCol(s, card.spaceId)
+    if (target) return moveCard(id, target.id, 0)
+  }
+  const done = !isDone(card)
+  commit({ ...s, cards: patchCard(s, id, { doneAt: done ? Date.now() : null }), events: log(s, done ? 'done' : 'reopen', id) })
+}
+
+export function archiveCard(id: ID) {
+  const s = state
+  commit({ ...s, cards: patchCard(s, id, { archivedAt: Date.now() }), events: log(s, 'archive', id) })
+}
+export function restoreCard(id: ID) {
+  const s = state
+  const card = s.cards.find(c => c.id === id)
+  if (!card) return
+  // If its space or column is gone, it comes back to the Inbox.
+  const colOk = !card.columnId || s.columns.some(c => c.id === card.columnId)
+  const spaceOk = !card.spaceId || s.spaces.some(x => x.id === card.spaceId && !x.archivedAt)
+  const p: Partial<Card> = colOk && spaceOk ? { archivedAt: null } : { archivedAt: null, spaceId: null, columnId: null, sprintId: null }
+  commit({ ...s, cards: patchCard(s, id, p), events: log(s, 'restore', id) })
+}
+export function deleteCardForever(id: ID) {
+  commit({ ...state, cards: state.cards.filter(c => c.id !== id) })
+}
+
+/** Reschedule several cards at once (one undo step). */
+export function setDueMany(ids: ID[], due: string) {
+  const pick = new Set(ids), now = Date.now()
+  commit({ ...state, cards: state.cards.map(c => (pick.has(c.id) ? { ...c, due, updatedAt: now } : c)) })
+}
+
+export function logFocus(minutes: number, cardId: ID | null = null) {
+  const s = state
+  // Not undoable: it records something that happened.
+  state = { ...s, events: log(s, 'focus', cardId, String(minutes)) }
+  persist(); emit()
+}
+
+export function setPref<K extends keyof Prefs>(k: K, v: Prefs[K]) {
+  state = { ...state, prefs: { ...state.prefs, [k]: v } }
+  persist(); emit()
+}
+
+// ---------- rooms (Phase 2) ----------
+
+export const newRoomId = () => 'r' + Array.from({ length: 11 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('')
+
+/** Remember a room locally so it shows in the sidebar. Not undoable. */
+export function rememberRoom(id: string, name: string) {
+  const prev = state.rooms.find(r => r.id === id)
+  if (prev && prev.name === name && Date.now() - prev.at < 60000) return
+  state = { ...state, rooms: [{ id, name, at: Date.now() }, ...state.rooms.filter(r => r.id !== id)].slice(0, 30) }
+  persist(); emit()
+}
+export function forgetRoom(id: string) {
+  state = { ...state, rooms: state.rooms.filter(r => r.id !== id) }
+  persist(); emit()
+}
+export function linkRoom(spaceId: ID, roomId: string) {
+  commit({ ...state, spaces: state.spaces.map(x => (x.id === spaceId ? { ...x, roomId } : x)) })
+}
+
+// ---------- agile (Phase 3) ----------
+
+export const activeSprint = (s: State, spaceId: ID) => s.sprints.find(x => x.spaceId === spaceId && x.status === 'active')
+export const sprintsOf = (s: State, spaceId: ID) => s.sprints.filter(x => x.spaceId === spaceId)
+
+export function setSpaceMode(id: ID, mode: 'simple' | 'team') {
+  commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, mode } : x)) })
+}
+export function setWip(columnId: ID, wip: number | null) {
+  commit({ ...state, columns: state.columns.map(c => (c.id === columnId ? { ...c, wip } : c)) })
+}
+
+export function addSprint(spaceId: ID): ID {
+  const s = state
+  const mine = sprintsOf(s, spaceId)
+  const last = [...mine].sort((a, b) => a.end.localeCompare(b.end)).at(-1)
+  const start = last && last.end >= todayKey() ? addDays(last.end, 1) : todayKey()
+  const sp: Sprint = { id: uid(), spaceId, name: `Sprint ${mine.length + 1}`, goal: '', start, end: addDays(start, 13), status: 'planned' }
+  commit({ ...s, sprints: [...s.sprints, sp] })
+  return sp.id
+}
+export function updateSprint(id: ID, p: Partial<Pick<Sprint, 'name' | 'goal' | 'start' | 'end' | 'retro'>>) {
+  commit({ ...state, sprints: state.sprints.map(x => (x.id === id ? { ...x, ...p } : x)) }, `sprint:${id}:${Object.keys(p).join()}`)
+}
+export function startSprint(id: ID) {
+  const s = state
+  const sp = s.sprints.find(x => x.id === id)
+  if (!sp || activeSprint(s, sp.spaceId)) return false
+  const cards = s.cards.filter(c => c.sprintId === id && !c.archivedAt)
+  const committed = cards.reduce((n, c) => n + (c.points ?? 0), 0)
+  commit({ ...s, sprints: s.sprints.map(x => (x.id === id ? { ...x, status: 'active', start: x.start < todayKey() ? todayKey() : x.start, committed } : x)) })
+  return true
+}
+/** Close a sprint. Unfinished cards go to the backlog or to another sprint. */
+export function completeSprint(id: ID, moveTo: ID | null, retro = '') {
+  const s = state
+  const sp = s.sprints.find(x => x.id === id)
+  if (!sp) return
+  const cards = s.cards.filter(c => c.sprintId === id && !c.archivedAt)
+  const completed = cards.filter(c => c.doneAt).reduce((n, c) => n + (c.points ?? 0), 0)
+  commit({
+    ...s,
+    sprints: s.sprints.map(x => (x.id === id ? { ...x, status: 'closed', closedAt: Date.now(), retro, completed, end: x.end > todayKey() ? todayKey() : x.end } : x)),
+    cards: s.cards.map(c => (c.sprintId === id && !c.doneAt ? { ...c, sprintId: moveTo, updatedAt: Date.now() } : c)),
+  })
+}
+
+// ---------- import (Phase 4) ----------
+
+export interface ImportedCard { title: string; notes?: string; due?: string | null; column: number; labels?: number[]; checklist?: { text: string; done: boolean }[] }
+
+/** Create a whole space from imported data, in one undoable step. */
+export function importSpace(name: string, columns: string[], doneIndex: number, cards: ImportedCard[]): ID {
+  const s = state, now = Date.now()
+  const space: Space = { id: uid(), name: name.trim().slice(0, 60) || 'Imported', color: s.spaces.length % 8, order: (liveSpaces(s).at(-1)?.order ?? -1) + 1, createdAt: now, archivedAt: null }
+  const cols: Column[] = columns.map((n, i) => ({ id: uid(), spaceId: space.id, name: n.slice(0, 40) || `Column ${i + 1}`, order: i, done: i === doneIndex }))
+  const counts = cols.map(() => 0)
+  const made = cards.map(c => {
+    const col = cols[Math.min(Math.max(0, c.column), cols.length - 1)]
+    return makeCard({
+      title: c.title.slice(0, 500), notes: c.notes ?? '', due: c.due ?? null, labels: c.labels ?? [], spaceId: space.id, columnId: col.id,
+      order: counts[cols.indexOf(col)]++, doneAt: col.done ? now : null,
+      checklist: (c.checklist ?? []).map(x => ({ id: uid(), text: x.text.slice(0, 300), done: x.done })),
+    }, now)
+  })
+  commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...cols], cards: [...s.cards, ...made], events: [...s.events, ...made.map(c => ({ id: uid(), at: now, kind: 'create' as const, cardId: c.id, text: 'Imported' }))] })
+  return space.id
+}
+
+/** Replace everything with a backup. Undoable. */
+export function restoreBackup(b: Pick<State, 'spaces' | 'columns' | 'cards' | 'events'> & Partial<Pick<State, 'sprints'>>) {
+  commit({ ...state, spaces: b.spaces, columns: b.columns, cards: b.cards, events: b.events, sprints: b.sprints ?? [] })
+}
+
+// ---------- sample workspace ----------
+export { hasSample }
+/** Add the sample workspace next to your own data. Undoable. Returns the space to show first. */
+export function loadSample(): ID {
+  commit(withSample(state))
+  return state.spaces.find(x => x.name === 'Strategy case comp' && x.id.startsWith('demo-'))!.id
+}
+export function removeSample() { commit(withoutSample(state)) }

@@ -1,0 +1,203 @@
+import type { CSSProperties } from 'react'
+import { Suspense, lazy, useEffect, useRef } from 'react'
+import { archiveSpace, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
+import type { View } from '../lib/types'
+import { Board } from './Board'
+import { CardSheet } from './CardSheet'
+import { CommandMenu } from './CommandMenu'
+import { Dock } from './Dock'
+import { Rail } from './Rail'
+import { IconPick } from './IconPick'
+import { Desk, Drawer, ListView, Logbook } from './views'
+import { Backlog, Insights } from './agile'
+import { CalendarView, TableView } from './more'
+import { AiDialog } from './ai'
+import { ImportExport } from './ImportExport'
+import { AccountDialog, JoinPage, ShareDialog, SpacePresence } from './account'
+import { Icon } from './bits'
+import { closeCard, dismiss, getUI, setUI, toast, useUI } from './ui'
+import { go, useRoute } from './route'
+
+
+/** Views appear as they become useful (progressive disclosure). */
+function viewsFor(s: ReturnType<typeof useAppState>, id: string): View[] {
+  const cards = s.cards.filter(c => c.spaceId === id && !c.archivedAt)
+  const sp = s.spaces.find(x => x.id === id)
+  const v: View[] = ['board', 'list']
+  if (sp?.mode === 'team' || cards.length >= 10 || cards.some(c => c.due)) v.push('table', 'calendar')
+  if (sp?.mode === 'team') v.push('backlog', 'insights')
+  return v
+}
+
+const RoomPage = lazy(() => import('../rooms/RoomPage'))
+
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
+
+function useGlobalKeys(wave: () => void) {
+  useEffect(() => {
+    let k = 0, g = 0
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      k = key === KONAMI[k] ? k + 1 : key === KONAMI[0] ? 1 : 0
+      if (k === KONAMI.length) { k = 0; wave() }
+      if (mod && key === 'k') { e.preventDefault(); setUI({ cmd: !getUI().cmd }); return }
+      if (e.key === 'Escape') {
+        const u = getUI()
+        if (u.keys) setUI({ keys: false })
+        else if (u.cmd) return
+        else if (typing(e.target)) (e.target as HTMLElement).blur()
+        else if (u.card) closeCard()
+        else if (u.side) setUI({ side: false })
+        return
+      }
+      if (typing(e.target) || getUI().cmd) return
+      if (mod && key === 'z') { e.preventDefault(); const ok = e.shiftKey ? redo() : undo(); toast(ok ? (e.shiftKey ? 'Redone' : 'Undone') : 'Nothing to ' + (e.shiftKey ? 'redo' : 'undo'), undefined, 1800); return }
+      if (mod || e.altKey) return
+      if (g && Date.now() - g < 900) {
+        g = 0
+        if (key === 'd') return go('desk')
+        if (key === 'l') return go('logbook')
+      }
+      if (key === 'g') { g = Date.now(); return }
+      if (key === 'n' || key === 'c') { e.preventDefault(); dispatchEvent(new Event('desk:quickadd')) }
+      if (key === '?') setUI({ keys: true })
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [wave])
+}
+
+function SpaceHeader({ id }: { id: string }) {
+  const s = useAppState()
+  const sp = s.spaces.find(x => x.id === id)!
+  const views = viewsFor(s, id)
+  const view: View = views.includes(s.prefs.views[id] ?? 'board') ? s.prefs.views[id] ?? 'board' : 'board'
+  const setView = (v: View) => setPref('views', { ...s.prefs.views, [id]: v })
+  const team = sp.mode === 'team'
+  const all = s.cards.filter(c => c.spaceId === id && !c.archivedAt)
+  const doneN = all.filter(c => c.doneAt).length
+  const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
+  return (
+    <>
+      <IconPick sp={sp} />
+      <input className="top-title" aria-label="Space name" value={sp.name} size={Math.max(4, sp.name.length)}
+        onChange={e => updateSpace(id, { name: e.target.value })}
+        onBlur={e => { if (!e.target.value.trim()) updateSpace(id, { name: 'Untitled space' }) }}
+ />
+      <div className="seg" role="tablist" aria-label="View">
+        {views.map(v => {
+          // With many views, inactive tabs show only their icon (name on hover) to keep the header on one line.
+          const compact = views.length > 4 && view !== v
+          return <button key={v} role="tab" aria-selected={view === v} aria-label={LABEL[v][0]} title={compact ? LABEL[v][0] : undefined} className={view === v ? 'on' : ''} onClick={() => setView(v)}><Icon n={LABEL[v][1]} s={15} />{!compact && LABEL[v][0]}</button>
+        })}
+      </div>
+      <span className="grow" />
+      <button className={'btn' + (team ? ' on-t' : ' ghost')} aria-pressed={team} title="Points, priority, backlog, sprints and insights"
+        onClick={() => { setSpaceMode(id, team ? 'simple' : 'team'); toast(team ? 'Team tools off' : 'Team tools on', undo) }}>Team tools</button>
+      {sp.shared && <SpacePresence id={id} />}
+      <button className="btn" onClick={() => setUI({ share: id })}><Icon n="space" s={15} />{sp.shared ? 'People' : 'Share'}</button>
+      <button className="btn" onClick={() => {
+        let rid = sp.roomId
+        if (!rid) { rid = newRoomId(); linkRoom(id, rid) }
+        rememberRoom(rid, sp.name); go(`room-${rid}`)
+      }}><Icon n="sound" s={15} />Room</button>
+      <div className="space-progress" role="img" aria-label={`${doneN} of ${all.length} cards done`} title={`${doneN} of ${all.length} done`}><i style={{ width: `${all.length ? (doneN / all.length) * 100 : 0}%` }} /></div>
+      <button className="icon" aria-label="Archive space" title="Archive space" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo) }}><Icon n="archive" /></button>
+    </>
+  )
+}
+
+export function App() {
+  const s = useAppState()
+  const ui = useUI()
+  let route = useRoute()
+  const spaceId = route.startsWith('s-') ? route.slice(2) : null
+  const space = spaceId ? s.spaces.find(x => x.id === spaceId && !x.archivedAt) : undefined
+  if (spaceId && !space) route = 'desk'
+  const content = useRef<HTMLDivElement>(null)
+  const wave = useRef(() => {
+    const el = content.current
+    if (!el) return
+    el.classList.remove('wave'); void el.offsetWidth; el.classList.add('wave')
+    setTimeout(() => el.classList.remove('wave'), 1600)
+    toast('👋')
+  }).current
+  useGlobalKeys(wave)
+
+  // A shareable way in: open the app at #sample to add the sample workspace.
+  useEffect(() => {
+    if (route !== 'sample') return
+    if (!hasSample(s)) { loadSample(); toast('Sample added', undo) }
+    go('desk')
+  }, [route]) // eslint-disable-line
+
+  useEffect(() => {
+    const r = document.documentElement
+    if (s.prefs.theme === 'system') delete r.dataset.theme
+    else r.dataset.theme = s.prefs.theme
+  }, [s.prefs.theme])
+
+  const view: View = space && viewsFor(s, space.id).includes(s.prefs.views[space.id] ?? 'board') ? s.prefs.views[space.id] ?? 'board' : 'board'
+  return (
+    <div className="app">
+      <main className="main">
+        {space && <header className="top"><SpaceHeader id={space.id} /></header>}
+        <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
+          {space && view === 'board' && (
+            <>
+              <Board spaceId={space.id} />
+            </>
+          )}
+          {space && view === 'list' && <ListView spaceId={space.id} />}
+          {space && view === 'table' && <TableView spaceId={space.id} />}
+          {space && view === 'calendar' && <CalendarView spaceId={space.id} />}
+          {space && view === 'backlog' && <Backlog spaceId={space.id} />}
+          {space && view === 'insights' && <Insights spaceId={space.id} />}
+          {route === 'desk' && <Desk />}
+          {route === 'logbook' && <Logbook />}
+          {route === 'drawer' && <Drawer />}
+          {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
+          {route.startsWith('room-') && <Suspense fallback={<div className="calm">Opening the room…</div>}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
+        </div>
+      </main>
+      {ui.card && <CardSheet key={ui.card} id={ui.card} />}
+      {ui.cmd && <CommandMenu />}
+      {ui.keys && <Shortcuts />}
+      {ui.ai && <AiDialog key={ui.ai} />}
+      {ui.io && <ImportExport />}
+      {ui.account && <AccountDialog />}
+      {ui.share && <ShareDialog id={ui.share} />}
+      <Rail route={route} />
+      <Dock route={route} />
+      <div className="toasts" aria-live="polite" style={{ '--n': ui.toasts.length } as CSSProperties}>
+        {ui.toasts.map((t, i) => (
+          <div key={t.id} className={'toast' + (t.bye ? ' bye' : '') + (i < ui.toasts.length - 1 ? ' behind' : '')} style={{ '--d': ui.toasts.length - 1 - i } as CSSProperties}>
+            <svg className="t-time" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" />
+              <circle cx="10" cy="10" r="8" className="left" style={{ animationDuration: `${t.ms}ms` }} />
+            </svg>
+            <span className="t-text">{t.text}</span>
+            {t.undo && <button onClick={() => { t.undo!(); dismiss(t.id) }}>{t.label ?? 'Undo'}</button>}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Shortcuts() {
+  const rows: [string, string[]][] = [
+    ['Search or run a command', ['⌘', 'K']], ['New card', ['N']], ['Undo / redo', ['⌘', 'Z']], ['Go to My desk', ['G', 'D']],
+    ['Go to Logbook', ['G', 'L']], ['Open a focused card', ['Enter']], ['Pick up and move a card', ['Space', '↑↓←→']], ['Close the top layer', ['Esc']],
+  ]
+  return (
+    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) setUI({ keys: false }) }}>
+      <div className="dialog" role="dialog" aria-label="Keyboard shortcuts">
+        <h2>Keyboard shortcuts</h2>
+        <div className="keys">{rows.map(([l, k]) => [<span key={l}>{l}</span>, <span key={l + 'k'} style={{ display: 'flex', gap: 4 }}>{k.map(x => <kbd key={x}>{x}</kbd>)}</span>])}</div>
+      </div>
+    </div>
+  )
+}

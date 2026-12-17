@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { parseQuick } from '../lib/parse'
+import { addCard, findSpace, getState, undo } from '../lib/store'
+import type { ID } from '../lib/types'
+import { formatDue, formatTime } from '../lib/dates'
+import { toast } from './ui'
+import { feel, pulse } from '../lib/feel'
+
+const P: Record<string, string> = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
+  desk: 'M3 10h18M5 10v9M19 10v9M8 6h8l1 4H7z',
+  inbox: 'M4 13l2.5-7h11L20 13v5H4zM4 13h5l1 2h4l1-2h5',
+  book: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10',
+  drawer: 'M4 5h16v5H4zM5 10v9h14v-9M10 14h4',
+  board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v11h-4z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  x: 'M6 6l12 12M18 6L6 18',
+  cal: 'M5 6h14v14H5zM5 10h14M9 4v4M15 4v4',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  more: 'M6 12h.01M12 12h.01M18 12h.01',
+  play: 'M8 5.5v13l11-6.5z',
+  pause: 'M8 5v14M16 5v14',
+  reset: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  archive: 'M4 5h16v4H4zM5 9v10h14V9M10 13h4',
+  note: 'M6 4h9l4 4v12H6zM14 4v5h5M9 13h6M9 17h4',
+  checks: 'M4 12l3 3 6-6M13 15l2 2 5-6',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  sound: 'M5 10v4h3l5 4V6L8 10zM16 9a4 4 0 0 1 0 6',
+  keys: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8',
+  space: 'M4 6h7v5H4zM13 6h7v12h-7zM4 13h7v5H4z',
+  plane: 'M3 11l18-7-7 18-3-8z',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+}
+export function Icon({ n, s = 18 }: { n: keyof typeof P | string; s?: number }) {
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={P[n]} />
+    </svg>
+  )
+}
+
+export const lab = (i: number) => `var(--l${i % 8})`
+export const LABEL_NAMES = ['Oxblood', 'Cognac', 'Brass', 'Olive', 'Pine', 'Slate', 'Ink', 'Plum']
+
+export function Check({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
+  return (
+    <button
+      type="button" className={'check' + (on ? ' on' : '')} aria-pressed={on} aria-label={label}
+      onPointerDown={e => e.stopPropagation()}
+      onClick={e => { e.stopPropagation(); if (!on) { feel('success'); pulse(e.currentTarget) } else feel('tap'); onToggle() }}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9.5" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </button>
+  )
+}
+
+/** Shake an element "no", like the macOS password box. */
+export function shake(el: HTMLElement | null) {
+  if (!el) return
+  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake')
+  el.addEventListener('animationend', () => el.classList.remove('shake'), { once: true })
+  feel('warn')
+}
+
+export function useAutoGrow(ref: React.RefObject<HTMLTextAreaElement | null>, value: string) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = el.scrollHeight + 'px'
+  }, [ref, value])
+}
+
+/** Add a card from plain language. Returns the new card id, or null if there was nothing to add. */
+export function capture(text: string, spaceId: ID | null): ID | null {
+  const p = parseQuick(text)
+  const sp = p.space ? findSpace(getState(), p.space) : undefined
+  const title = (p.space && !sp ? `${p.title} #${p.space}` : p.title).trim()
+  if (!title) return null
+  const id = addCard({ title, spaceId: sp ? sp.id : spaceId, due: p.due, time: p.time })
+  if (sp && sp.id !== spaceId) toast(`Added to ${sp.name}`, undo)
+  return id
+}
+
+/**
+ * Plain-language capture: "Finance deck fri 5pm #case".
+ * Understood parts show as chips under the field as you type.
+ */
+export function QuickAdd({ spaceId = null, placeholder, autoFocus, onAdded }: { spaceId?: ID | null; placeholder?: string; autoFocus?: boolean; onAdded?: (id: ID) => void }) {
+  const [v, setV] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  const p = parseQuick(v)
+  const sp = p.space ? findSpace(getState(), p.space) : undefined
+  useEffect(() => {
+    const focus = () => ref.current?.focus()
+    addEventListener('desk:quickadd', focus)
+    return () => removeEventListener('desk:quickadd', focus)
+  }, [])
+  const submit = () => {
+    const title = (p.space && !sp ? `${p.title} #${p.space}` : p.title).trim()
+    if (!title) { shake(ref.current); return }
+    const target = sp ? sp.id : spaceId
+    const id = addCard({ title, spaceId: target, due: p.due, time: p.time })
+    setV('')
+    if (sp && sp.id !== spaceId) toast(`Added to ${sp.name}`, undo)
+    onAdded?.(id)
+  }
+  return (
+    <form onSubmit={e => { e.preventDefault(); submit() }}>
+      <input
+        ref={ref} className="input" value={v} autoFocus={autoFocus} aria-label="New card"
+        placeholder={placeholder ?? 'Add a card… try “Read case notes fri 5pm #space”'}
+        onChange={e => { setV(e.target.value); e.target.classList.remove('err') }}
+        onKeyDown={e => { if (e.key === 'Escape') { setV(''); ref.current?.blur() } }}
+      />
+      <div className="chips" aria-live="polite">
+        {p.due && <span className="chip"><Icon n="cal" s={13} />{formatDue(p.due)}</span>}
+        {p.time && <span className="chip"><Icon n="clock" s={13} />{formatTime(p.time)}</span>}
+        {p.space && (sp ? <span className="chip"><Icon n="space" s={13} />{sp.name}</span> : <span className="chip miss">No space called “{p.space}”</span>)}
+      </div>
+    </form>
+  )
+}
+
+/** Press and hold to confirm, instead of an “Are you sure?” dialog. */
+export function HoldButton({ onDone, children, ms = 900 }: { onDone: () => void; children: ReactNode; ms?: number }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const st = useRef(0), raf = useRef(0)
+  const set = (p: number, back = false) => {
+    const el = ref.current
+    if (!el) return
+    el.classList.toggle('back', back)
+    el.style.setProperty('--p', String(p))
+  }
+  const step = (t: number) => {
+    const p = Math.min(1, (t - st.current) / ms)
+    set(p)
+    if (p < 1) raf.current = requestAnimationFrame(step)
+    else { st.current = 0; set(0, true); feel('heavy'); onDone() }
+  }
+  const go = () => { st.current = performance.now(); raf.current = requestAnimationFrame(step) }
+  const stop = () => { if (!st.current) return; cancelAnimationFrame(raf.current); st.current = 0; set(0, true) }
+  return (
+    <button
+      ref={ref} type="button" className="btn hold" style={{ '--p': 0 } as CSSProperties}
+      onPointerDown={go} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); go() } }}
+      onKeyUp={stop}
+    >
+      <i />{children}
+    </button>
+  )
+}
+
+export function ago(t: number) {
+  const s = Math.round((Date.now() - t) / 1000)
+  if (s < 45) return 'just now'
+  const m = Math.round(s / 60); if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`
+  const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`
+}

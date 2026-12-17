@@ -1,0 +1,66 @@
+import { memo } from 'react'
+import type { Card, Space } from '../lib/types'
+import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
+import { toggleDone, undo, getState, cardsIn } from '../lib/store'
+import { Check, Icon, lab } from './bits'
+import { setUI, toast } from './ui'
+import { membersOf } from '../lib/sync'
+import { initials } from '../rooms/me'
+
+export function Due({ c }: { c: Card }) {
+  if (!c.due) return null
+  const diff = daysBetween(todayKey(), c.due)
+  const cls = c.doneAt ? '' : diff < 0 ? 'late' : diff === 0 ? 'soon' : ''
+  return <span className={cls}><Icon n="cal" s={13} /> {formatDue(c.due)}{c.time ? ` · ${formatTime(c.time)}` : ''}</span>
+}
+
+function Meta({ c, space }: { c: Card; space?: Space }) {
+  const n = c.checklist.length, k = c.checklist.filter(x => x.done).length
+  if (!c.due && !c.labels.length && !n && !c.notes && !space && !c.points && !c.priority && !c.assignee) return null
+  return (
+    <div className="meta">
+      {space && <span className="tagsp"><i className="dot" style={{ background: lab(space.color) }} />{space.name}</span>}
+      {(c.priority ?? 0) >= 3 && <span className="prio">{c.priority === 4 ? 'Urgent' : 'High'}</span>}
+      <Due c={c} />
+      {n > 0 && <span className="num steps"><span className="mbar"><i style={{ width: `${(k / n) * 100}%` }} /></span>{k}/{n}</span>}
+      {c.notes && <Icon n="note" s={13} />}
+      {c.points != null && c.points > 0 && <span className="pts num">{c.points}<small>pt</small></span>}
+      {c.assignee && (() => { const m = c.spaceId ? membersOf(c.spaceId).find(x => x.id === c.assignee) : undefined; return m ? <span className="av mini" title={`Assigned to ${m.name}`} style={{ background: lab(m.color) }}>{initials(m.name)}</span> : null })()}
+      {c.labels.length > 0 && <span className="ldots">{c.labels.map(l => <i key={l} style={{ background: lab(l) }} />)}</span>}
+    </div>
+  )
+}
+
+/** Tick a card, with Undo, and a small celebration at inbox zero. */
+export function finish(c: Card) {
+  const wasDone = !!c.doneAt
+  toggleDone(c.id)
+  if (wasDone) return
+  const inboxLeft = !c.spaceId && cardsIn(getState(), null).some(x => !x.doneAt)
+  toast(!c.spaceId && !inboxLeft ? 'Inbox zero. Paper plane away ✈' : 'Done', undo)
+}
+
+export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: Card; lift?: boolean; ghost?: boolean; i?: number }) {
+  return (
+    <div data-card-id={lift ? undefined : c.id} className={'card' + (c.doneAt ? ' done' : '') + (lift ? ' lifting' : '') + (ghost ? ' ghost' : '') + (!c.doneAt && Date.now() - c.updatedAt > 5 * 86400_000 ? ' aged' : '')} style={{ '--i': i } as React.CSSProperties}>
+      <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
+      <div className="t">{c.title || 'Untitled'}</div>
+      <Meta c={c} />
+      {c.lucky && <span className="lucky" title="Made at 11:11">★</span>}
+    </div>
+  )
+})
+
+export function CardRow({ c, space }: { c: Card; space?: Space }) {
+  return (
+    <div data-card-id={c.id} className={'row' + (c.doneAt ? ' done' : '')} role="button" tabIndex={0}
+      onClick={() => setUI({ card: c.id })}
+      onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
+      <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
+      <div className="body">
+        <div className="t">{c.title || 'Untitled'}{c.lucky && <span style={{ color: 'var(--butter)' }}> ★</span>}</div>
+        <Meta c={c} space={space} />
+      </div>
+    </div>
+  )
+}

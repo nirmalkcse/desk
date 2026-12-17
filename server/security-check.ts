@@ -1,0 +1,68 @@
+// Server security checks, run against a live server: npx tsx server/security-check.ts
+import WebSocket from 'ws'
+import * as Y from 'yjs'
+import * as sync from 'y-protocols/sync'
+import * as enc from 'lib0/encoding'
+import * as dec from 'lib0/decoding'
+import { DatabaseSync } from 'node:sqlite'
+
+const BASE = `http://localhost:${process.env.PORT ?? 8787}`
+let failed = 0
+const ok = (name: string, v: boolean) => { console.log(`${v ? 'PASS' : 'FAIL'} ${name}`); if (!v) failed++ }
+const call = async (path: string, method = 'GET', body?: unknown, token?: string) => {
+  const r = await fetch(`${BASE}/api/${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  return { status: r.status, body: await r.json().catch(() => null) as any }
+}
+const run = Date.now().toString(36)
+const user = async (n: string) => (await call('auth/signup', 'POST', { name: n, email: `${n}+${run}@example.com`, password: 'long enough pw' })).body.token as string
+const wsOpen = (id: string, token?: string) => new Promise<WebSocket | null>(res => {
+  const ws = new WebSocket(`ws://localhost:8787/yjs/space-${id}${token ? `?token=${token}` : ''}`)
+  ws.on('open', () => res(ws)); ws.on('error', () => res(null)); ws.on('unexpected-response', () => res(null))
+})
+
+const owner = await user('owner'), stranger = await user('stranger'), viewer = await user('viewer')
+const id = `sec${run}`.slice(0, 20)
+ok('owner registers a shared space', (await call('spaces', 'POST', { id, name: 'Secret' }, owner)).status === 201)
+ok('a stranger cannot read members (404, not 403)', (await call(`spaces/${id}/members`, 'GET', undefined, stranger)).status === 404)
+ok('a stranger cannot claim the same space id', (await call('spaces', 'POST', { id, name: 'Mine now' }, stranger)).status === 409)
+ok('no token: API refuses', (await call('me')).status === 401)
+ok('forged token: API refuses', (await call('me', 'GET', undefined, 'x'.repeat(32))).status === 401)
+ok('WebSocket without token is refused', (await wsOpen(id)) === null)
+ok('WebSocket with a stranger token is refused', (await wsOpen(id, stranger)) === null)
+const inv = (await call(`spaces/${id}/invites`, 'POST', { role: 'viewer' }, owner)).body.token
+ok('viewer joins by invite', (await call('invites/accept', 'POST', { token: inv }, viewer)).body?.role === 'viewer')
+ok('a viewer cannot create invites', (await call(`spaces/${id}/invites`, 'POST', { role: 'viewer' }, viewer)).status === 403)
+ok('a viewer cannot change roles', (await call(`spaces/${id}/members/${(await call('me', 'GET', undefined, viewer)).body.user.id}`, 'PATCH', { role: 'owner' }, viewer)).status === 403)
+ok('an invalid invite is rejected', (await call('invites/accept', 'POST', { token: 'nope' }, stranger)).status === 404)
+
+// Positive control: the owner writes a name, so we know reading works.
+{
+  const ow = await wsOpen(id, owner)
+  const od = new Y.Doc(); od.getMap('space').set('name', 'Real name')
+  const oe = enc.createEncoder(); enc.writeVarUint(oe, 0); sync.writeUpdate(oe, Y.encodeStateAsUpdate(od))
+  ow!.send(enc.toUint8Array(oe)); await new Promise(r => setTimeout(r, 300)); ow!.close()
+}
+// A viewer sends a real Yjs edit straight over the socket: the server must drop it.
+const ws = await wsOpen(id, viewer)
+ok('viewer may connect (read)', ws !== null)
+const d = new Y.Doc(); d.getMap('space').set('hacked', 'yes')
+const e = enc.createEncoder(); enc.writeVarUint(e, 0); sync.writeUpdate(e, Y.encodeStateAsUpdate(d))
+ws!.send(enc.toUint8Array(e)); await new Promise(r => setTimeout(r, 400)); ws!.close()
+const ows = await wsOpen(id, owner)
+const got = await new Promise<string | undefined>(res => {
+  const doc = new Y.Doc(); ows!.binaryType = 'arraybuffer'
+  ows!.on('message', (m: ArrayBuffer) => { const u8 = new Uint8Array(m); if (u8[0] !== 0) return; try { const de = dec.createDecoder(u8); dec.readVarUint(de); const enc2 = enc.createEncoder(); sync.readSyncMessage(de, enc2, doc, null) } catch { /* ignore */ } })
+  const q = enc.createEncoder(); enc.writeVarUint(q, 0); sync.writeSyncStep1(q, doc); ows!.send(enc.toUint8Array(q))
+  setTimeout(() => { const m = doc.getMap('space'); res(`${m.get('name')}|${m.get('hacked') ?? 'absent'}`); ows!.close() }, 500)
+})
+ok(`viewer edit was dropped by the server (${got})`, got === 'Real name|absent')
+
+const meOwner = (await call('me', 'GET', undefined, owner)).body.user.id
+ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`, 'DELETE', undefined, owner)).status === 409)
+
+const db = new DatabaseSync(process.env.DB_PATH ?? 'data/desk.db', { readOnly: true })
+const pass = (db.prepare('SELECT pass FROM users LIMIT 1').get() as { pass: string }).pass
+ok('passwords stored as scrypt hashes', pass.startsWith('scrypt$') && !pass.includes('long enough pw'))
+ok('session tokens stored only as hashes', !db.prepare('SELECT 1 FROM sessions WHERE hash = ?').get(owner))
+console.log(failed ? `${failed} FAILED` : 'all security checks passed')
+process.exit(failed ? 1 : 0)

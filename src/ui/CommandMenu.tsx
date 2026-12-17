@@ -1,0 +1,95 @@
+import { Glyph } from './Glyph'
+import { kindOf, type SpaceKind } from '../lib/kinds'
+import { useMemo, useState } from 'react'
+import type { State } from '../lib/types'
+import { addSpace, getState, hasSample, liveSpaces, loadSample, removeSample, setPref, undo, redo, useAppState } from '../lib/store'
+import { Icon, lab } from './bits'
+import { setUI, toast } from './ui'
+import { go } from './route'
+
+export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; run: () => void }
+
+const match = (label: string, q: string) => {
+  const l = label.toLowerCase()
+  return q.split(/\s+/).every(w => l.includes(w))
+}
+
+export function CommandMenu() {
+  const s = useAppState()
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const close = () => setUI({ cmd: false })
+  const items = useMemo(() => buildItems(s, q, close), [q, s]) // eslint-disable-line
+  const cur = Math.min(sel, items.length - 1)
+  let last = ''
+  return (
+    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
+      <div className="cmd" role="dialog" aria-label="Command menu">
+        <input autoFocus value={q} placeholder="Search" aria-label="Search"
+          role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-activedescendant={`cmd-${cur}`}
+          onChange={e => { setQ(e.target.value); setSel(0) }}
+          onKeyDown={e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((cur + 1) % items.length) }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((cur - 1 + items.length) % items.length) }
+            else if (e.key === 'Enter') { e.preventDefault(); items[cur]?.run() }
+            else if (e.key === 'Escape') { e.preventDefault(); close() }
+          }} />
+        <ul id="cmd-list" role="listbox">
+          {items.map((it, i) => {
+            const head = it.group !== last ? (last = it.group) : null
+            return [
+              head && <li key={`g${i}`} className="grp" role="presentation">{head}</li>,
+              <li key={i} id={`cmd-${i}`} role="option" aria-selected={i === cur} className={i === cur ? 'on' : ''}
+                onMouseMove={() => i !== cur && setSel(i)} onClick={it.run}>
+                {it.kind ? <Glyph kind={it.kind} color={lab(it.color ?? 0)} size={22} /> : it.color != null ? <i className="dot" style={{ background: lab(it.color) }} /> : <Icon n={it.icon ?? 'note'} s={17} />}
+                <span>{it.label}</span>
+                {it.keys && <span className="k">{it.keys.map(k => <kbd key={k}>{k}</kbd>)}</span>}
+              </li>,
+            ]
+          })}
+          {!items.length && <li className="none">Nothing found</li>}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+/** Everything ⌘K and the dock can find or do for a query, in ranked order. */
+export function buildItems(s: State, q: string, close: () => void): Item[] {
+    const t = q.trim().toLowerCase()
+  const theme = s.prefs.theme
+  const actions: Item[] = [
+    { group: 'Actions', label: 'New card', icon: 'plus', keys: ['N'], run: () => { close(); setTimeout(() => dispatchEvent(new Event('desk:quickadd')), 30) } },
+    { group: 'Actions', label: t && !liveSpaces(s).some(x => x.name.toLowerCase() === t) ? `New space “${q.trim()}”` : 'New space', icon: 'space', run: () => {
+      const name = q.trim() && t !== 'new space' ? q.trim().replace(/^new space\s*/i, '') : 'New space'
+      const id = addSpace(name || 'New space'); go(`s-${id}`); close(); toast(`Space “${name || 'New space'}” created`, undo)
+    } },
+    { group: 'Go to', label: 'My desk', icon: 'desk', keys: ['G', 'D'], run: () => { go('desk'); close() } },
+    { group: 'Go to', label: 'Logbook', icon: 'book', keys: ['G', 'L'], run: () => { go('logbook'); close() } },
+    { group: 'Go to', label: 'Drawer (archive)', icon: 'drawer', run: () => { go('drawer'); close() } },
+    { group: 'Settings', label: theme === 'dark' ? 'Use light theme' : theme === 'light' ? 'Match system theme' : 'Use dark theme', icon: theme === 'dark' ? 'sun' : 'moon', run: () => { setPref('theme', theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system'); close() } },
+    { group: 'Settings', label: s.prefs.sound ? 'Turn sounds off' : 'Turn sounds on', icon: 'sound', run: () => { setPref('sound', !s.prefs.sound); close(); toast(s.prefs.sound ? 'Sounds off' : 'Sounds on. Gentle ones, promise.') } },
+    { group: 'AI assist', label: 'Draft my standup', icon: 'checks', run: () => setUI({ cmd: false, ai: 'standup' }) },
+    { group: 'AI assist', label: 'Draft my weekly review', icon: 'book', run: () => setUI({ cmd: false, ai: 'weekly' }) },
+    { group: 'AI assist', label: q.trim() ? `Ask Claude: “${q.trim()}”` : 'Ask about my work…', icon: 'search', run: () => setUI({ cmd: false, ai: 'ask', askQ: q.trim() }) },
+    hasSample(s)
+      ? { group: 'Settings', label: 'Remove sample data', icon: 'trash', run: () => { removeSample(); go('desk'); close(); toast('Sample removed', undo) } }
+      : { group: 'Settings', label: 'Load sample workspace', icon: 'board', run: () => { const sp = loadSample(); go(`s-${sp}`); close(); toast('Sample added', undo) } },
+    { group: 'Settings', label: 'Import and export…', icon: 'archive', run: () => setUI({ cmd: false, io: true }) },
+    { group: 'Settings', label: 'Keyboard shortcuts', icon: 'keys', keys: ['?'], run: () => setUI({ cmd: false, keys: true }) },
+    { group: 'Actions', label: 'Undo', icon: 'undo', run: () => { close(); if (!undo()) toast('Nothing to undo') } },
+    { group: 'Actions', label: 'Redo', icon: 'undo', run: () => { close(); if (!redo()) toast('Nothing to redo') } },
+  ]
+  const spaces: Item[] = liveSpaces(s).map(x => ({ group: 'Spaces', label: x.name, color: x.color, kind: kindOf(x), run: () => { go(`s-${x.id}`); close() } }))
+  if (!t) return [...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
+  const cards: Item[] = getState().cards
+    .filter(c => !c.archivedAt && (match(c.title, t) || match(c.notes, t)))
+    .sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || b.updatedAt - a.updatedAt)
+    .slice(0, 8)
+    .map(c => ({ group: 'Cards', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => { setUI({ cmd: false, card: c.id }) } }))
+  const create = actions[1]
+  const ask = actions.find(i => i.label.startsWith('Ask Claude'))!
+  const rest = actions.filter(i => i !== create && i !== ask && match(i.label, t))
+  // Asking Claude and creating something new are always offered, but never ahead of what already exists.
+  return [...spaces.filter(i => match(i.label, t)), ...rest, ...cards, ask, create]
+}

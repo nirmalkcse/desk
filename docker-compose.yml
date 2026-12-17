@@ -1,0 +1,18 @@
+# Local or single-server deployment: Desk + LiveKit.
+# For production, put both behind HTTPS (browsers need it for microphones) and
+# replace the dev keys below with real ones (or point LIVEKIT_* at LiveKit Cloud).
+services:
+  desk:
+    build: .
+    ports: ["8787:8787"]
+    volumes: ["desk-data:/data"]
+    environment:
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --dev --bind 0.0.0.0
+    ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
+volumes:
+  desk-data:

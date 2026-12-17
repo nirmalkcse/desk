@@ -1,0 +1,181 @@
+/*
+ * A calm kitchen timer: focus, then a break, every fourth break a longer one. Survives reloads.
+ * Tap the time to open its sheet: nudge the length, pick a preset, see today's sessions, extend or
+ * finish early. Scroll over the time to nudge it a minute at a time. A block can be tied to a card
+ * ("Focus" on Up next); when it ends you can mark that card done in one tap.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { getState, logFocus, setPref, toggleDone, useAppState } from '../lib/store'
+import { keyOf, todayKey } from '../lib/dates'
+import { Icon } from './bits'
+import { toast } from './ui'
+import { askNotifyOnce, notify, trayTitle } from '../lib/desktop'
+import { feel } from '../lib/feel'
+
+type Mode = 'focus' | 'break'
+interface T { mode: Mode; endAt: number | null; left: number; planned?: number; card?: { id: string; title: string } | null }
+const KEY = 'desk:timer'
+const load = (): T | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null } }
+const store = (t: T) => { try { localStorage.setItem(KEY, JSON.stringify(t)) } catch { /* ignore */ } }
+const fmt = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` }
+const MIN = 60000
+const FOCUS = [15, 25, 50, 90], BREAK = [5, 10, 15]
+
+export function Timer() {
+  const s = useAppState(), prefs = s.prefs
+  const longMin = prefs.longBreakMin ?? 15, every = prefs.longEvery ?? 4, auto = !!prefs.autoNext
+  const [t, setT] = useState<T>(() => load() ?? { mode: 'focus', endAt: null, left: prefs.focusMin * MIN })
+  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null)
+  const [, tick] = useState(0)
+  const set = (n: T) => { setT(n); store(n) }
+  const left = t.endAt ? t.endAt - Date.now() : t.left
+  const running = t.endAt != null
+  const total = t.planned ?? (t.mode === 'focus' ? prefs.focusMin : prefs.breakMin) * MIN
+  const today = todayKey()
+  const sessions = s.events.filter(e => e.kind === 'focus' && keyOf(new Date(e.at)) === today)
+  const todayMin = sessions.reduce((n, e) => n + (Number(e.text) || 0), 0)
+
+  useEffect(() => {
+    if (!running) { document.title = 'Desk'; trayTitle(''); return }
+    const id = setInterval(() => tick(x => x + 1), 1000)
+    return () => clearInterval(id)
+  }, [running])
+
+  // A block ends: log it, offer to close its card, then a break (a longer one every fourth time).
+  const endFocus = (minutes: number) => {
+    const p = getState().prefs
+    logFocus(minutes, t.card?.id ?? null)
+    const n = sessions.length + 1, long = (p.longEvery ?? 4) > 0 && n % (p.longEvery ?? 4) === 0
+    const br = long ? (p.longBreakMin ?? 15) : p.breakMin
+    const card = t.card
+    if (card && !getState().cards.find(c => c.id === card.id)?.doneAt) toast(`Done with “${card.title}”?`, () => toggleDone(card.id), 9000, 'Mark done')
+    else toast(`${long ? 'Long break' : 'Break'} · ${br} min`)
+    notify('Focus block done', `Nice work. Take ${br} minutes.`)
+    set({ mode: 'break', endAt: Date.now() + br * MIN, left: 0, planned: br * MIN, card })
+  }
+  useEffect(() => {
+    if (!running) return
+    document.title = `${fmt(left)} · ${t.mode === 'focus' ? (t.card?.title ?? 'Focus') : 'Break'}`
+    trayTitle(`${t.mode === 'focus' ? '' : 'Break '}${fmt(left)}`)
+    if (left > 0) return
+    feel('chime')
+    if (t.mode === 'focus') endFocus(Math.round(total / MIN))
+    else {
+      const p = getState().prefs
+      toast('Break over'); notify('Break over', 'Ready when you are.')
+      set({ mode: 'focus', endAt: p.autoNext ? Date.now() + p.focusMin * MIN : null, left: p.focusMin * MIN, planned: p.focusMin * MIN, card: t.card })
+    }
+  })
+
+  const frac = Math.min(1, Math.max(0, left / total))
+  const root = useRef<HTMLDivElement>(null), tm = useRef<HTMLButtonElement>(null), sheet = useRef<HTMLDivElement>(null)
+  // The dock's bottom edge is the focus progress bar: it fills as the block goes on.
+  useEffect(() => {
+    const dock = root.current?.closest<HTMLElement>('.dock')
+    if (!dock) return
+    dock.style.setProperty('--focus', running ? String(1 - frac) : '0')
+    dock.classList.toggle('focusing', running && t.mode === 'focus')
+    dock.classList.toggle('breaking', running && t.mode === 'break')
+  })
+
+  const toggle = () => { if (!running) askNotifyOnce(); feel('tap'); set(running ? { ...t, endAt: null, left } : { ...t, endAt: Date.now() + left, planned: total }) }
+  const reset = () => set({ mode: 'focus', endAt: null, left: prefs.focusMin * MIN, planned: prefs.focusMin * MIN, card: null })
+  // Nudge the length of the block you're about to start (or add time to the running one).
+  const nudge = (min: number) => {
+    if (running) { const add = Math.max(-left + MIN, min * MIN); set({ ...t, endAt: t.endAt! + add, planned: total + add }); feel('tap'); return }
+    const next = Math.min(180 * MIN, Math.max(MIN, Math.round(left / MIN) * MIN + min * MIN))
+    set({ ...t, left: next, planned: next }); feel('tap')
+  }
+  const pick = (mode: Mode, m: number) => {
+    setPref(mode === 'focus' ? 'focusMin' : 'breakMin', m)
+    if (!running && t.mode === mode) set({ ...t, left: m * MIN, planned: m * MIN })
+    feel('tap')
+  }
+  const finishEarly = () => { const m = Math.max(1, Math.round((total - left) / MIN)); feel('success'); endFocus(m) }
+
+  const toggleRef = useRef(toggle); toggleRef.current = toggle
+  const tRef = useRef(t); tRef.current = t
+  useEffect(() => {
+    const f = () => toggleRef.current()
+    // "Focus" on a card: tie the block to it and start.
+    const on = (e: Event) => {
+      const card = (e as CustomEvent<{ id: string; title: string }>).detail, cur = tRef.current
+      const p = getState().prefs
+      askNotifyOnce(); feel('tap')
+      if (cur.endAt && cur.mode === 'focus') set({ ...cur, card })
+      else set({ mode: 'focus', endAt: Date.now() + p.focusMin * MIN, left: p.focusMin * MIN, planned: p.focusMin * MIN, card })
+    }
+    addEventListener('desk:timer-toggle', f); addEventListener('desk:focus-on', on)
+    return () => { removeEventListener('desk:timer-toggle', f); removeEventListener('desk:focus-on', on) }
+  }, [])
+  // Scroll over the time to nudge it by a minute (only before it starts).
+  const nudgeRef = useRef(nudge); nudgeRef.current = nudge
+  useEffect(() => {
+    const el = tm.current
+    if (!el) return
+    const w = (e: WheelEvent) => { if (tRef.current.endAt) return; e.preventDefault(); nudgeRef.current(e.deltaY < 0 ? 1 : -1) }
+    el.addEventListener('wheel', w, { passive: false })
+    return () => el.removeEventListener('wheel', w)
+  }, [])
+  // Place the sheet above the dock, right-aligned to it, never past the window's edge.
+  useLayoutEffect(() => {
+    if (!open) return
+    const dock = root.current?.closest('.dock')?.getBoundingClientRect() ?? root.current!.getBoundingClientRect()
+    const w = Math.min(300, innerWidth - 24)
+    setAt({ left: Math.min(Math.max(12, dock.right - w), innerWidth - w - 12), bottom: innerHeight - dock.top + 12 })
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    const off = (e: PointerEvent) => { const n = e.target as Node; if (!root.current?.contains(n) && !sheet.current?.contains(n)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
+    addEventListener('pointerdown', off, true); addEventListener('keydown', esc, true)
+    return () => { removeEventListener('pointerdown', off, true); removeEventListener('keydown', esc, true) }
+  }, [open])
+
+  // Session dots: one per block in the current cycle of four.
+  const dots = every || 4
+  const inCycle = sessions.length ? ((sessions.length - 1) % dots) + 1 : 0
+  return (
+    <div className="timer" ref={root} role="group" aria-label="Focus timer">
+      <button className="ring-btn" aria-label="Timer settings" onClick={() => { setOpen(!open); feel('tap') }}><svg className="ring" viewBox="0 0 30 30" aria-hidden="true">
+        <circle cx="15" cy="15" r="12" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="3" />
+        <circle cx="15" cy="15" r="12" fill="none" stroke={t.mode === 'focus' ? 'var(--butter)' : 'var(--sage)'} strokeWidth="3" strokeLinecap="round"
+          strokeDasharray="75.4" strokeDashoffset={(75.4 * (1 - frac)).toFixed(2)} transform="rotate(-90 15 15)" />
+      </svg></button>
+      <button ref={tm} className="tm num" aria-expanded={open} aria-label={`${t.mode === 'focus' ? 'Focus' : 'Break'} ${fmt(left)}. Adjust`} onClick={() => { setOpen(!open); feel('tap') }}>{fmt(left)}</button>
+      {(running || left < total) && <button className="icon" onClick={reset} aria-label="Reset timer"><Icon n="reset" s={16} /></button>}
+      <button className="icon" onClick={toggle} aria-label={running ? 'Pause' : 'Start'}><Icon n={running ? 'pause' : 'play'} s={16} /></button>
+
+      {open && createPortal(
+        <div ref={sheet} className="tsheet" role="dialog" aria-label="Timer" style={at ? { left: at.left, bottom: at.bottom } : { visibility: 'hidden' }}>
+          <div className="ts-seg" role="radiogroup" aria-label="Mode">
+            {(['focus', 'break'] as Mode[]).map(m => (
+              <button key={m} role="radio" aria-checked={t.mode === m} className={t.mode === m ? 'on' : ''} disabled={running}
+                onClick={() => { const len = (m === 'focus' ? prefs.focusMin : prefs.breakMin) * MIN; set({ ...t, mode: m, left: len, planned: len }) }}>{m === 'focus' ? 'Focus' : 'Break'}</button>
+            ))}
+          </div>
+          <div className="ts-time">
+            <button className="ts-step" onClick={() => nudge(-5)} aria-label="5 minutes less" disabled={running}>−</button>
+            <span className={'num' + (running ? ' live' : '')}>{fmt(left)}</span>
+            <button className="ts-step" onClick={() => nudge(5)} aria-label="5 minutes more">+</button>
+          </div>
+          {t.card && <div className="ts-on"><span>On</span><b>{t.card.title}</b><button aria-label="Unlink card" onClick={() => set({ ...t, card: null })}><Icon n="x" s={13} /></button></div>}
+          <div className="ts-row"><span>Focus</span><div className="ts-chips">{FOCUS.map(m => <button key={m} className={prefs.focusMin === m ? 'on' : ''} onClick={() => pick('focus', m)}>{m}</button>)}</div></div>
+          <div className="ts-row"><span>Break</span><div className="ts-chips">{BREAK.map(m => <button key={m} className={prefs.breakMin === m ? 'on' : ''} onClick={() => pick('break', m)}>{m}</button>)}</div></div>
+          <label className="ts-toggle"><span>Longer break every 4th<small>{longMin} min</small></span><input type="checkbox" role="switch" checked={every > 0} onChange={e => setPref('longEvery', e.target.checked ? 4 : 0)} /></label>
+          <label className="ts-toggle"><span>Start next block automatically</span><input type="checkbox" role="switch" checked={auto} onChange={e => setPref('autoNext', e.target.checked)} /></label>
+          <div className="ts-today">
+            <span className="ts-dots" aria-label={`${sessions.length} sessions today`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < inCycle ? 'on' : ''} />)}</span>
+            <span>{sessions.length ? `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${todayMin} min today` : 'No sessions yet today'}</span>
+          </div>
+          <div className="ts-actions">
+            {running && t.mode === 'focus' && <button className="un-btn" onClick={finishEarly}>Finish early</button>}
+            <button className="un-btn primary" onClick={() => { toggle(); if (!running) setOpen(false) }}><Icon n={running ? 'pause' : 'play'} s={14} />{running ? 'Pause' : 'Start'}</button>
+          </div>
+        </div>, document.body,
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,118 @@
+export type ID = string
+
+import type { SpaceKind } from './kinds'
+export interface Space {
+  id: ID
+  name: string
+  color: number
+  /** What it's for; picks the icon. Guessed from the name until chosen. */
+  kind?: SpaceKind
+  order: number
+  createdAt: number
+  archivedAt: number | null
+  /** The live room that belongs to this space, if one was opened. */
+  roomId?: string | null
+  /** 'team' turns on the agile toolkit (Level 3): points, priority, backlog, sprints, insights. */
+  mode?: 'simple' | 'team'
+  /** Synced with other members through the Desk server. */
+  shared?: boolean
+}
+
+export interface Column {
+  id: ID
+  spaceId: ID
+  name: string
+  order: number
+  /** Cards in this column count as finished. One per space. */
+  done: boolean
+  /** Soft work-in-progress limit: warns, never blocks. */
+  wip?: number | null
+}
+
+export interface CheckItem { id: ID; text: string; done: boolean }
+
+export interface Card {
+  id: ID
+  /** null = Inbox */
+  spaceId: ID | null
+  columnId: ID | null
+  title: string
+  notes: string
+  /** Local date key YYYY-MM-DD */
+  due: string | null
+  /** HH:MM, 24h */
+  time: string | null
+  labels: number[]
+  checklist: CheckItem[]
+  order: number
+  createdAt: number
+  updatedAt: number
+  doneAt: number | null
+  archivedAt: number | null
+  /** Easter egg: created at 11:11 */
+  lucky?: boolean
+  points?: number | null
+  /** 0 none, 1 low, 2 medium, 3 high, 4 urgent */
+  priority?: number
+  sprintId?: ID | null
+  /** Account id of the member this card is assigned to (shared spaces). */
+  assignee?: string | null
+}
+
+export interface Sprint {
+  id: ID
+  spaceId: ID
+  name: string
+  goal: string
+  start: string
+  end: string
+  status: 'planned' | 'active' | 'closed'
+  closedAt?: number
+  retro?: string
+  committed?: number
+  completed?: number
+}
+
+export type EventKind = 'create' | 'move' | 'done' | 'reopen' | 'archive' | 'restore' | 'rename' | 'focus' | 'assign'
+
+export interface LogEvent {
+  id: ID
+  at: number
+  kind: EventKind
+  cardId: ID | null
+  /** Human-readable detail, e.g. column name or focus minutes */
+  text: string
+  /** Account id of whoever did it (shared spaces). */
+  by?: string
+}
+
+export type View = 'board' | 'list' | 'table' | 'calendar' | 'backlog' | 'insights'
+
+export interface Prefs {
+  theme: 'system' | 'light' | 'dark'
+  sound: boolean
+  /** Vibration on phones that support it. On by default. */
+  haptics?: boolean
+  focusMin: number
+  breakMin: number
+  /** Every Nth break is a long one (0 = never). Default 4. */
+  longEvery?: number
+  longBreakMin?: number
+  /** Start the next focus block when a break ends. */
+  autoNext?: boolean
+  views: Record<ID, View>
+}
+
+export interface RoomRef { id: string; name: string; at: number }
+
+export interface State {
+  v: 1
+  /** Rooms this person has joined, newest first. */
+  rooms: RoomRef[]
+  sprints: Sprint[]
+  spaces: Space[]
+  columns: Column[]
+  cards: Card[]
+  events: LogEvent[]
+  prefs: Prefs
+}

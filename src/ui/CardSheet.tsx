@@ -1,0 +1,268 @@
+/*
+ * The lifted card. Opening a card picks it up: it grows out of its own spot on the
+ * board into a sheet of paper in the middle of the screen, and goes back to that
+ * spot when you put it down. No side panel, no form rows: the card only shows what
+ * it has, as pills you can click, and one ＋ for everything else.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Card, LogEvent } from '../lib/types'
+import { archiveCard, colsOf, liveSpaces, moveCard, sprintsOf, toggleDone, undo, updateCard, uid, useAppState } from '../lib/store'
+import { addDays, dateOf, formatDue, formatTime, todayKey } from '../lib/dates'
+import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
+import { closeCard, setUI, toast, useUI } from './ui'
+import { POINTS, PRIORITY } from './agile'
+import { Breakdown, Sparkle } from './ai'
+import { loadMembers, membersOf, useSync } from '../lib/sync'
+import { initials } from '../rooms/me'
+
+const said: Record<LogEvent['kind'], (t: string) => string> = {
+  create: () => 'Created', move: t => `Moved to ${t}`, done: () => 'Finished', reopen: () => 'Reopened',
+  archive: () => 'Archived', restore: () => 'Restored', rename: () => 'Renamed', focus: t => `${t} min focus`, assign: () => 'Assigned',
+}
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const originOf = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)].find(el => el.offsetParent !== null && !el.closest('.lift'))
+
+/** A pill that opens a small popover right under itself. */
+function Pill({ label, icon, children, tone, empty, open, setOpen, name }: { label: ReactNode; icon?: ReactNode; children: ReactNode; tone?: string; empty?: boolean; name: string; open: string | null; setOpen: (v: string | null) => void }) {
+  const on = open === name
+  return (
+    <span className="pill-wrap">
+      <button type="button" className={'pill' + (empty ? ' add' : '') + (on ? ' on' : '')} style={tone ? { color: tone } : undefined} aria-expanded={on} onClick={() => setOpen(on ? null : name)}>
+        {icon}{label}
+      </button>
+      {on && <div className="pop" role="dialog" aria-label={name} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(null) } }}>{children}</div>}
+    </span>
+  )
+}
+
+function DuePick({ c, done }: { c: Card; done: () => void }) {
+  const t = todayKey()
+  const nextMon = addDays(t, ((8 - dateOf(t).getDay()) % 7) || 7)
+  const set = (due: string | null) => { updateCard(c.id, { due, ...(due ? {} : { time: null }) }); if (!due) done() }
+  return (
+    <div className="pick">
+      <div className="quick">
+        {([['Today', t], ['Tomorrow', addDays(t, 1)], ['Next Monday', nextMon], ['In a week', addDays(t, 7)]] as const).map(([l, k]) => (
+          <button key={l} className={c.due === k ? 'on' : ''} onClick={() => { set(k); done() }}>{l}<small>{formatDue(k)}</small></button>
+        ))}
+      </div>
+      <div className="row-c" style={{ justifyContent: 'flex-start', flexWrap: 'nowrap' }}>
+        <input type="date" aria-label="Due date" value={c.due ?? ''} onChange={e => set(e.target.value || null)} />
+        {c.due && <input type="time" aria-label="Due time" value={c.time ?? ''} onChange={e => updateCard(c.id, { time: e.target.value || null })} />}
+      </div>
+      {c.due && <button className="clear" onClick={() => set(null)}>Remove date</button>}
+    </div>
+  )
+}
+
+function Where({ c, done }: { c: Card; done: () => void }) {
+  const s = useAppState()
+  const [sp, setSp] = useState<string | null>(c.spaceId)
+  return (
+    <div className="pick where">
+      <div className="list">
+        <button className={!sp ? 'on' : ''} onClick={() => { moveCard(c.id, null, 0, null); done() }}><Icon n="inbox" s={15} />Inbox</button>
+        {liveSpaces(s).map(x => <button key={x.id} className={sp === x.id ? 'on' : ''} onClick={() => setSp(x.id)}><i className="dot" style={{ background: lab(x.color) }} />{x.name}<span className="chev">›</span></button>)}
+      </div>
+      {sp && (
+        <div className="list cols">
+          {colsOf(s, sp).map(col => <button key={col.id} className={c.columnId === col.id ? 'on' : ''} onClick={() => { moveCard(c.id, col.id, 0); done() }}>{col.name}</button>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Steps({ c, autoFocus }: { c: Card; autoFocus: boolean }) {
+  const [v, setV] = useState('')
+  const set = (list: Card['checklist']) => updateCard(c.id, { checklist: list })
+  const n = c.checklist.length, k = c.checklist.filter(x => x.done).length
+  return (
+    <section className="steps-sec">
+      {n > 0 && <div className="mini-progress" aria-label={`${k} of ${n} done`}><i style={{ width: `${(k / n) * 100}%` }} /></div>}
+      {c.checklist.map(it => (
+        <div key={it.id} className={'cl' + (it.done ? ' done' : '')}>
+          <Check on={it.done} label={it.done ? 'Untick step' : 'Tick step'} onToggle={() => set(c.checklist.map(x => (x.id === it.id ? { ...x, done: !x.done } : x)))} />
+          <input type="text" value={it.text} aria-label="Step" onChange={e => set(c.checklist.map(x => (x.id === it.id ? { ...x, text: e.target.value } : x)))} />
+          <button className="icon" aria-label="Remove step" onClick={() => set(c.checklist.filter(x => x.id !== it.id))}><Icon n="x" s={14} /></button>
+        </div>
+      ))}
+      <form className="cl" onSubmit={e => { e.preventDefault(); if (!v.trim()) return; set([...c.checklist, { id: uid(), text: v.trim(), done: false }]); setV('') }}>
+        <span className="cl-plus"><Icon n="plus" s={15} /></span>
+        <input type="text" value={v} autoFocus={autoFocus} onChange={e => setV(e.target.value)} placeholder={n ? 'Add a step' : 'First step…'} aria-label="New step" />
+      </form>
+    </section>
+  )
+}
+
+export function CardSheet({ id }: { id: string }) {
+  const s = useAppState()
+  const ui = useUI()
+  const c = s.cards.find(x => x.id === id)
+  const paper = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null), veil = useRef<HTMLDivElement>(null)
+  const title = useRef<HTMLTextAreaElement>(null), notes = useRef<HTMLTextAreaElement>(null)
+  const origin = useRef<HTMLElement | undefined>(undefined)
+  const [open, setOpen] = useState<string | null>(null)
+  const [extra, setExtra] = useState<{ steps?: boolean; notes?: boolean; ai?: boolean }>({})
+  const [hist, setHist] = useState(false)
+  useAutoGrow(title, c?.title ?? '')
+  useAutoGrow(notes, c?.notes ?? '')
+  useSync()
+  const shared = !!c?.spaceId && !!s.spaces.find(x => x.id === c.spaceId)?.shared
+  useEffect(() => { if (shared && c?.spaceId) loadMembers(c.spaceId) }, [shared, c?.spaceId])
+
+  // Pick up: grow from the card's own spot into the sheet.
+  useLayoutEffect(() => {
+    const el = paper.current!
+    origin.current = originOf(id)
+    origin.current?.classList.add('lifted-from')
+    veil.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
+    const from = origin.current?.getBoundingClientRect()
+    if (!from || reduced()) { el.animate([{ opacity: 0, transform: 'translateY(8px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23,1,.32,1)' }); return }
+    const to = el.getBoundingClientRect()
+    el.animate([
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, borderRadius: '12px', boxShadow: '0 1px 3px rgba(0,0,0,.08)' },
+      { transform: 'none', borderRadius: '22px' },
+    ], { duration: 440, easing: 'cubic-bezier(.2,.9,.22,1)' })
+    inner.current?.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 170, easing: 'ease-out', fill: 'backwards' })
+    return () => { origin.current?.classList.remove('lifted-from') }
+  }, [id])
+
+  // Put down: shrink back into its spot (wherever the card is now), then unmount.
+  useEffect(() => {
+    if (!ui.cardClosing) return
+    const el = paper.current
+    const finish = () => { origin.current?.classList.remove('lifted-from'); setUI({ card: null, cardClosing: false }) }
+    if (!el) return finish()
+    const back = originOf(id) ?? origin.current
+    if (back !== origin.current) { origin.current?.classList.remove('lifted-from'); back?.classList.add('lifted-from'); origin.current = back }
+    const to = back && back.isConnected ? back.getBoundingClientRect() : null
+    const at = el.getBoundingClientRect()
+    veil.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' })
+    inner.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' })
+    const anim = !to || reduced() || to.width === 0
+      ? el.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' })
+      : el.animate([
+          { transform: 'none', borderRadius: '22px' },
+          { transform: `translate(${to.left - at.left}px, ${to.top - at.top}px) scale(${to.width / at.width}, ${to.height / at.height})`, borderRadius: '12px' },
+        ], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
+    anim.finished.then(finish, finish)
+  }, [ui.cardClosing, id])
+
+  if (!c) return null
+  const space = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined
+  const col = c.columnId ? s.columns.find(x => x.id === c.columnId) : undefined
+  const team = space?.mode === 'team'
+  const people = shared ? membersOf(c.spaceId!) : []
+  const nameOf = (u?: string) => (u ? people.find(m => m.id === u)?.name : undefined)
+  const assignee = c.assignee ? people.find(m => m.id === c.assignee) : undefined
+  const sprint = c.sprintId ? s.sprints.find(x => x.id === c.sprintId) : undefined
+  const events = s.events.filter(e => e.cardId === id).slice(-12).reverse()
+  const late = c.due && !c.doneAt && c.due < todayKey()
+  const line = (e: LogEvent) => `${nameOf(e.by) ? nameOf(e.by) + ' · ' : ''}${e.kind === 'assign' ? (e.text ? `Assigned to ${nameOf(e.text) ?? 'a member'}` : 'Unassigned') : said[e.kind](e.text)} · ${ago(e.at)}`
+  const done = () => setOpen(null)
+  const P = { open, setOpen }
+  const showSteps = c.checklist.length > 0 || extra.steps
+  const add: [string, () => void][] = [
+    ...(!c.due ? [['Due date', () => setOpen('due')]] as [string, () => void][] : []),
+    ...(!c.labels.length ? [['Labels', () => setOpen('labels')]] as [string, () => void][] : []),
+    ...(!showSteps ? [['Checklist', () => { setExtra({ ...extra, steps: true }); setOpen(null) }]] as [string, () => void][] : []),
+    ...(!c.notes && !extra.notes ? [['Notes', () => { setExtra({ ...extra, notes: true }); setOpen(null); setTimeout(() => notes.current?.focus(), 30) }]] as [string, () => void][] : []),
+    ...(shared && !c.assignee ? [['Assignee', () => setOpen('assignee')]] as [string, () => void][] : []),
+    ...(team && c.points == null ? [['Points', () => setOpen('points')]] as [string, () => void][] : []),
+    ...(team && !c.priority ? [['Priority', () => setOpen('priority')]] as [string, () => void][] : []),
+    ...(team && !c.sprintId ? [['Sprint', () => setOpen('sprint')]] as [string, () => void][] : []),
+  ]
+
+  return (
+    <div className="lift" onMouseDown={e => { if (e.target === e.currentTarget) closeCard() }}>
+      <div className="lift-veil" ref={veil} />
+      <div className="lift-paper" ref={paper} role="dialog" aria-modal="true" aria-label={c.title || 'Card'} onMouseDown={e => { if (!(e.target as HTMLElement).closest('.pill-wrap')) setOpen(null) }}>
+        <div className="lift-inner" ref={inner}>
+          <div className="lift-top">
+            <Pill name="where" {...P} label={<>{space ? <><i className="dot" style={{ background: lab(space.color) }} />{space.name}<span className="sep">›</span>{col?.name}</> : <><Icon n="inbox" s={14} />Inbox</>}</>}>
+              <Where c={c} done={done} />
+            </Pill>
+            <span className="grow" />
+            <button className="icon" aria-label="Archive card" title="Archive" onClick={() => { archiveCard(c.id); setUI({ card: null, cardClosing: false }); toast('Archived', undo) }}><Icon n="archive" s={17} /></button>
+            <button className="icon" aria-label="Put the card down" title="Close (Esc)" onClick={closeCard}><Icon n="x" s={17} /></button>
+          </div>
+
+          <div className="lift-title">
+            <Check on={!!c.doneAt} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} onToggle={() => toggleDone(c.id)} />
+            <textarea ref={title} rows={1} value={c.title} aria-label="Title" placeholder="Untitled" className={c.doneAt ? 'done' : ''}
+              onChange={e => updateCard(c.id, { title: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); setExtra({ ...extra, notes: true }); setTimeout(() => notes.current?.focus(), 20) } }} />
+            {c.lucky && <span className="lucky-star" title="Made at 11:11">★</span>}
+          </div>
+
+          <div className="pills">
+            {/* One pill per field, empty until set, so picking a value keeps focus in the open popover. */}
+            {(c.due || open === 'due') && (
+              <Pill name="due" {...P} empty={!c.due} tone={late ? 'var(--clay)' : c.due === todayKey() && !c.doneAt ? 'var(--lake)' : undefined} icon={<Icon n="cal" s={14} />}
+                label={c.due ? <>{formatDue(c.due)}{c.time ? ` · ${formatTime(c.time)}` : ''}</> : 'Due date'}><DuePick c={c} done={done} /></Pill>
+            )}
+            {(c.labels.length > 0 || open === 'labels') && (
+              <Pill name="labels" {...P} empty={!c.labels.length} label={!c.labels.length ? 'Labels' : <><span className="ldots">{c.labels.map(l => <i key={l} style={{ background: lab(l) }} />)}</span>{c.labels.length === 1 ? LABEL_NAMES[c.labels[0]] : `${c.labels.length} labels`}</>}>
+                <LabelPick c={c} />
+              </Pill>
+            )}
+            {assignee && <Pill name="assignee" {...P} label={<><span className="av mini" style={{ background: lab(assignee.color) }}>{initials(assignee.name)}</span>{assignee.name}</>}><PeoplePick c={c} people={people} done={done} /></Pill>}
+            {c.points != null && <Pill name="points" {...P} label={`${c.points} ${c.points === 1 ? 'pt' : 'pts'}`}><PointsPick c={c} done={done} /></Pill>}
+            {!!c.priority && <Pill name="priority" {...P} tone={c.priority >= 3 ? 'var(--clay)' : undefined} label={PRIORITY[c.priority]}><PriorityPick c={c} done={done} /></Pill>}
+            {sprint && <Pill name="sprint" {...P} label={sprint.name}><SprintPick c={c} done={done} /></Pill>}
+            {/* Hidden pills: opened from the ＋ menu, they live here so their popover has a place. */}
+            {!assignee && open === 'assignee' && <Pill name="assignee" {...P} empty label="Assignee"><PeoplePick c={c} people={people} done={done} /></Pill>}
+            {c.points == null && open === 'points' && <Pill name="points" {...P} empty label="Points"><PointsPick c={c} done={done} /></Pill>}
+            {!c.priority && open === 'priority' && <Pill name="priority" {...P} empty label="Priority"><PriorityPick c={c} done={done} /></Pill>}
+            {!sprint && open === 'sprint' && <Pill name="sprint" {...P} empty label="Sprint"><SprintPick c={c} done={done} /></Pill>}
+            <Pill name="add" {...P} empty label={<><Icon n="plus" s={14} />{add.length ? '' : 'More'}</>}>
+              <div className="pick list">
+                {add.map(([l, f]) => <button key={l} onClick={f}>{l}</button>)}
+                {!extra.ai && <button onClick={() => { setExtra({ ...extra, ai: true }); setOpen(null) }}><Sparkle />Break into steps</button>}
+                {!add.length && extra.ai && <span className="sub" style={{ padding: 8, margin: 0 }}>Everything is on the card.</span>}
+              </div>
+            </Pill>
+          </div>
+
+          {extra.ai && <div className="ai-slot"><Breakdown c={c} auto onDone={() => setExtra(x => ({ ...x, ai: false }))} /></div>}
+          {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
+          {(c.notes || extra.notes) && (
+            <textarea ref={notes} className="paper-notes" value={c.notes} placeholder="Notes" aria-label="Notes" onChange={e => updateCard(c.id, { notes: e.target.value })} />
+          )}
+
+          <div className="lift-foot">
+            <button className="linkish quiet" aria-expanded={hist} onClick={() => setHist(!hist)}>
+              {events[0] ? line(events[0]) : `Created ${ago(c.createdAt)}`}{events.length > 1 ? (hist ? ' · less' : ` · ${events.length - 1} more`) : ''}
+            </button>
+            {hist && <ul className="hist">{events.slice(1).map(e => <li key={e.id}>{line(e)}</li>)}</ul>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LabelPick({ c }: { c: Card }) {
+  return (
+    <div className="pick list">
+      {LABEL_NAMES.map((n, i) => {
+        const on = c.labels.includes(i)
+        return <button key={n} className={on ? 'on' : ''} aria-pressed={on} onClick={() => updateCard(c.id, { labels: on ? c.labels.filter(x => x !== i) : [...c.labels, i].sort() })}><i className="dot round" style={{ background: lab(i) }} />{n}{on && <span className="chev">✓</span>}</button>
+      })}
+    </div>
+  )
+}
+function PointsPick({ c, done }: { c: Card; done: () => void }) {
+  return <div className="pick"><div className="seg">{POINTS.map(p => <button key={p} className={c.points === p ? 'on' : ''} onClick={() => { updateCard(c.id, { points: p }); done() }}>{p}</button>)}</div>{c.points != null && <button className="clear" onClick={() => { updateCard(c.id, { points: null }); done() }}>Remove points</button>}</div>
+}
+function PriorityPick({ c, done }: { c: Card; done: () => void }) {
+  return <div className="pick list">{PRIORITY.map((p, i) => <button key={p} className={(c.priority ?? 0) === i ? 'on' : ''} style={i >= 3 ? { color: 'var(--clay)' } : undefined} onClick={() => { updateCard(c.id, { priority: i }); done() }}>{p}</button>)}</div>
+}
+function SprintPick({ c, done }: { c: Card; done: () => void }) {
+  const s = useAppState()
+  return <div className="pick list"><button className={!c.sprintId ? 'on' : ''} onClick={() => { updateCard(c.id, { sprintId: null }); done() }}>Backlog</button>{sprintsOf(s, c.spaceId!).filter(x => x.status !== 'closed').map(x => <button key={x.id} className={c.sprintId === x.id ? 'on' : ''} onClick={() => { updateCard(c.id, { sprintId: x.id }); done() }}>{x.name}{x.status === 'active' ? <span className="chev">now</span> : null}</button>)}</div>
+}
+function PeoplePick({ c, people, done }: { c: Card; people: { id: string; name: string; color: number }[]; done: () => void }) {
+  return <div className="pick list"><button className={!c.assignee ? 'on' : ''} onClick={() => { updateCard(c.id, { assignee: null }); done() }}>Nobody</button>{people.map(m => <button key={m.id} className={c.assignee === m.id ? 'on' : ''} onClick={() => { updateCard(c.id, { assignee: m.id }); done() }}><span className="av mini" style={{ background: lab(m.color) }}>{initials(m.name)}</span>{m.name}</button>)}</div>
+}

@@ -1,0 +1,177 @@
+# Desk
+
+A calm task tracker: a personal desk, project spaces with boards and lists, and (next phase) live rooms.
+Built from the product plan. **Phase 1** (the desk), **Phase 2** (live rooms), **Phase 3** (agile toolkit, more views, whiteboard) **Phase 4** (desktop apps, AI assist, import and export) and **shared spaces with accounts** are done.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests (parser, store)
+npm run build      # typecheck + production build in dist/
+```
+
+### Rooms (Phase 2) need the server
+
+```bash
+npm run server     # Desk server on :8787 (rooms, clock, voice tokens); Vite proxies to it
+```
+
+Voice and screen share also need LiveKit. Easiest: `docker compose up` (Desk + LiveKit in dev mode),
+then open http://localhost:8787. Or run `livekit-server --dev` and start the server with
+`LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret npm run server`.
+Without LiveKit, rooms still work; voice shows “Voice isn't set up on this server yet.”
+
+## Host it free on Cloudflare Pages
+
+The app itself is static, so Cloudflare Pages can host it for free.
+
+1. In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to Git**, and pick this repository.
+2. Build settings: framework preset **None** (or Vite), build command `npm run build`, build output directory `dist`.
+   Node 22 is pinned in `.node-version`.
+3. Save and deploy. Every push to the main branch redeploys; other branches get preview URLs.
+
+What works on Pages alone: everything on this device (desk, spaces, boards, logbook, timer, whiteboard and notes,
+import and export). Rooms open in on-device mode. Sharing spaces, accounts, live rooms with other people, voice and
+AI need the Desk server (`server/`), which runs anywhere Node runs; point the app at it with `VITE_SERVER_URL`.
+
+## What's in Phase 2: rooms
+
+- **Rooms** from the sidebar or a space's **Room** button, joined by invite link; you pick a name and colour once.
+- **Door**: open, knock (newcomers wait until someone lets them in) or closed.
+- **Shared timer** everyone sees tick together (server-corrected clock), with presets; one client advances it so it moves once.
+- **Commit, then check in**: set a goal for the block; when it ends you're asked if you finished. Focus time goes to your Logbook.
+- **Mics auto-mute** when a focus block starts (room setting).
+- **Presence**: who's here, away (tab hidden), their goal, a glowing **desk lamp** while focusing, speaking rings, reactions, `/coffee`.
+- **Shared notes** (live co-editing, merges concurrent typing), **chat**, **resource shelf** with upvotes.
+- **Voice and screen share** via LiveKit (loaded only when you join voice).
+- **Music**: pin a Spotify Jam or YouTube link; built-in rain or brown-noise ambience that lowers itself while someone speaks.
+- Rooms remember everything between sessions (saved on the server).
+
+**Known limits:** rooms are joined by link, so the door is a courtesy, not security: anyone with the link can
+read the room's data. (Shared spaces, below, do require an account and membership.) Signed-in people appear in
+rooms under their account name and colour. Synced Spotify/YouTube
+playback waits on the platform approvals described in the plan.
+
+## What's in Phase 1
+
+- **My desk**: overdue, today, inbox and the next 7 days across every space.
+- **Spaces** with **board** (drag and drop, keyboard-movable) and **list** views; add, rename and remove columns.
+- **Cards**: title, notes, due date and time, 8 labels, checklist, history. Everything saves as you type.
+- **Plain-language quick add**: `Finance deck fri 5pm #case` → due Friday 5 pm in the “case” space.
+- **⌘K command menu**, `N` new card, `G D` / `G L` navigation, `?` shortcuts.
+- **Undo everywhere** (⌘Z / ⇧⌘Z and toast buttons); typing merges into one undo step.
+- **Drawer** (archive) with restore and hold-to-delete; **Logbook** of finished work and focus time.
+- **Focus timer** (25/5, 50/10, 15/3) that survives reloads.
+- Light and dark themes from the plan's palette, reduced-motion support, optional sounds.
+- Local-first: data lives in IndexedDB (localStorage fallback), syncs between open tabs.
+
+## What's in Phase 3: agile and canvas
+
+- **Team tools** switch per space (the plan's Level 3). Off by default; turning it off keeps the data.
+- **Story points** (1–13) and **priority** on cards; shown on the card face only when set.
+- **Backlog and sprints**: plan sprints with dates and a goal, move cards in, start (one active per space),
+  complete with a retro; unfinished cards go back to the backlog or into the next sprint. Finished sprints are archived.
+- **Sprint bar** on the board with progress and days left; the board shows sprint cards (toggle for all).
+- **Soft WIP limits** per column: the count turns clay and a toast nudges, but nothing is blocked.
+- **Insights**: burndown (vs ideal), cumulative flow (14 days, rebuilt from the event log), median and 85th-percentile
+  cycle time, recently finished cards. Every chart has hover tooltips and a table view.
+- **Table view** (sortable) and **Calendar view** (month grid; double-click a day to add, drag to reschedule).
+  These appear once a space has 10+ cards or any due date, or in team mode.
+- **Whiteboard** in rooms (Notes | Whiteboard): marker in 4 inks, sticky notes, text, eraser, pan and zoom,
+  live cursors, undo, templates (2×2 matrix, issue tree, retro), and **Make card** from a sticky note
+  (into the room's space, or your inbox). Built in-house on the room's Yjs document rather than tldraw,
+  whose production use needs a commercial licence.
+
+## Shared spaces and accounts
+
+- **Accounts**: email and password (scrypt-hashed), 60-day sessions as bearer tokens stored only as hashes.
+  SQLite (built into Node) holds users, sessions, memberships and invites: `DB_PATH` (default `data/desk.db`).
+- **Share a space** from its header: it becomes a live document on the server (`space-<id>`, Yjs). Everyone in it
+  sees cards, columns, sprints and history change live. Your inbox and other spaces stay on your device.
+- **Invite links** (7 days) as *Can edit* or *Can view*; owners change roles and remove people; anyone can leave.
+  Access changes take effect immediately: the server closes that person's live connection.
+- **Field-level merging**: two people editing different fields of one card both keep their change.
+- **Offline**: each device keeps its own copy of the document; edits made offline merge when you reconnect.
+- **Undo is personal**: ⌘Z reverts your own last change, never someone else's.
+- **Viewers** can't change anything: the server drops their edits, and the app puts the shared version back.
+- **Assignees**, names in card history ("Alice · Moved to Doing"), **Assigned to me** on your desk, and avatars of
+  who else is looking at the space.
+
+Security checks (run against a live server): `npm run check:security`. They cover strangers reading members,
+claiming ids or opening the live connection, viewers editing over a raw socket, invite and role rules, the last
+owner leaving, and that passwords and tokens are stored only as hashes.
+
+**Not yet:** email verification and password reset (the server can't send email yet), sign in with Google or Apple,
+and sharing the inbox or rooms by account.
+
+## What's in Phase 4: desktop, AI and integrations
+
+### Desktop apps (Tauri 2, `src-tauri/`)
+- Native window for macOS and Windows (Linux too), about a tenth of an Electron app's size.
+- **Global quick add**: ⌥ Space / Alt+Space from anywhere opens Desk on the quick-add field.
+- **Menu-bar / tray timer**: the focus countdown shows in the macOS menu bar (tooltip on Windows); the tray menu
+  opens Desk, quick-adds, and starts or pauses the timer. Closing the window keeps Desk in the tray.
+- **Native notifications** when a focus block or break ends (in the browser: only when the tab is hidden and you allowed it).
+- One running copy: launching again focuses the open window.
+
+```bash
+npm run desktop          # dev window against the Vite dev server (needs Rust, and WebKitGTK on Linux)
+npm run desktop:build    # installers for the machine you're on
+```
+
+Mac and Windows installers are built by `.github/workflows/desktop.yml` when you push a tag like `v0.4.0`
+(draft GitHub release). Set the repository variable `DESK_SERVER_URL` so the desktop app can reach your Desk
+server for rooms, voice and AI; the server already allows the desktop app's origin. Apple signing and
+notarization secrets are listed in the workflow; unsigned builds show a warning on first open.
+
+### AI assist (Claude, server-side)
+- **Break into steps** on any card: 3 to 7 first steps, pick which to keep, add as checklist items or cards.
+- **Room recap**: summary, decisions and action items from the room's notes and chat; add actions as cards or the recap to the notes.
+- **Draft my standup** and **Draft my weekly review** from your activity, with Copy.
+- **Ask about my work** from ⌘K: answers cite the cards they came from (click to open).
+
+Nothing is sent until you click, and each screen says what it sends. Calls run on the server, so the key never
+reaches the browser. The server uses `claude-opus-5-5` with structured JSON output (validated before use), a
+per-feature effort level, and Anthropic's server-side refusal fallback (`fallbacks: "default"`), so a declined
+request is retried on Anthropic's recommended fallback model. Turn it on by giving the server credentials:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY for the server process
+```
+
+Options: `DESK_AI=off` disables AI; `DESK_AI_PER_HOUR` (default 40) caps calls per client address per hour.
+Without credentials, AI buttons explain that AI isn't set up.
+
+### Import and export (⌘K → Import and export)
+- **Import**: Trello board JSON (lists, cards, labels, checklists, due dates), any CSV with a title column
+  (status/list columns become board columns), or a Desk backup. Imports become a new space and can be undone.
+- **Export**: full JSON backup, CSV for spreadsheets, Markdown checklists, and an `.ics` calendar of due dates.
+
+## Architecture
+
+| Layer | Now | Planned |
+| --- | --- | --- |
+| UI | React 19 + TypeScript, Vite | same |
+| State | One immutable store (`src/lib/store.ts`) with named actions, undo/redo and an event log | Actions become Zero mutators; queries become Zero queries |
+| Storage | IndexedDB on device | Zero client replica, synced with Postgres |
+| Drag and drop | dnd-kit (pointer, touch and keyboard) | same |
+| Desktop | Tauri 2 shell (`src-tauri/`): global hotkey, tray timer, notifications | Signed releases |
+| Rooms | Yjs over WebSocket (`server/index.ts`), LiveKit for voice and screen share | tldraw whiteboard, Zero for cards |
+
+Every write goes through a small named action (`addCard`, `moveCard`, `toggleDone`…), so adding the
+sync engine replaces the storage layer without touching components.
+
+## Files
+
+```
+src/lib/   types, dates, parse (quick add), store (state + actions), db (persistence)
+src/ui/    App (shell, keys), Board, CardSheet, CommandMenu, Timer, views (desk, list, logbook, drawer)
+src/rooms/ RoomPage, conn (realtime sync), voice (LiveKit), ambience, me (identity)
+server/    index.ts (live documents, time, voice tokens, AI, static app), accounts.ts (users, spaces, invites), ai.ts (Claude),
+           security-check.ts, poke-timer.ts (dev helpers)
+src/lib/sync.ts  shared-space sync engine; auth.ts  account client
+src-tauri/ desktop shell (Rust): tray, global shortcut, notifications, single instance
+src/styles.css   design tokens and components
+```
