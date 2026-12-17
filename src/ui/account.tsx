@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, AUTH_MESSAGE, ApiError, signOut, updateMe, useAuth } from '../lib/auth'
-import { createInvite, joinInvite, leaveSpace, membersOf, myOrgs, orgOf, refreshSpaces, removeMember, roleOf, setMemberRole, shareSpace, syncOf, useSync, loadMembers, type Member, type Role } from '../lib/sync'
+import { canEdit, canSay, createInvite, joinInvite, leaveSpace, membersOf, myOrgs, orgOf, refreshSpaces, removeMember, roleOf, setMemberRole, shareSpace, syncOf, useSync, loadMembers, type Member, type Role } from '../lib/sync'
 import { initials } from '../rooms/me'
 import { useAppState } from '../lib/store'
 import { Icon, lab } from './bits'
@@ -11,7 +11,7 @@ import { go } from './route'
 import { Tools } from './Tools'
 
 export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
-  return <span className={'av' + (ring ? ' ring' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }}>{initials(u.name)}</span>
+  return <span role="img" aria-label={u.name} className={'av' + (ring ? ' ring' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }} data-i={initials(u.name)} />
 }
 
 export function AccountDialog() {
@@ -57,7 +57,7 @@ export function JoinPage({ token }: { token: string }) {
   )
 }
 
-const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' }
+const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', editor: 'Can edit', commenter: 'Can comment', viewer: 'Can view' }
 
 export function ShareDialog({ id }: { id: string }) {
   const s = useAppState()
@@ -66,7 +66,7 @@ export function ShareDialog({ id }: { id: string }) {
   const sp = s.spaces.find(x => x.id === id)
   const [busy, setBusy] = useState(false)
   const [link, setLink] = useState('')
-  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor')
+  const [inviteRole, setInviteRole] = useState<'editor' | 'commenter' | 'viewer'>('editor')
   useEffect(() => { if (sp?.shared) loadMembers(id) }, [id, sp?.shared])
   const close = () => setUI({ share: null })
   const homes = myOrgs().filter(o => o.role !== 'guest'), [home, setHome] = useState(() => homes[0]?.id ?? '')
@@ -86,10 +86,10 @@ export function ShareDialog({ id }: { id: string }) {
         ) : (
           <>
             <h2>Share “{sp.name}”</h2>
-            {myRole !== 'viewer' && (
+            {canEdit(id) && (
               <div className="invite">
-                <select aria-label="Invite as" value={inviteRole} onChange={e => { setInviteRole(e.target.value as 'editor' | 'viewer'); setLink('') }}>
-                  <option value="editor">Can edit</option><option value="viewer">Can view</option>
+                <select aria-label="Invite as" value={inviteRole} onChange={e => { setInviteRole(e.target.value as 'editor' | 'commenter' | 'viewer'); setLink('') }}>
+                  <option value="editor">Can edit</option><option value="commenter">Can comment</option><option value="viewer">Can view</option>
                 </select>
                 {link
                   ? <div className="row-c" style={{ justifyContent: 'stretch', flexWrap: 'nowrap' }}><input className="input" readOnly value={link} aria-label="Invite link" onFocus={e => e.target.select()} /><button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Link copied') } catch { toast('Couldn’t copy') } }}>Copy</button></div>
@@ -106,7 +106,7 @@ export function ShareDialog({ id }: { id: string }) {
                   {m.via ? <span className="sub" style={{ margin: 0 }}>{ROLE_LABEL[m.role]} · {m.via === 'everyone' ? 'everyone' : m.via}</span> : myRole === 'owner' && m.id !== auth.user.id ? (
                     <>
                       <select aria-label={`Role for ${m.name}`} value={m.role} onChange={e => setMemberRole(id, m.id, e.target.value as Role).catch(fail)}>
-                        {(['owner', 'editor', 'viewer'] as Role[]).map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                        {(['owner', 'editor', 'commenter', 'viewer'] as Role[]).map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                       </select>
                       <button className="icon" aria-label={`Remove ${m.name}`} onClick={() => removeMember(id, m.id).then(() => toast(`${m.name} removed`)).catch(fail)}><Icon n="x" s={15} /></button>
                     </>
@@ -146,12 +146,12 @@ export function SpacePresence({ id }: { id: string }) {
       {others.slice(0, 4).map(u => <Face key={u.id} u={u} ring space={id} />)}
       {others.length > 4 && <span className="more">+{others.length - 4}</span>}
       {st !== 'online' && <span className="sub" role="status" style={{ margin: 0 }} title="Changes are saved here and will sync when you reconnect.">{st === 'offline' ? 'Offline' : 'Reconnecting…'}</span>}
-      {roleOf(id) === 'viewer' && <span className="badge">View only</span>}
+      {!canEdit(id) && <span className="badge">{canSay(id) ? 'Can comment' : 'View only'}</span>}
     </span>
   )
 }
 
-interface Detail { org: string | null; orgRole: 'editor' | 'viewer' | null; teams: { id: string; name: string; role: Role; people: number }[] }
+interface Detail { org: string | null; orgRole: 'editor' | 'commenter' | 'viewer' | null; teams: { id: string; name: string; role: Role; people: number }[] }
 /** Whole teams, or the whole organisation, at once. */
 function ShareWith({ id, fail }: { id: string; fail: (e: unknown) => void }) {
   const [d, setD] = useState<Detail | null>(null), [teams, setTeams] = useState<{ id: string; name: string }[]>([]), org = orgOf(id), homes = myOrgs().filter(o => o.role !== 'guest')
@@ -159,7 +159,7 @@ function ShareWith({ id, fail }: { id: string; fail: (e: unknown) => void }) {
   useEffect(load, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   const run = (p: Promise<unknown>) => void p.then(() => { load(); void loadMembers(id); void refreshSpaces() }, fail)
   if (!d || (!d.org && !homes.length)) return null
-  const free = teams.filter(t => !d.teams.some(x => x.id === t.id)), pick = (v: Role | null, f: (r: Role | null) => void, l: string) => <select aria-label={l} value={v ?? ''} onChange={e => f((e.target.value || null) as Role | null)}><option value="">No access</option><option value="viewer">Can view</option><option value="editor">Can edit</option></select>
+  const free = teams.filter(t => !d.teams.some(x => x.id === t.id)), pick = (v: Role | null, f: (r: Role | null) => void, l: string) => <select aria-label={l} value={v ?? ''} onChange={e => f((e.target.value || null) as Role | null)}><option value="">No access</option><option value="viewer">Can view</option><option value="commenter">Can comment</option><option value="editor">Can edit</option></select>
   return <>
     <h4>{d.org ? org?.name ?? 'Organisation' : 'Organisation'}</h4>
     <ul className="members">

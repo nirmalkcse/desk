@@ -28,7 +28,7 @@ export function StickyNote({ c, i = 0, at }: { c: Card; i?: number; at?: Place }
   const late = !c.doneAt && c.due && c.due < today
   const when = late ? `Overdue · ${formatDue(c.due!)}` : c.due === today ? (c.time ? formatTime(c.time) : 'Today') : c.due ? formatDue(c.due) : ''
   return (
-    <div className={`note sheet${hash(c.id) % 3}${c.doneAt ? ' done' : ''}${at ? ' placed' : ''}${held ? ' away' : ''}`} data-card-id={c.id} role="button" tabIndex={0}
+    <div className={`note sheet${hash(c.id) % 3}${c.doneAt ? ' done' : ''}${at ? ' placed' : ''}${held ? ' away' : ''}`} data-card-id={c.id} role="group" aria-roledescription="card" tabIndex={0}
       style={{ ...(at && { '--x': `${at.x}px`, top: at.y, '--w': `${at.w}px`, zIndex: at.z }), '--r': `${at?.r ?? TILT[hash(c.id) % TILT.length]}deg`, '--i': i, '--pen': `${penSize(c.title.length)}px`, '--sticky': `var(--st${sp ? sp.color % 8 : 'y'})` } as CSSProperties}
       onClick={() => setUI({ card: c.id })} onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
       <div className="ix-top">

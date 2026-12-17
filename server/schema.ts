@@ -76,6 +76,30 @@ const STEPS: string[] = [
    CREATE INDEX feeds_user ON feeds(user_id);
    CREATE TABLE cals (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL, at BIGINT, why TEXT, body TEXT);
    CREATE INDEX cals_user ON cals(user_id)`,
+  // 9. For companies: their own sign-in and directory, people who comment but don't change, and what's kept on hold.
+  `CREATE TABLE members_9 (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL, joined BIGINT NOT NULL, PRIMARY KEY (space_id, user_id));
+   INSERT INTO members_9 (space_id, user_id, role, joined) SELECT space_id, user_id, role, joined FROM members;
+   DROP TABLE members;
+   ALTER TABLE members_9 RENAME TO members;
+   CREATE INDEX members_by_user ON members(user_id);
+   CREATE TABLE invites_9 (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, role TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, expires BIGINT NOT NULL);
+   INSERT INTO invites_9 (hash, space_id, role, created_by, created, expires) SELECT hash, space_id, role, created_by, created, expires FROM invites;
+   DROP TABLE invites;
+   ALTER TABLE invites_9 RENAME TO invites;
+   CREATE TABLE space_teams_9 (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, role TEXT NOT NULL, PRIMARY KEY (space_id, team_id));
+   INSERT INTO space_teams_9 (space_id, team_id, role) SELECT space_id, team_id, role FROM space_teams;
+   DROP TABLE space_teams;
+   ALTER TABLE space_teams_9 RENAME TO space_teams;
+   CREATE INDEX space_teams_by_team ON space_teams(team_id);
+   CREATE TABLE org_domains (domain TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, token TEXT NOT NULL, verified BIGINT);
+   CREATE INDEX org_domains_org ON org_domains(org_id);
+   CREATE TABLE org_sso (org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE, kind TEXT NOT NULL, issuer TEXT NOT NULL, client TEXT NOT NULL, secret TEXT NOT NULL, entry TEXT NOT NULL, cert TEXT NOT NULL, created BIGINT NOT NULL);
+   CREATE TABLE scim_tokens (org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE, hash TEXT NOT NULL UNIQUE, created BIGINT NOT NULL, used BIGINT);
+   CREATE TABLE scim_ids (org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, external TEXT NOT NULL, PRIMARY KEY (org_id, user_id));
+   CREATE TABLE held (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, id TEXT NOT NULL, at BIGINT NOT NULL, data TEXT NOT NULL);
+   CREATE INDEX held_space ON held(space_id)`,
+  // 10. How Desk has been doing.
+  `CREATE TABLE pulse (day TEXT PRIMARY KEY, first BIGINT NOT NULL, minute BIGINT NOT NULL, up INTEGER NOT NULL, slow INTEGER NOT NULL)`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

@@ -12,10 +12,14 @@ export function json(res: Res, code: number, body: unknown) {
 }
 export class HttpError extends Error { constructor(public status: number, public code: string) { super(code) } }
 
-export async function readBody(req: Req, max = 200_000): Promise<any> {
+export async function readRaw(req: Req, max: number): Promise<Buffer> {
   const parts: Buffer[] = []; let n = 0
   for await (const c of req) { n += (c as Buffer).length; if (n > max) throw new HttpError(413, 'too-large'); parts.push(c as Buffer) }
-  try { const v = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); return v && typeof v === 'object' ? v : {} } catch { throw new HttpError(400, 'bad-json') }
+  return Buffer.concat(parts)
+}
+export async function readBody(req: Req, max = 200_000): Promise<any> {
+  const raw = (await readRaw(req, max)).toString('utf8')
+  try { const v = JSON.parse(raw || '{}'); return v && typeof v === 'object' ? v : {} } catch { throw new HttpError(400, 'bad-json') }
 }
 export const bearer = (req: Req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? null
 

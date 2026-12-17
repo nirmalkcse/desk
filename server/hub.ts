@@ -13,11 +13,11 @@ import type http from 'node:http'
 import crypto from 'node:crypto'
 import { WebSocketServer, type WebSocket } from 'ws'
 import * as Y from 'yjs'
-import { clean, EVENTS, put, type Change, type Kind, type Row, type SentEvent } from '../src/lib/rows'
+import { clean, EVENTS, mayComment, put, type Change, type Kind, type Row, type SentEvent } from '../src/lib/rows'
 import { app, type User } from './api'
 import { log } from './http'
 import { live, sha, userFor } from './auth'
-import { roleIn, type Role } from './access'
+import { roleIn, settingsOf, type Role } from './access'
 import { hasDoc, readDoc } from './live'
 import { changed } from './spaces'
 
@@ -25,7 +25,7 @@ const PAGE = 1500, FIRST_EVENTS = 3000, MAX_CHANGES = 2000
 export interface Who { sid: string; id: string; name: string; color: number; card: string | null; call: boolean }
 interface Seat { role: Role; who: Who }
 interface Conn { ws: WebSocket; sid: string; user: User; session: string; seats: Map<string, Seat>; budget: number; at: number }
-interface Space { id: string; conns: Set<Conn>; sent: number; line: Promise<unknown>; moved: Map<string, Who | null>; t?: NodeJS.Timeout }
+interface Space { id: string; /** People here through other servers, and which server. */ far: Map<string, { who: Who; on: string }>; conns: Set<Conn>; sent: number; line: Promise<unknown>; moved: Map<string, Who | null>; t?: NodeJS.Timeout }
 const spaces = new Map<string, Space>(), conns = new Set<Conn>(), ME = crypto.randomUUID()
 /** Called after changes are saved, for notifications, webhooks and rules. */
 export const after: ((space: string, by: User | null, changes: Applied[], events: SentEvent[], op: string) => void)[] = []
@@ -33,7 +33,7 @@ export interface Applied extends Change { was: Record<string, unknown> | null; n
 
 const say = (c: Conn, m: object) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(m)) }
 const inLine = <T,>(s: Space, f: () => Promise<T>): Promise<T> => { const p = s.line.then(f, f); s.line = p.catch(() => {}); return p }
-const spaceOf = (id: string) => { let s = spaces.get(id); if (!s) spaces.set(id, s = { id, conns: new Set(), sent: 0, line: Promise.resolve(), moved: new Map() }); return s }
+const spaceOf = (id: string) => { let s = spaces.get(id); if (!s) spaces.set(id, s = { id, far: new Map(), conns: new Set(), sent: 0, line: Promise.resolve(), moved: new Map() }); return s }
 
 // ---------- saving ----------
 
@@ -48,6 +48,7 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
     const at = await q.get<{ seq: number }>('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq', space)
     if (!at) return null
     const done: Applied[] = []
+    const hold = wanted.some(c => c.gone) && !!settingsOf((await q.get('SELECT o.settings FROM spaces s JOIN orgs o ON o.id = s.org_id WHERE s.id = ?', space))?.settings).hold
     for (const c of wanted) {
       const row = await q.get('SELECT gone, data FROM space_rows WHERE space_id = ? AND kind = ? AND id = ?', space, c.k, c.id), was = row && !row.gone ? JSON.parse(row.data) as Record<string, unknown> : null
       if (c.k === 'comments' && !trusted) {
@@ -57,6 +58,13 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
         else if (!c.gone) { if (typeof c.set?.text !== 'string') continue; c.set = { text: c.set.text, edited: now } }
         if (!c.gone && !String(c.set?.text ?? was?.text ?? '').trim()) continue
       }
+      // Nobody can say yes, or answer, for someone else.
+      if (by && !trusted && c.set) {
+        const ap = c.set.approval as { ok: string[]; no?: { by: string } | null } | null | undefined, had = was?.approval as typeof ap; if (ap) c.set.approval = { ...ap, ok: ap.ok.filter(x => x === by.id || had?.ok.includes(x)), no: ap.no && ap.no.by !== by.id && JSON.stringify(ap.no) !== JSON.stringify(had?.no) ? had?.no ?? null : ap.no ?? null }
+        for (const f of Object.keys(c.set)) if (f.startsWith('d:said/') && !f.endsWith(`:${by.id}`) && c.set[f] !== null) delete c.set[f]
+        if (!Object.keys(c.set).length) continue
+      }
+      if (c.gone && was && hold) await q.run('INSERT INTO held (space_id, kind, id, at, data) VALUES (?, ?, ?, ?, ?)', space, c.k, c.id, now, JSON.stringify(was))
       if (c.gone) { if (!was) continue; await q.run("UPDATE space_rows SET gone = 1, data = '{}', seq = ? WHERE space_id = ? AND kind = ? AND id = ?", at.seq, space, c.k, c.id); done.push({ ...c, was, now: null }); continue }
       // Editing something that's just been deleted doesn't bring half of it back. Putting all of it back (undo) does.
       // Whoever was editing is told it's gone, so it doesn't linger on their screen.
@@ -102,20 +110,22 @@ export async function change(space: string, by: User | null, op: string, raw: un
   return inLine(s, async () => {
     const r = await apply(space, by, op, raw, events)
     if (!r) return null
+    let told = true
     if (s.conns.size) {
       if (r.seq === s.sent + 1) { s.sent = r.seq; const m = { t: 'ops', space, seq: r.seq, op, by: by?.id ?? null, changes: r.changes.map(({ k, id, set, gone }) => ({ k, id, ...(gone ? { gone } : { set }) })), events: r.events }; s.conns.forEach(c => say(c, m)) }
-      else await catchUp(s) // another server got in between: send everything since, in order
+      else { told = false; await catchUp(s) } // another server got in between: send everything since, in order
     } else forget(s)
     void app.db.tell('space', JSON.stringify([ME, space]))
     const real = r.changes.filter(c => c.was || c.now)
     for (const f of after) try { f(space, by, real, r.events, op) } catch (e) { log('after', (e as Error).message) }
-    return r
+    return { ...r, told }
   })
 }
 const forget = (s: Space) => { if (!s.conns.size && spaces.get(s.id) === s) { clearTimeout(s.t); spaces.delete(s.id) } }
 async function catchUp(s: Space) {
-  const rows = await app.db.all('SELECT kind, id, gone, data, seq FROM space_rows WHERE space_id = ? AND seq > ? ORDER BY seq LIMIT 5000', s.id, s.sent), ev = await app.db.all('SELECT * FROM space_events WHERE space_id = ? AND seq > ? ORDER BY seq LIMIT 5000', s.id, s.sent)
+  // The number first, then what's up to it: something saved in between is for next time, not missed.
   const top = (await app.db.get<{ seq: number }>('SELECT seq FROM spaces WHERE id = ?', s.id))?.seq ?? s.sent
+  const rows = await app.db.all('SELECT kind, id, gone, data, seq FROM space_rows WHERE space_id = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT 5000', s.id, s.sent, top), ev = await app.db.all('SELECT * FROM space_events WHERE space_id = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT 5000', s.id, s.sent, top)
   s.sent = rows.length < 5000 && ev.length < 5000 ? top : Math.max(s.sent, Math.min(rows.at(-1)?.seq ?? top, ev.at(-1)?.seq ?? top) - 1)
   if (rows.length || ev.length) s.conns.forEach(c => say(c, { t: 'rows', space: s.id, seq: s.sent, rows: rows.map(rowOf), events: ev.map(eventOf), live: true }))
 }
@@ -124,8 +134,8 @@ async function catchUp(s: Space) {
 
 /** Move an old shared space into rows, once. The old file is left exactly where it is. */
 async function bringOver(space: string) {
-  if (!hasDoc(`space-${space}`) || await app.db.get('SELECT 1 AS x FROM space_rows WHERE space_id = ? LIMIT 1', space)) return
-  const doc = readDoc(`space-${space}`), raw: Change[] = [], rows = (k: string) => [...doc.getMap<Y.Map<unknown>>(k).values()].map(m => (m instanceof Y.Map ? m.toJSON() : m) as Record<string, unknown>)
+  if (!await hasDoc(`space-${space}`) || await app.db.get('SELECT 1 AS x FROM space_rows WHERE space_id = ? LIMIT 1', space)) return
+  const doc = await readDoc(`space-${space}`), raw: Change[] = [], rows = (k: string) => [...doc.getMap<Y.Map<unknown>>(k).values()].map(m => (m instanceof Y.Map ? m.toJSON() : m) as Record<string, unknown>)
   const meta = doc.getMap('space').toJSON(); if (Object.keys(meta).length) raw.push({ k: 'space', id: space, set: meta })
   for (const k of ['columns', 'sprints', 'cards', 'comments'] as Kind[]) for (const r of rows(k)) if (r?.id) raw.push({ k, id: String(r.id), set: r })
   const events = doc.getArray<SentEvent>('events').toArray()
@@ -161,7 +171,7 @@ async function openSpace(c: Conn, id: string, from: number) {
     const who: Who = { sid: c.sid, id: c.user.id, name: c.user.name, color: c.user.color, card: null, call: false }
     c.seats.set(id, { role, who }); s.conns.add(c); spaces.set(id, s)
     say(c, { t: 'rows', space: id, rows: rows.map(rowOf), events: ev.map(eventOf), seq: s.sent, ready: true })
-    say(c, { t: 'who', space: id, all: [...s.conns].filter(x => x !== c).map(x => x.seats.get(id)!.who) }); moved(s, who)
+    say(c, { t: 'who', space: id, all: [...[...s.conns].filter(x => x !== c).map(x => x.seats.get(id)!.who), ...[...s.far.values()].map(x => x.who)] }); moved(s, who); if (several() && s.conns.size === 1) tell('who', [ME, id, 'ask'])
   })
 }
 /** Don't pour faster than they can drink. */
@@ -170,9 +180,9 @@ const room = (c: Conn) => new Promise<void>(r => { const look = () => (c.ws.read
 /** Who's here, gathered for a moment so a crowd arriving is one message, not hundreds. */
 function moved(s: Space, w: Who | null, sid = w!.sid) {
   s.moved.set(sid, w)
-  s.t ??= setTimeout(() => { s.t = undefined; const set = [...s.moved.values()].filter(Boolean), gone = [...s.moved].filter(([, x]) => !x).map(([k]) => k); s.moved.clear(); s.conns.forEach(c => say(c, { t: 'who', space: s.id, set, gone })) }, 80)
+  s.t ??= setTimeout(() => { s.t = undefined; const set = [...s.moved.values()].filter(Boolean), gone = [...s.moved].filter(([, x]) => !x).map(([k]) => k); s.moved.clear(); s.conns.forEach(c => say(c, { t: 'who', space: s.id, set, gone })); if (several()) tell('who', [ME, s.id, 'now', set.filter(w => !s.far.has(w!.sid)), gone]) }, 80)
 }
-function stand(c: Conn, id: string) { if (!c.seats.delete(id)) return; const s = spaces.get(id); if (!s) return; s.conns.delete(c); if (s.conns.size) moved(s, null, c.sid); else void inLine(s, async () => forget(s)) }
+function stand(c: Conn, id: string) { if (!c.seats.delete(id)) return; const s = spaces.get(id); if (!s) return; s.conns.delete(c); if (s.conns.size) moved(s, null, c.sid); else if (several()) tell('who', [ME, id, 'now', [], [c.sid]]); if (!s.conns.size) void inLine(s, async () => forget(s)) }
 
 /** How these things stand right now. */
 async function truth(space: string, changes: Change[]): Promise<Row[]> { const rows: Row[] = []; for (const x of changes.slice(0, 400)) { const r = await app.db.get('SELECT kind, id, gone, data FROM space_rows WHERE space_id = ? AND kind = ? AND id = ?', space, String(x?.k), String(x?.id)); rows.push(r ? rowOf(r) : { k: x?.k, id: String(x?.id), data: null }) } return rows }
@@ -189,12 +199,12 @@ async function hear(c: Conn, m: any) {
     // Asked of the database each time, so a role taken away a moment ago is already gone.
     const role = await roleIn(m.space, c.user.id)
     if (!role) { stand(c, m.space); return say(c, { t: 'gone', space: m.space }) }
-    if (role === 'viewer') {
+    if (role === 'viewer' || (role === 'commenter' && !m.changes.every((x: Change) => x && typeof x === 'object' && mayComment(x, c.user.id)))) {
       // Put back what they tried to change, so they see the truth.
       return say(c, { t: 'no', space: m.space, op: m.op, why: 'view-only', rows: await truth(m.space, m.changes) })
     }
     const r = await change(m.space, c.user, m.op, m.changes, Array.isArray(m.events) ? m.events : [])
-    if (!r) say(c, { t: 'ack', space: m.space, op: m.op, rows: await truth(m.space, m.changes) })
+    if (!r?.told) say(c, { t: 'ack', space: m.space, op: m.op, rows: await truth(m.space, m.changes) })
   }
 }
 
@@ -236,15 +246,26 @@ const drop = (f: (c: Conn) => boolean) => { for (const c of [...conns]) if (f(c)
 const tell = (c: string, v: unknown) => { void app.db.tell(c, JSON.stringify(v)).catch(e => log('tell', (e as Error).message)) }
 /** Say something to everything a person has open, on every server. */
 export const nudge = (user: string, m: object) => tell('nudge', [user, m])
+/** Servers we've heard from lately. One that goes quiet has gone, and so have the people on it. */
+const servers = new Map<string, number>(), several = () => app.db.kind === 'postgres'
+function farMoved(space: string, from: string, set: Who[], gone: string[]) { const s = spaces.get(space); if (!s) return; for (const w of set) s.far.set(w.sid, { who: w, on: from }); for (const g of gone) s.far.delete(g); if (set.length || gone.length) s.conns.forEach(c => say(c, { t: 'who', space, set, gone })) }
+function heartbeat() {
+  if (!several()) return
+  setInterval(() => { tell('beat', ME); const old = Date.now() - 35_000; for (const [id, at] of servers) if (at < old) { servers.delete(id); for (const s of spaces.values()) farMoved(s.id, id, [], [...s.far].filter(([, f]) => f.on === id).map(([k]) => k)) } }, 10_000).unref()
+}
 export async function start() {
-  await numberOld()
+  await numberOld(); heartbeat()
   changed.access = (space, user) => tell('access', [space, user])
   live.dropUser = id => tell('drop', ['u', id]); live.dropSession = h => tell('drop', ['s', h])
   await app.db.hear((ch, text) => {
+    if (ch === 'again') { for (const s of spaces.values()) if (s.conns.size) { void inLine(s, () => catchUp(s)).catch(() => {}); tell('who', [ME, s.id, 'ask']) } return } // we lost touch with the database for a moment
+    if (!['access', 'drop', 'nudge', 'space', 'who', 'beat'].includes(ch)) return
     const v = JSON.parse(text)
     if (ch === 'access') void recheck(v[0], v[1]).catch(e => log('access', (e as Error).message))
     else if (ch === 'drop') drop(c => (v[0] === 'u' ? c.user.id === v[1] : c.session === v[1]))
     else if (ch === 'nudge') conns.forEach(c => { if (c.user.id === v[0]) say(c, v[1]) })
+    else if (ch === 'beat') { if (v !== ME) servers.set(v, Date.now()) }
+    else if (ch === 'who' && v[0] !== ME) { servers.set(v[0], Date.now()); const s = spaces.get(v[1]); if (v[2] === 'now') farMoved(v[1], v[0], v[3], v[4]); else if (s?.conns.size) tell('who', [ME, v[1], 'now', [...s.conns].map(c => c.seats.get(v[1])!.who), []]) }
     else if (ch === 'space' && v[0] !== ME) { const s = spaces.get(v[1]); if (s?.conns.size) void inLine(s, () => catchUp(s)).catch(e => log('catch up', (e as Error).message)) }
   })
   setInterval(() => { void app.db.run('DELETE FROM space_ops WHERE at < ?', Date.now() - 30 * 86400_000).catch(() => {}) }, 3600_000).unref()

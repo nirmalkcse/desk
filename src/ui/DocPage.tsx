@@ -19,7 +19,7 @@ import { PluginKey } from '@tiptap/pm/state'
 import { RoomConn } from '../rooms/conn'
 import { getAuth } from '../lib/auth'
 import { addCard, addThing, cardById, cardsOf, colsOf, deleteThing, getState, thingById, thingsOf, undo, updateThing, useAppState } from '../lib/store'
-import { membersOf, roleOf, useSync } from '../lib/sync'
+import { canEdit, membersOf, useSync } from '../lib/sync'
 import { addFile } from '../lib/files'
 import type { ID } from '../lib/types'
 import { feel } from '../lib/feel'
@@ -71,14 +71,14 @@ export default function DocPage({ id }: { id: ID }) {
   return <div className="page docp" key={id}><DocHead id={id} conn={paper} />{paper && <Paper id={id} conn={paper} shared={shared} />}</div>
 }
 function DocHead({ id, conn }: { id: ID; conn: RoomConn | null }) {
-  const s = useAppState(), d = thingById(s, id)!, sp = s.spaces.find(x => x.id === d.spaceId), can = !sp?.shared || roleOf(sp.id) !== 'viewer', [, again] = useState(0)
+  const s = useAppState(), d = thingById(s, id)!, sp = s.spaces.find(x => x.id === d.spaceId), can = !sp?.shared || canEdit(sp.id), [, again] = useState(0)
   useEffect(() => conn?.subscribe(() => again(n => n + 1)), [conn])
   const who = conn ? [...new Map([...conn.awareness.getStates()].filter(([k, v]) => k !== conn.doc.clientID && v?.user?.uid && v.user.uid !== getAuth()?.user.id).map(([, v]) => [v.user.uid, { id: v.user.uid as string, name: v.user.name as string, color: v.user.n as number }])).values()] : []
   return <header className="doc-h"><button className="linkish quiet" onClick={() => go(`s-${d.spaceId}`)}>{sp?.name ?? 'Space'}</button><span className="grow" />{who.map(u => <Avatar key={u.id} u={u} size={24} ring />)}{sp?.shared && conn && conn.status !== 'online' && <small className="sub">Offline. It’ll catch up.</small>}{can && <span className="soft"><HoldButton onDone={() => { deleteThing(id); toast('Document removed', undo); go(`s-${d.spaceId}`) }}><Icon n="trash" s={15} /></HoldButton></span>}
     <textarea className="doc-t" rows={1} value={d.name} readOnly={!can} placeholder="Untitled" aria-label="Title" autoFocus={!d.name} maxLength={200} ref={e => { if (e) { e.style.height = '0'; e.style.height = `${e.scrollHeight}px` } }} onChange={e => updateThing(id, { name: e.target.value.replace(/\n/g, ' ') })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); document.querySelector<HTMLElement>('.doc .ProseMirror')?.focus() } }} /></header>
 }
 function Paper({ id, conn, shared }: { id: ID; conn: RoomConn; shared: boolean }) {
-  useSync(); const d = thingById(getState(), id)!, space = d.spaceId!, me = getAuth()?.user, can = !shared || roleOf(space) !== 'viewer', file = useRef<HTMLInputElement>(null), ref = useRef<Editor | null>(null), [sel, setSel] = useState<{ x: number; y: number } | null>(null), [linking, setLinking] = useState(false)
+  useSync(); const d = thingById(getState(), id)!, space = d.spaceId!, me = getAuth()?.user, can = !shared || canEdit(space), file = useRef<HTMLInputElement>(null), ref = useRef<Editor | null>(null), [sel, setSel] = useState<{ x: number; y: number } | null>(null), [linking, setLinking] = useState(false)
   const picture = async (list: File[]) => { for (const f of list.filter(f => f.type.startsWith('image/'))) try { const r = await addFile(space, f); ref.current?.chain().focus().setImage({ src: `desk-file:${r.id}`, alt: r.name }).run() } catch (e) { toast(why(e)) } }
   const ext = useMemo(() => [
     StarterKit.configure({ undoRedo: false, link: { openOnClick: true, autolink: true, HTMLAttributes: { rel: 'noreferrer noopener', target: '_blank' } } }), TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: false } }),

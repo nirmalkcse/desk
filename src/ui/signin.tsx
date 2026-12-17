@@ -41,7 +41,9 @@ export function AccountForm({ why: reason, onDone, start = 'up' }: { why?: strin
     const response = await startAuthentication({ optionsJSON: options }).catch(() => { throw new ApiError(0, 'passkey-cancelled') })
     take(await api<Answer>('auth/passkey', 'POST', { ticket, response }), 'Signed in')
   })
-  const up = mode === 'up'
+  const up = mode === 'up', mail = f.email.trim(), [firm, setFirm] = useState<{ go?: string; name?: string; only?: boolean }>({})
+  // An address at a company with its own sign-in is shown the way there.
+  useEffect(() => { if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) { setFirm({}); return } let on = true; const t = setTimeout(() => void api<typeof firm>('auth/where', 'POST', { email: mail }).then(x => { if (on) setFirm(x) }, () => {}), 350); return () => { on = false; clearTimeout(t) } }, [mail])
   if (mode === 'sent') return <div className="acct"><Wordmark height={25} /><h2>Check your email</h2><p className="sub">If there’s an account for {f.email.trim()}, a link is on its way. It works once, for 45 minutes.</p><button className="btn ghost wide" onClick={() => setMode('in')}>Back</button></div>
   return (
     <form ref={box} className="acct" onSubmit={e => { e.preventDefault(); void submit() }}>
@@ -55,11 +57,12 @@ export function AccountForm({ why: reason, onDone, start = 'up' }: { why?: strin
         {mode !== 'forgot' && !!ways?.ways.length && <div className="ways">{ways.ways.map(w => <a key={w.id} className="btn wide" href={`./api/auth/sso/${w.id}`} onClick={keepPlace}>Continue with {w.name}</a>)}<span className="or">or</span></div>}
         {up && <input className="input" autoFocus placeholder="Your name" aria-label="Your name" autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}
         <input className="input" type="email" autoFocus={!up} placeholder="Email" aria-label="Email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
-        {mode !== 'forgot' && <input className="input" type="password" placeholder={up ? 'Password (8+ characters)' : 'Password'} aria-label="Password" autoComplete={up ? 'new-password' : 'current-password'} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} />}
+        {mode !== 'forgot' && firm.go && <a className={'btn wide' + (firm.only ? ' primary' : '')} href={`./api/${firm.go}`} onClick={keepPlace}>Continue with {firm.name}</a>}
+        {mode !== 'forgot' && !firm.only && <input className="input" type="password" placeholder={up ? 'Password (8+ characters)' : 'Password'} aria-label="Password" autoComplete={up ? 'new-password' : 'current-password'} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} />}
         {up && <Colours value={f.color} pick={color => setF({ ...f, color })} />}
       </>}
       {err && <p className="ai-err" role="alert">{err}</p>}
-      <button className="btn primary wide" disabled={busy}>{busy ? 'One moment…' : ticket ? 'Continue' : mode === 'forgot' ? 'Send me a link' : up ? 'Create account' : 'Sign in'}</button>
+      {!(firm.only && !ticket && mode !== 'forgot') && <button className="btn primary wide" disabled={busy}>{busy ? 'One moment…' : ticket ? 'Continue' : mode === 'forgot' ? 'Send me a link' : up ? 'Create account' : 'Sign in'}</button>}
       {!ticket && mode === 'in' && canPasskey() && <button type="button" className="btn wide" onClick={() => void passkey()} disabled={busy}><Icon n="keys" s={16} />Use a passkey</button>}
       <button type="button" className="btn ghost wide" onClick={() => { setTicket(null); setErr(''); setMode(up || mode === 'forgot' || ticket ? 'in' : 'up') }}>{ticket ? 'Start again' : mode === 'forgot' ? 'Back to sign in' : up ? 'I already have an account' : 'Create a new account'}</button>
       {mode === 'in' && !ticket && ways?.mail && <button type="button" className="linkish quiet centre" onClick={() => { setErr(''); setMode('forgot') }}>Forgot your password?</button>}
@@ -75,6 +78,7 @@ export function Colours({ value, pick }: { value: number; pick: (n: number) => v
 
 const Gate = ({ children }: { children: ReactNode }) => <div className="gate"><div className="dialog">{children}</div></div>
 const FAILED: Record<string, string> = {
+  'wrong-domain': 'That address isn’t at a domain this organisation owns. Ask whoever looks after Desk there.',
   expired: 'That took a while, or came from another window. Please try again.', cancelled: 'Nothing was changed.', off: 'This account has been switched off. Ask your administrator.', 'no-email': 'They didn’t share an email address, and Desk needs one.',
   'use-password': 'There’s already a Desk account with that email. Sign in with your password first.', 'invite-only': 'You need an invitation to join this Desk.', problem: 'The other side had a problem. Try again in a moment.', 'no-access': 'Your company hasn’t given you access to Desk.',
 }

@@ -78,7 +78,7 @@ export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: C
 
 export function CardRow({ c, space }: { c: Card; space?: Space }) {
   return (
-    <div data-card-id={c.id} className={'row' + (c.doneAt ? ' done' : '')} role="button" tabIndex={0}
+    <div data-card-id={c.id} className={'row' + (c.doneAt ? ' done' : '')} role="group" aria-roledescription="card" tabIndex={0}
       onClick={() => setUI({ card: c.id })}
       onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
       <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />

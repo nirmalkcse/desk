@@ -1,19 +1,39 @@
-# Local or single-server deployment: Desk + LiveKit.
-# For production, put both behind HTTPS (browsers need it for microphones) and
-# replace the dev keys below with real ones (or point LIVEKIT_* at LiveKit Cloud).
+# Desk, on your own computer or server. ./setup.sh writes .env for you and starts it, or:
+#   docker compose up -d --build        just Desk, on http://localhost:8787
+# Everything else is optional and off until .env turns it on:
+#   https     a real address with automatic HTTPS (Caddy)
+#   calls     rooms with more than a handful of people on video (LiveKit)
+#   postgres  a database several servers can share
 services:
   desk:
     build: .
-    ports: ["8787:8787"]
-    volumes: ["desk-data:/data"]
     restart: unless-stopped
-    environment:
-      LIVEKIT_URL: ws://localhost:7880
-      LIVEKIT_API_KEY: devkey
-      LIVEKIT_API_SECRET: secret
+    ports: ["${DESK_BIND:-127.0.0.1}:8787:8787"]
+    volumes: ["desk-data:/data"]
+    env_file: [{ path: .env, required: false }]
+  caddy:
+    profiles: [https]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    environment: { DESK_DOMAIN: "${DESK_DOMAIN:-localhost}", CALLS_SITE: "${CALLS_SITE:-:8081}" }
+    depends_on: [desk]
   livekit:
-    image: livekit/livekit-server:latest
-    command: --dev --bind 0.0.0.0
-    ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
+    profiles: [calls]
+    image: livekit/livekit-server:v1
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    volumes: ["./deploy/livekit.yaml:/etc/livekit.yaml:ro"]
+    environment: { LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-unset}: ${LIVEKIT_API_SECRET:-unset-unset-unset-unset-unset-unset}" }
+    ports: ["7881:7881", "50000-50100:50000-50100/udp"]
+  db:
+    profiles: [postgres]
+    image: postgres:18
+    restart: unless-stopped
+    volumes: ["desk-db:/var/lib/postgresql"]
+    environment: { POSTGRES_USER: desk, POSTGRES_DB: desk, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}" }
 volumes:
   desk-data:
+  caddy-data:
+  desk-db:

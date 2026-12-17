@@ -80,7 +80,7 @@ export function Logbook() {
           {week.map(w => (
             <button key={w.k} className={'lb-bar' + (w.k === today ? ' now' : '')} onClick={() => jump(w.k)} disabled={!w.n && !w.focus}
               aria-label={`${WEEKDAYS[dateOf(w.k).getDay()]}: ${w.n} finished`} style={{ '--h': w.n / peak } as CSSProperties}>
-              <em className="num">{w.n || ''}</em><i /><span>{WEEKDAYS[dateOf(w.k).getDay()].slice(0, 2)}</span>
+              <em className="num" data-i={w.n || ''} /><i /><span data-i={WEEKDAYS[dateOf(w.k).getDay()].slice(0, 2)} />
             </button>
           ))}
         </div>
@@ -108,7 +108,7 @@ export function Logbook() {
                 {d.cards.sort((a, b) => b.doneAt! - a.doneAt!).map((c, j) => {
                   const sp = spaceOf(c.spaceId)
                   return (
-                    <div key={c.id} data-card-id={c.id} role="button" tabIndex={0} className={'lb-item' + (going.includes(c.id) ? ' going' : '')}
+                    <div key={c.id} data-card-id={c.id} role="group" aria-roledescription="card" tabIndex={0} className={'lb-item' + (going.includes(c.id) ? ' going' : '')}
                       style={{ '--c': sp ? lab(sp.color) : 'var(--muted)', '--j': Math.min(j, 8) } as CSSProperties}
                       onClick={() => setUI({ card: c.id })} onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
                       <svg className="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 10.8c1.4 1.2 2.6 2.5 3.7 3.9C10 10.6 12.6 7.4 16 4.8" /></svg>

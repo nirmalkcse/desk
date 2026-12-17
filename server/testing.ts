@@ -17,16 +17,21 @@ import './files'
 import './forms'
 import { startHooks } from './hooks'
 import './git'
+import { startDocs } from './docs'
+import { startLive } from './live'
 import './calendars'
 import { startRules } from './rules'
 import { mcp } from './mcp'
 import { v1 } from './v1'
+import './company'
+import { scim } from './scim'
+import './keeping'
 import { startSearch } from './search'
 
 void startHooks; void startRules
 export async function serve(db: Db) {
-  app.db = db; await migrate(db); app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf; await hub.start(); await startSearch()
-  const s = http.createServer((q, r) => { const u = new URL(q.url!, 'http://x'); void (async () => await v1(q, r, u) || await mcp(q, r, u) || await handle(q, r, u))().then(ok => { if (!ok) json(r, 404, { error: 'not-found' }) }, e => { if (!r.headersSent) json(r, e instanceof HttpError ? e.status : 500, { error: e instanceof HttpError ? e.code : String(e?.stack ?? e) }) }) })
+  app.db = db; await migrate(db); app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf; await startDocs(); await startLive(); await hub.start(); await startSearch()
+  const s = http.createServer((q, r) => { const u = new URL(q.url!, 'http://x'); void (async () => await v1(q, r, u) || await mcp(q, r, u) || await scim(q, r, u) || await handle(q, r, u))().then(ok => { if (!ok) json(r, 404, { error: 'not-found' }) }, e => { if (!r.headersSent) json(r, e instanceof HttpError ? e.status : 500, { error: e instanceof HttpError ? e.code : String(e?.stack ?? e) }) }) })
   s.on('upgrade', hub.upgrade); await new Promise<void>(r => s.listen(0, r)); const port = (s.address() as AddressInfo).port
   const call = async (method: string, path: string, body?: unknown, token?: string) => { const r = await fetch(`http://localhost:${port}/api/${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), t = await r.text(); return { status: r.status, body: (() => { try { return JSON.parse(t) } catch { return t } })() as any } }
   let n = 0

@@ -8,7 +8,7 @@ import { createContext, useContext, useMemo, useState, useSyncExternalStore } fr
 import { addThing, cardById, colsOf, deleteThing, getState, pressDown, thingById, thingsOf, uid, undo, updateThing, useAppState } from '../lib/store'
 import { getAuth } from '../lib/auth'
 import { formatDue } from '../lib/dates'
-import { membersOf, roleOf } from '../lib/sync'
+import { canEdit, membersOf } from '../lib/sync'
 import type { Card, ID, State, Thing } from '../lib/types'
 import { feel } from '../lib/feel'
 import { HoldButton, Icon } from './bits'
@@ -85,7 +85,7 @@ export function TraceMark({ c }: { c: Card }) {
   return <div className="tmark" onPointerDown={stop} onClick={stop} onKeyDown={stop}><span>{says.join(', ')}</span><button aria-label="Press this one down" title="Press this one down" onClick={() => press(t, c.id)}><Icon n="checks" s={13} /></button><button aria-label="Put this one back" title="Put this one back" onClick={() => { updateThing(t.id, { data: real ? { cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => id !== c.id)) } : { added: byId(d.added.filter(x => x.id !== c.id)) } }); feel('peel') }}><Icon n="undo" s={13} /></button></div>
 }
 function TraceBar({ sheet }: { sheet: Thing }) {
-  const s = useAppState(), d = dataOf(sheet), n = changedIn(s, d).length + d.added.length, can = !s.spaces.find(x => x.id === sheet.spaceId)?.shared || roleOf(sheet.spaceId!) !== 'viewer'
+  const s = useAppState(), d = dataOf(sheet), n = changedIn(s, d).length + d.added.length, can = !s.spaces.find(x => x.id === sheet.spaceId)?.shared || canEdit(sheet.spaceId!)
   return (
     <div className="tracebar" role="status">
       <span className="tb-n"><input value={sheet.name} aria-label="Name of this sheet" onChange={e => updateThing(sheet.id, { name: e.target.value.slice(0, 80) })} /><small>{d.from ? `${d.from} drew this. ` : ''}{n ? `${n} ${n === 1 ? 'thing is' : 'things are'} different.` : 'Move things about. Nothing underneath changes.'}</small>{d.why && <small className="tb-why">{d.why}</small>}</span>

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError, getAuth } from '../lib/auth'
 import { ready, recipeOf, RECIPES, type Recipe } from '../lib/recipes'
 import { addThing, colsOf, deleteThing, patchSpace, thingsOf, undo, updateThing, useAppState } from '../lib/store'
-import { membersOf, roleOf, useSync } from '../lib/sync'
+import { canEdit, membersOf, roleOf, useSync } from '../lib/sync'
 import type { ID, Thing } from '../lib/types'
 import { feel } from '../lib/feel'
 import { ago, Icon } from './bits'
@@ -81,6 +81,6 @@ export function ConnectPage({ id }: { id: ID }) {
   if (!sp) return null
   if (!sp.shared) return <div className="page"><h1>{sp.name}</h1><p className="sub">Share this space first. Connections run on the Desk server, so they work while your laptop’s shut.</p></div>
   return <div className="page connect"><header><button className="un-link quiet" onClick={() => go(`s-${id}`)}>‹ {sp.name}</button><h1>Connections</h1></header>
-    <Rules spaceId={id} can={role !== 'viewer'} />{role !== 'viewer' && <Code spaceId={id} owner={role === 'owner'} at={at} />}{role === 'owner' && <Tell spaceId={id} />}
+    <Rules spaceId={id} can={canEdit(id)} />{canEdit(id) && <Code spaceId={id} owner={role === 'owner'} at={at} />}{role === 'owner' && <Tell spaceId={id} />}
     <section className="sec"><h2>Calendar</h2><p className="sub">See this space’s dates and meetings in the calendar you already use.</p><Follow space={id} at={at} /></section></div>
 }

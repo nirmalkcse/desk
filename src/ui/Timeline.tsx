@@ -53,12 +53,12 @@ function TimelineIn({ spaceId }: { spaceId: ID }) {
       <div className="tl" ref={box}>
         <div className="tl-in" style={{ width: days * px, height: HEAD + rows.length * ROW + 12 }} onPointerMove={move}>
           {marks.map(m => <i key={m.x} className={'tl-m' + (m.big ? ' big' : '')} style={{ left: m.x }}><span>{m.label}</span></i>)}
-          <i className="tl-now" style={{ left: X(today) + px / 2 }} aria-label="Today" />
+          <i role="img" className="tl-now" style={{ left: X(today) + px / 2 }} aria-label="Today" />
           <svg className="tl-w" width={days * px} height={HEAD + rows.length * ROW + 12} aria-hidden="true">{wires.map(w => <path key={w.k} d={w.d} className={w.late ? 'late' : ''} />)}</svg>
           {seen.map((r, k) => { const i = win[0] + k, y = HEAD + i * ROW
             if (!('id' in r)) return <div key={'h' + r.head} className="tl-h" style={{ top: y }}><span>{r.head}<small className="num">{r.n}</small></span></div>
             const [a, b] = drag?.id === r.id ? shift(r, drag) : span(r)!, x = X(a), w = Math.max(px, X(b) - x + px), tiny = w < 120
-            return <div key={r.id} data-card-id={r.id} className={'tl-b' + (r.doneAt ? ' done' : '') + (drag?.id === r.id ? ' drag' : '') + (isBlocked(s, r) ? ' wait' : '') + (changed?.[r.id] ? ' moved' : '') + (!r.doneAt && r.due && r.due < today ? ' late' : '')} style={{ top: y + 4, left: x, width: w, '--c': colour(r) } as React.CSSProperties} role="button" tabIndex={0} aria-label={`${r.title}, ${formatDue(a)} to ${formatDue(b)}`}
+            return <div key={r.id} data-card-id={r.id} className={'tl-b' + (r.doneAt ? ' done' : '') + (drag?.id === r.id ? ' drag' : '') + (isBlocked(s, r) ? ' wait' : '') + (changed?.[r.id] ? ' moved' : '') + (!r.doneAt && r.due && r.due < today ? ' late' : '')} style={{ top: y + 4, left: x, width: w, '--c': colour(r) } as React.CSSProperties} role="group" aria-roledescription="card" tabIndex={0} aria-label={`${r.title}, ${formatDue(a)} to ${formatDue(b)}`}
               onPointerDown={e => down(e, r, 'move')} onPointerUp={() => up(r)} onPointerCancel={() => setDrag(null)}
               onKeyDown={e => { const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (e.key === 'Enter') setUI({ card: r.id }); if (n) { e.preventDefault(); change(r.id, e.shiftKey ? { due: addDays(b, n) < a ? a : addDays(b, n), start: r.start ?? a } : { due: addDays(b, n), start: r.start ? addDays(a, n) : null }) } }}>
               <i className="tl-e l" onPointerDown={e => down(e, r, 'start')} /><span className={tiny ? 'out' : ''}>{r.title || 'Untitled'}</span><i className="tl-e r" onPointerDown={e => down(e, r, 'end')} />

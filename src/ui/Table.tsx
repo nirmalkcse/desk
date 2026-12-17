@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { grouped, isEmpty, sorted } from '../lib/query'
 import { addDays, formatDue, formatTime, todayKey } from '../lib/dates'
 import { archiveMany, cardById, cardsIn, colsOf, moveCard, moveMany, thingById, thingsOf, undo, updateCard, updateMany, useAppState } from '../lib/store'
-import { membersOf, roleOf, useSync } from '../lib/sync'
+import { canEdit, membersOf, useSync } from '../lib/sync'
 import type { Card, ID } from '../lib/types'
 import { feel } from '../lib/feel'
 import { PRIORITY } from './agile'
@@ -21,7 +21,7 @@ import { Windowed } from './Windowed'
 
 export function TableView({ spaceId }: { spaceId: ID }) {
   useSync(); const s = useAppState(), sp = s.spaces.find(x => x.id === spaceId), team = sp?.mode === 'team', fields = sp?.fields ?? [], people = membersOf(spaceId), goals = thingsOf(s, spaceId, 'goal'), cols = colsOf(s, spaceId)
-  const shown = useShown(s, spaceId), look = useLook(spaceId), [picked, setPicked] = useState<Set<ID>>(new Set()), last = useRef<ID | null>(null), box = useRef<HTMLTableElement>(null), can = !sp?.shared || roleOf(spaceId) !== 'viewer'
+  const shown = useShown(s, spaceId), look = useLook(spaceId), [picked, setPicked] = useState<Set<ID>>(new Set()), last = useRef<ID | null>(null), box = useRef<HTMLTableElement>(null), can = !sp?.shared || canEdit(spaceId)
   useGlide(box, id => !!cardById(s, id)?.doneAt)
   const { keys, heads } = useMemo(() => {
     const all = cols.flatMap(c => cardsIn(s, c.id)).filter(shown), heads = new Map<string, { name: string; n: number }>()

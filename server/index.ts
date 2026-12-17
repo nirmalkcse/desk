@@ -35,19 +35,25 @@ import './calendars'
 import { startRules } from './rules'
 import { mcp } from './mcp'
 import { v1 } from './v1'
-import { roleIn } from './access'
-import { inRoom, join, liveStats, readOnly, ROOM_ID, saveAll, settled } from './live'
+import './company'
+import { scim } from './scim'
+import { metrics, startStatus, watch } from './status'
+import { startKeeping } from './keeping'
+import { RANK, roleIn } from './access'
+import { inRoom, join, liveStats, pass, readOnly, ROOM_ID, saveAll, settled, startLive } from './live'
+import { startDocs } from './docs'
 import { nightly } from './backup'
 import { iceServers } from './ice'
 
 const LK = config.livekit, started = Date.now()
-app.db = await openDb(); await migrate(app.db)
+app.db = await openDb()
 app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf
-await hub.start(); await startSearch()
+// Several servers may start at once on a new database: one at a time, so they don't trip over each other.
+await app.db.alone(async () => { await migrate(app.db); pass.secret = await app.db.secret('rooms'); await startDocs(); await startLive(); await hub.start(); await startSearch() })
 /** Which space a document is in. */
 const docSpace = async (id: string) => await app.db.get<{ space_id: string; data: string }>("SELECT space_id, data FROM space_rows WHERE kind = 'things' AND id = ? AND gone = 0", id)
 const docConns = new Map<WebSocket, { space: string; user: string }>()
-await app.db.hear((ch, text) => { if (ch !== 'access') return; const [space, user] = JSON.parse(text); docConns.forEach((v, ws) => { if (v.space === space && (!user || v.user === user)) void roleIn(space, v.user).then(r => { if (!r || (r === 'viewer') !== readOnly.has(ws)) ws.close(4003, 'access changed') }) }) })
+await app.db.hear((ch, text) => { if (ch !== 'access') return; const [space, user] = JSON.parse(text); docConns.forEach((v, ws) => { if (v.space === space && (!user || v.user === user)) void roleIn(space, v.user).then(r => { if (!r || (RANK[r] < RANK.editor) !== readOnly.has(ws)) ws.close(4003, 'access changed') }) }) })
 settled.push((id, doc) => { if (!id.startsWith('doc-')) return; const text = textOf(doc.getXmlFragment('default')); void docSpace(id.slice(4)).then(d => d && docText(d.space_id, id.slice(4), JSON.parse(d.data).name ?? '', text)).catch(e => log('doc text', (e as Error).message)) })
 /** Can we still read the database? */
 const healthy = async () => { try { return !!await app.db.get('SELECT 1 AS ok') } catch { return false } }
@@ -60,7 +66,7 @@ let closing = false
 function textOf(n: Y.XmlFragment | Y.XmlElement): string { return n.toArray().map(x => (x instanceof Y.XmlText ? x.toDelta().map((d: { insert: unknown }) => (typeof d.insert === 'string' ? d.insert : '')).join('') : x instanceof Y.XmlElement ? (x.nodeName === 'mention' ? String(x.getAttribute('label') ?? '') : textOf(x) + '\n') : '')).join('') }
 
 const server = http.createServer(async (req, res) => {
-  safety(req, res)
+  safety(req, res); watch(req, res)
   try {
     const url = new URL(req.url ?? '/', 'http://x'), origin = req.headers.origin
     if (origin && ORIGINS.has(origin) && url.pathname.startsWith('/api/')) {
@@ -72,7 +78,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/healthz') return closing || !await healthy() ? json(res, 503, { ok: false }) : json(res, 200, { ok: true, up: Math.round((Date.now() - started) / 1000), ...liveStats(), ...hub.stats() })
     if (url.pathname === '/api/time') return json(res, 200, { now: Date.now() })
-    if (await v1(req, res, url) || await mcp(req, res, url) || await handle(req, res, url)) return
+    if (await metrics(req, res, url) || await v1(req, res, url) || await mcp(req, res, url) || await scim(req, res, url) || await handle(req, res, url)) return
     if (url.pathname === '/api/call' && req.method === 'POST') {
       const b = await readBody(req)
       if (!ROOM_ID.test(String(b.room ?? '')) || !b.identity || String(b.identity).length > 64) return json(res, 400, { error: 'bad-request' })
@@ -134,7 +140,7 @@ server.on('upgrade', (req, socket, head) => {
     void (async () => {
       const token = /desk\.token\.([\w-]+)/.exec(String(req.headers['sec-websocket-protocol'] ?? ''))?.[1], me = await userFor(token), d = me && await docSpace(m[1].slice(4)), role = d ? await roleIn(d.space_id, me!.id) : null
       if (!role) return no('403 Forbidden')
-      wss.handleUpgrade(req, socket, head, ws => { if (role === 'viewer') readOnly.add(ws); docConns.set(ws, { space: d!.space_id, user: me!.id }); ws.on('close', () => docConns.delete(ws)); join(ws, m[1]) })
+      wss.handleUpgrade(req, socket, head, ws => { if (RANK[role] < RANK.editor) readOnly.add(ws); docConns.set(ws, { space: d!.space_id, user: me!.id }); ws.on('close', () => docConns.delete(ws)); join(ws, m[1]) })
     })().catch(() => no('500 Server Error'))
     return
   }
@@ -155,5 +161,5 @@ async function shutdown() {
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
 process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e))
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
-nightly(saveAll); digest(); startHooks(); startRules(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
+nightly(saveAll); digest(); startHooks(); startRules(); startKeeping(); startStatus(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
 server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { apiUrl } from './server'
 
 export interface Account { id: string; name: string; color: number; email: string }
-export interface SpaceRef { id: string; name: string; role: 'owner' | 'editor' | 'viewer'; org?: string | null }
+export interface SpaceRef { id: string; name: string; role: 'owner' | 'editor' | 'commenter' | 'viewer'; org?: string | null }
 export interface OrgRef { id: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest'; /** Something to do before its spaces open. */ needs?: 'two-step' }
 interface Auth { token: string; user: Account }
 

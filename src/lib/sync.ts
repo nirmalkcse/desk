@@ -8,7 +8,7 @@
  * under your hands.
  */
 import { useSyncExternalStore } from 'react'
-import { clean, differs, put as fill, type Change, type Kind, type Row, type SentEvent } from './rows'
+import { clean, differs, mayComment, put as fill, type Change, type Kind, type Row, type SentEvent } from './rows'
 import { kvAll, kvDel, kvGet, kvSet } from './db'
 import { api, getAuth, onAuth, refreshMe, type OrgRef, type SpaceRef } from './auth'
 import { addedEvents, applyDelta, flush, getState, liveSpaces, onChange, patchDirect, uid, type Delta } from './store'
@@ -102,6 +102,10 @@ export const hears = new Map<string, (m: any) => void>()
 const roles = new Map<ID, Role>(), orgOfSpace = new Map<ID, string | null>(), members = new Map<ID, Member[]>(), seeds = new Set<ID>(), syncs = new Map<ID, SpaceSync>()
 let orgs: OrgRef[] = []
 export const roleOf = (id: ID) => roles.get(id) ?? null
+/** May you change things here? Always, in a space that's only yours. */
+export const canEdit = (id: ID) => { const r = roles.get(id); return !r || r === 'owner' || r === 'editor' }
+/** May you comment, answer, and say yes? */
+export const canSay = (id: ID) => roles.get(id) !== 'viewer'
 export const orgOf = (id: ID) => orgs.find(o => o.id === orgOfSpace.get(id)) ?? null
 export const membersOf = (id: ID) => members.get(id) ?? []
 export const syncOf = (id: ID) => syncs.get(id)
@@ -162,7 +166,7 @@ class SpaceSync {
   local(d: Delta, events: LogEvent[]) {
     const changes = changesFor(this.id, d), mine = events.filter(e => e.cardId && (cardById(getState(), e.cardId)?.spaceId === this.id || d.cards.some(([was]) => was?.id === e.cardId && was.spaceId === this.id)))
     if (!changes.length && !mine.length) return
-    if (roleOf(this.id) === 'viewer') { syncUi.notice('View only'); this.putBack(d); return }
+    if (!canEdit(this.id) && !(canSay(this.id) && changes.every(c => mayComment(c, getAuth()?.user.id ?? '')))) { syncUi.notice(canSay(this.id) ? 'You can comment here, but not change things' : 'View only'); this.putBack(d); return }
     for (const c of changes) this.dirty.set(c.k + c.id, joined(this.dirty.get(c.k + c.id), c))
     this.said.push(...mine); this.soon()
   }
@@ -203,7 +207,7 @@ class SpaceSync {
     else if (m.t === 'no') {
       if (m.retry) { setTimeout(() => { const o = this.out.get(m.op); if (o) line.say({ t: 'push', space: this.id, ...o }) }, 3000); return }
       if (m.why === 'not-open') { this.open(); return }
-      this.settle(m.op); if (m.why === 'view-only') { roles.set(this.id, 'viewer'); syncUi.notice('View only') } if (m.rows) this.take(m.rows, [], [])
+      this.settle(m.op); if (m.why === 'view-only') { syncUi.notice('You can’t change things here'); void refreshSpaces() } if (m.rows) this.take(m.rows, [], [])
     } else if (m.t === 'who') {
       if (m.all) { this.people.clear(); for (const w of m.all) this.people.set(w.sid, w) }
       for (const w of m.set ?? []) if (w.sid !== line.sid) this.people.set(w.sid, w)
@@ -336,7 +340,7 @@ export function adopt(r: { id: ID; name: string; role: Role; org?: string | null
   reconcile()
 }
 export async function joinInvite(token: string) { const r = await api<{ id: ID; name: string; role: Role; org?: string | null }>('invites/accept', 'POST', { token }); adopt(r); return r }
-export async function createInvite(id: ID, role: 'editor' | 'viewer') { const r = await api<{ token: string }>(`spaces/${id}/invites`, 'POST', { role }); return `${location.origin}${location.pathname}#join-${r.token}` }
+export async function createInvite(id: ID, role: 'editor' | 'commenter' | 'viewer') { const r = await api<{ token: string }>(`spaces/${id}/invites`, 'POST', { role }); return `${location.origin}${location.pathname}#join-${r.token}` }
 export async function setMemberRole(id: ID, userId: string, role: Role) { await api(`spaces/${id}/members/${userId}`, 'PATCH', { role }); await loadMembers(id) }
 export async function removeMember(id: ID, userId: string) { await api(`spaces/${id}/members/${userId}`, 'DELETE'); await loadMembers(id) }
 

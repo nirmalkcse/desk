@@ -7,7 +7,7 @@ import crypto from 'node:crypto'
 import { app, del, get, no, open, patch, post, Reply } from './api'
 import { audit } from './audit'
 import { secret, slow } from './auth'
-import { HttpError } from './http'
+import { readRaw } from './http'
 import { change } from './hub'
 import { need, orgOf } from './spaces'
 import { around, byNumber, patchOf, rows } from './v1'
@@ -51,11 +51,10 @@ const lines = new Map<string, Promise<unknown>>()
 /** One message at a time for each space, so two about the same card don't write over each other. */
 const inTurn = <T,>(space: string, f: () => Promise<T>) => { const p = (lines.get(space) ?? Promise.resolve()).then(f, f); const q = p.catch(() => {}).then(() => { if (lines.get(space) === q) lines.delete(space) }); lines.set(space, q); return p }
 
-async function raw(req: import('node:http').IncomingMessage, max = 5_000_000) { const parts: Buffer[] = []; let n = 0; for await (const c of req) { n += (c as Buffer).length; if (n > max) throw new HttpError(413, 'too-large'); parts.push(c as Buffer) } return Buffer.concat(parts) }
 const same = (a: string, b: string) => { const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest(); return crypto.timingSafeEqual(x, y) }
 open.post('in/:id', async a => {
   slow(`in:${a.params[0]}`, 600); const g = await app.db.get('SELECT * FROM gits WHERE id = ?', a.params[0]); if (!g) return no(404, 'not-found')
-  const body = await raw(a.req), h = a.req.headers, ok = g.kind === 'github' ? same(String(h['x-hub-signature-256'] ?? ''), 'sha256=' + crypto.createHmac('sha256', g.secret).update(body).digest('hex')) : same(String(h['x-gitlab-token'] ?? ''), g.secret); if (!ok) return no(401, 'bad-signature')
+  const body = await readRaw(a.req, 5_000_000), h = a.req.headers, ok = g.kind === 'github' ? same(String(h['x-hub-signature-256'] ?? ''), 'sha256=' + crypto.createHmac('sha256', g.secret).update(body).digest('hex')) : same(String(h['x-gitlab-token'] ?? ''), g.secret); if (!ok) return no(401, 'bad-signature')
   let b: any; try { b = JSON.parse(String(h['content-type'] ?? '').includes('urlencoded') ? new URLSearchParams(body.toString('utf8')).get('payload') ?? '' : body.toString('utf8')) } catch { return no(400, 'bad-json') }
   const repo = cut(b.repository?.full_name ?? b.project?.path_with_namespace, 120), event = String(h['x-github-event'] ?? ''), id = String(h['x-github-delivery'] ?? h['x-gitlab-event-uuid'] ?? crypto.randomUUID()).slice(0, 50)
   await app.db.run('UPDATE gits SET heard = ?, repo = COALESCE(?, repo) WHERE id = ?', Date.now(), repo || null, g.id)

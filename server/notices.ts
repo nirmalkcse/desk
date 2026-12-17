@@ -114,6 +114,7 @@ after.push((space, by, changes) => void (async () => {
 export function digest() {
   const go = async () => {
     if (!canMail()) return
+    const day = new Date().toISOString().slice(0, 10); await app.db.run("INSERT INTO desk_meta (key, value) VALUES ('digest', '') ON CONFLICT (key) DO NOTHING"); if (!await app.db.run("UPDATE desk_meta SET value = ? WHERE key = 'digest' AND value <> ?", day, day)) return // another server has it
     const old = Date.now() - 2 * 86400_000
     for (const u of await app.db.all('SELECT u.id, u.email, u.name, COUNT(n.id) AS n FROM users u JOIN notices n ON n.user_id = u.id AND n.seen IS NULL AND n.mailed IS NULL AND n.show_at < ? WHERE u.off_at IS NULL AND u.verified IS NOT NULL AND COALESCE((SELECT MAX(seen) FROM sessions s WHERE s.user_id = u.id), 0) < ? GROUP BY u.id, u.email, u.name LIMIT 500', Date.now() - 3600_000, old)) {
       const list = await app.db.all('SELECT kind, by_name, text FROM notices WHERE user_id = ? AND seen IS NULL AND mailed IS NULL ORDER BY show_at DESC LIMIT 8', u.id)

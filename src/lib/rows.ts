@@ -75,6 +75,12 @@ export function clean(c: unknown, spaceId: string): Change | null {
   if ('id' in set && set.id !== x.id) return null
   return Object.keys(set).length ? { k: x.k, id: x.id, set } : null
 }
+/** Pure: may someone who can comment, but not change things, send this? Comments, their own answers, and their own yes. */
+export function mayComment(c: Change, me: string): boolean {
+  if (c.k === 'comments') return true
+  const f = Object.keys(c.set ?? {}).filter(x => x !== 'updatedAt'); if (c.gone) return false
+  return c.k === 'cards' ? f.every(x => x === 'approval') : c.k === 'things' && f.every(x => x.startsWith('d:said/') && x.endsWith(`:${me}`))
+}
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** Pure: the fields that differ. Something taken away travels as null. */
 export function differs(k: Kind, was: object | null, now: object): Record<string, unknown> | null {

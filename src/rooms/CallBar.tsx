@@ -13,7 +13,7 @@ import { toast } from '../ui/ui'
 import { go } from '../ui/route'
 import { feel } from '../lib/feel'
 import { linkRoom, liveSpaces, newRoomId, rememberRoom, useAppState } from '../lib/store'
-import { roleOf, syncOf, useSync } from '../lib/sync'
+import { canEdit, syncOf, useSync } from '../lib/sync'
 import type { Me } from './me'
 
 export const REACTIONS = ['👏', '❤️', '🎉', '👍', '☕']
@@ -68,7 +68,7 @@ export function SpaceCall({ id }: { id: string }) {
   const sp = s.spaces.find(x => x.id === id)
   if (!sp?.shared || (c.state !== 'off' && c.roomId === sp.roomId)) return null
   const who = callersIn(id)
-  if (!sp.roomId && roleOf(id) === 'viewer') return null
+  if (!sp.roomId && !canEdit(id)) return null
   const join = () => { let rid = sp.roomId; if (!rid) { rid = newRoomId(); linkRoom(id, rid) } void startCall(rid, sp.name) }
   return who.length
     ? <button className="btn live-join" onClick={join}><Stack us={who} />Join call</button>

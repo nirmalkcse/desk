@@ -6,9 +6,9 @@
 import { app } from './api'
 import type { Sql } from './db'
 
-export type Role = 'owner' | 'editor' | 'viewer'
+export type Role = 'owner' | 'editor' | 'commenter' | 'viewer'
 export type OrgRole = 'owner' | 'admin' | 'member' | 'guest'
-export const RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 }
+export const RANK: Record<Role, number> = { viewer: 0, commenter: 1, editor: 2, owner: 3 }
 export const ORG_RANK: Record<OrgRole, number> = { guest: 0, member: 1, admin: 2, owner: 3 }
 export interface Settings {
   /** Everyone must have two-step sign-in or a passkey. */

@@ -19,7 +19,7 @@ import { setUI, toast } from './ui'
 
 function SortableCard({ id, i }: { id: ID; i: number }) {
   const c = cardById(useSeen(), id)
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, attributes: { role: 'group', roleDescription: 'card' } })
   if (!c) return null
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} {...attributes} {...listeners}

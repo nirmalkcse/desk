@@ -27,7 +27,7 @@ post('spaces', async a => {
   if (!SPACE_ID.test(id)) no(400, 'bad-id')
   if (await app.db.get('SELECT 1 AS x FROM spaces WHERE id = ?', id)) { const r = await roleIn(id, a.me.id); return r ? { id, name, role: r } : no(409, 'taken') }
   // Something is already saved under this name but nobody owns it (a lost database, say): it isn't up for grabs.
-  if (hasDoc(`space-${id}`)) no(409, 'taken')
+  if (await hasDoc(`space-${id}`)) no(409, 'taken')
   if (org) { const r = await orgRole(org, a.me.id); if (!r || r === 'guest' || (r === 'member' && (await rulesOf(org)).create === 'admins')) no(403, 'forbidden') }
   await app.db.tx(async q => {
     await q.run('INSERT INTO spaces (id, name, created, org_id) VALUES (?, ?, ?, ?)', id, name, Date.now(), org)
@@ -57,7 +57,7 @@ patch('spaces/:id', async a => {
     await audit(a, to ?? org, 'space.moved', id, { from: org, to })
   }
   if ('orgRole' in b) {
-    if (b.orgRole !== null && b.orgRole !== 'editor' && b.orgRole !== 'viewer') no(400, 'bad-role')
+    if (b.orgRole !== null && !['editor', 'commenter', 'viewer'].includes(b.orgRole)) no(400, 'bad-role')
     const now = await orgOf(id); if (!now) no(400, 'no-organisation')
     await app.db.run('UPDATE spaces SET org_role = ? WHERE id = ?', b.orgRole, id); await audit(a, now, 'space.open-to-all', id, { role: b.orgRole })
   }
@@ -108,7 +108,7 @@ post('spaces/:id/teams', async a => {
 })
 
 post('spaces/:id/invites', async a => {
-  const id = a.params[0], mine = await need(id, a.me.id, 'viewer'), want: Role = (await a.body()).role === 'viewer' ? 'viewer' : 'editor'
+  const id = a.params[0], mine = await need(id, a.me.id, 'viewer'), asked = (await a.body()).role, want: Role = asked === 'viewer' || asked === 'commenter' ? asked : 'editor'
   if (RANK[mine] < RANK.editor || RANK[want] > RANK[mine]) no(403, 'forbidden')
   const org = await orgOf(id), t = secret()
   await app.db.run('INSERT INTO invites (hash, space_id, role, created_by, created, expires) VALUES (?, ?, ?, ?, ?, ?)', sha(t), id, want, a.me.id, Date.now(), Date.now() + INVITE_DAYS * 86400_000)

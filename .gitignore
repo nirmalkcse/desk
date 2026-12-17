@@ -11,3 +11,7 @@ tools/*/.build/
 desk.bundle
 desk-source.zip
 .shots/
+
+# Secrets written by setup.sh
+.env
+.env.*

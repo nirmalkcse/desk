@@ -32,9 +32,9 @@ export function CalendarView({ spaceId }: { spaceId: ID }) {
         <button className="icon" aria-label="Next month" onClick={() => shift(1)}>›</button>
         <span className="sub" style={{ margin: '0 0 0 auto' }}>{undated ? `${undated} open cards have no date` : ''}</span>
       </div>
-      <div className="cal" role="grid">
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <div key={d} className="cal-d" role="columnheader">{d}</div>)}
-        {days.map(d => {
+      <div className="cal" role="grid" aria-label={`${MONTHS[first.getMonth()]} ${first.getFullYear()}`}>
+        <div role="row" className="cal-r">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <div key={d} className="cal-d" role="columnheader">{d}</div>)}</div>
+        {[0, 1, 2, 3, 4, 5].map(w => <div key={w} role="row" className="cal-r">{days.slice(w * 7, w * 7 + 7).map(d => {
           const list = byDay.get(d) ?? [], busy = [...(meets.get(d) ?? []), ...(on.get(d) ?? []).map(e => ({ id: e.id, text: `${e.day ? '' : clock(e.start) + ' '}${e.title}`, title: `${e.cal}${e.where ? `, ${e.where}` : ''}`, go: undefined }))], room = Math.max(1, 3 - Math.min(2, busy.length))
           return (
             <div key={d} role="gridcell" className={'cal-c' + (d.slice(0, 7) !== month ? ' out' : '') + (d === today ? ' today' : '')}
@@ -56,7 +56,7 @@ export function CalendarView({ spaceId }: { spaceId: ID }) {
               )}
             </div>
           )
-        })}
+        })}</div>)}
       </div>
     </div>
   )

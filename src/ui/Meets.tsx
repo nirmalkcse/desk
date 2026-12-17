@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { addThing, deleteThing, thingsOf, undo, uid, updateThing, useAppState } from '../lib/store'
 import { getAuth } from '../lib/auth'
 import { everyone, meetOf, questions, standing, type Question } from '../lib/meet'
-import { membersOf, roleOf, useSync } from '../lib/sync'
+import { canEdit, membersOf, useSync } from '../lib/sync'
 import type { ID, Thing } from '../lib/types'
 import { feel } from '../lib/feel'
 import { HoldButton, Icon } from './bits'
@@ -33,7 +33,7 @@ function Asked({ t, q, can }: { t: Thing; q: Question; can: boolean }) {
   )
 }
 function Meeting({ t }: { t: Thing }) {
-  useSync(); const s = useAppState(), d = meetOf(t), st = standing(d), qs = questions(d), me = getAuth()?.user.id, [open, setOpen] = useState(() => !d.off && (!st.all || qs.some(q => me && q.waiting.includes(me)))), can = roleOf(t.spaceId!) !== 'viewer', room = s.spaces.find(x => x.id === t.spaceId)?.roomId, near = d.at && Math.abs(d.at - Date.now()) < 3600_000
+  useSync(); const s = useAppState(), d = meetOf(t), st = standing(d), qs = questions(d), me = getAuth()?.user.id, [open, setOpen] = useState(() => !d.off && (!st.all || qs.some(q => me && q.waiting.includes(me)))), can = canEdit(t.spaceId!), room = s.spaces.find(x => x.id === t.spaceId)?.roomId, near = d.at && Math.abs(d.at - Date.now()) < 3600_000
   const n = everyone(t).length, says = d.off ? 'Called off' : !st.all ? 'Add what needs deciding' : st.done ? 'Nothing left to talk about' : st.left < st.all ? `${st.left} of ${st.all} left. ${st.minutes} minutes should do` : st.ready ? `${st.ready} ready to settle` : `${st.all} ${st.all === 1 ? 'question' : 'questions'}`
   return (
     <article className={'goal meet' + (st.done && !d.off ? ' free' : '') + (d.off ? ' off' : '')}>

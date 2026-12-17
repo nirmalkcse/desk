@@ -19,7 +19,7 @@ import { Code, GoalPick, RepeatPick, saysRepeat, WaitPick, Waits, WrittenIn } fr
 import { isBlocked } from './look'
 import { ApprovePick, ApproveSlip, awaiting } from './Approve'
 import { Breakdown, Sparkle } from './ai'
-import { loadMembers, membersOf, roleOf, syncOf, useSync } from '../lib/sync'
+import { canSay, loadMembers, membersOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
 
@@ -31,11 +31,11 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const originOf = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)].find(el => el.offsetParent !== null && !el.closest('.lift'))
 
 /** A pill that opens a small popover right under itself. */
-function Pill({ label, icon, children, tone, empty, open, setOpen, name }: { label: ReactNode; icon?: ReactNode; children: ReactNode; tone?: string; empty?: boolean; name: string; open: string | null; setOpen: (v: string | null) => void }) {
+function Pill({ label, icon, children, tone, empty, open, setOpen, name, aria }: { aria?: string; label: ReactNode; icon?: ReactNode; children: ReactNode; tone?: string; empty?: boolean; name: string; open: string | null; setOpen: (v: string | null) => void }) {
   const on = open === name
   return (
     <span className="pill-wrap">
-      <button type="button" className={'pill' + (empty ? ' add' : '') + (on ? ' on' : '')} style={tone ? { color: tone } : undefined} aria-expanded={on} onClick={() => setOpen(on ? null : name)}>
+      <button type="button" className={'pill' + (empty ? ' add' : '') + (on ? ' on' : '')} style={tone ? { color: tone } : undefined} aria-expanded={on} aria-label={aria} onClick={() => setOpen(on ? null : name)}>
         {icon}{label}
       </button>
       {on && <div className="pop" role="dialog" aria-label={name} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(null) } }}>{children}</div>}
@@ -244,7 +244,7 @@ export function CardSheet({ id }: { id: string }) {
             {c.points == null && open === 'points' && <Pill name="points" {...P} empty label="Points"><PointsPick c={c} done={done} /></Pill>}
             {!c.priority && open === 'priority' && <Pill name="priority" {...P} empty label="Priority"><PriorityPick c={c} done={done} /></Pill>}
             {!sprint && open === 'sprint' && <Pill name="sprint" {...P} empty label="Sprint"><SprintPick c={c} done={done} /></Pill>}
-            <Pill name="add" {...P} empty label={<><Icon n="plus" s={14} />{add.length ? '' : 'More'}</>}>
+            <Pill name="add" aria={add.length ? 'More' : undefined} {...P} empty label={<><Icon n="plus" s={14} />{add.length ? '' : 'More'}</>}>
               <div className="pick list">
                 {add.map(([l, f]) => <button key={l} onClick={f}>{l}</button>)}
                 {!extra.ai && <button onClick={() => { setExtra({ ...extra, ai: true }); setOpen(null) }}><Sparkle />Break into steps</button>}
@@ -296,7 +296,7 @@ function Talk({ card, spaceId }: { card: string; spaceId: string }) {
   // Typing "@an" offers people whose name starts that way.
   const at = /(?:^|\s)@([\p{L}\p{N}' -]{0,30})$/u.exec(v), names = at ? membersOf(spaceId).filter(m => m.id !== me.id && m.name.toLowerCase().startsWith(at[1].toLowerCase()) && m.name.toLowerCase() !== at[1].trim().toLowerCase()).slice(0, 6) : []
   const put = (n: string) => { setV(v.slice(0, v.length - at![1].length) + n + ' '); box.current?.focus() }
-  const list = sy.talk(card), canWrite = roleOf(spaceId) !== 'viewer'
+  const list = sy.talk(card), canWrite = canSay(spaceId)
   if (!list.length && !canWrite) return null
   return (
     <section className="talk" aria-label="Comments">

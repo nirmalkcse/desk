@@ -18,12 +18,14 @@
     "restore": "tsx server/tools.ts restore",
     "check": "npm run typecheck && npm test && vite build",
     "check:crash": "tsx server/crash-check.ts",
+    "check:servers": "tsx tests/servers.mts",
     "check:browser": "node tests/run.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@node-saml/node-saml": "^5.2.0",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
     "@tauri-apps/api": "^2.13.0",
@@ -67,6 +69,8 @@
     "@types/three": "^0.171.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
+    "embedded-postgres": "^18.7.0-beta.19",
     "fake-indexeddb": "^6.2.9",
     "livekit-server-sdk": "^2.20.2",
     "playwright-core": "^1.66.0",
@@ -75,7 +79,8 @@
     "typescript": "^5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "ws": "^8.23.3"
+    "ws": "^8.23.3",
+    "y-websocket": "^3.1.0"
   },
   "license": "Apache-2.0"
 }

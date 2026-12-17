@@ -1,0 +1,9 @@
+# Gets and renews certificates by itself. Desk's live connections pass straight through.
+{$DESK_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy desk:8787
+}
+# Only answers when big calls are turned on (see setup.sh).
+{$CALLS_SITE} {
+	reverse_proxy livekit:7880
+}

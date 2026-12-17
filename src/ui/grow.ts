@@ -5,7 +5,7 @@
 export function growDialogsFromTouch(root: HTMLElement) {
   let from: DOMRect | null = null
   const down = (e: PointerEvent) => {
-    const el = (e.target as Element | null)?.closest('button, a, [role=button], .card, .row')
+    const el = (e.target as Element | null)?.closest('button, a, [role=button], [data-card-id], .card, .row')
     from = el ? el.getBoundingClientRect() : null
   }
   addEventListener('pointerdown', down, true)

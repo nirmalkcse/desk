@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
 import { AskPage, FormPage } from './Forms'
 import { ConnectPage } from './Connect'
+import { StatusPage } from './Status'
 import { InboxPage } from './Post'
 import { Timeline } from './Timeline'
 import { Overview } from './Overview'
@@ -162,7 +163,7 @@ export function App() {
 
   const view: View = space && viewsFor(s, space.id).includes(s.prefs.views[space.id] ?? 'board') ? s.prefs.views[space.id] ?? 'board' : 'board'
   return (
-    <div className={'app' + (/^(form|ask)-/.test(route) ? ' bare' : '')}>
+    <div className={'app' + (/^(form-|ask-|status$)/.test(route) ? ' bare' : '')}>
       <main className="main">
         {space && <header className="top"><SpaceHeader id={space.id} /></header>}
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
@@ -182,6 +183,7 @@ export function App() {
           {route === 'inbox' && <InboxPage />}
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
+          {route === 'status' && <StatusPage />}
           {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}
           {route.startsWith('form-') && <FormPage id={route.slice(5)} />}
           {route.startsWith('ask-') && <AskPage token={route.slice(4)} />}
