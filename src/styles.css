@@ -1409,3 +1409,13 @@ html:has(.mu-float.on) .callmini{right:392px}
 .tv .gliding td{border-color:transparent}
 .landed{animation:landed 1.3s var(--out)}
 @keyframes landed{0%,25%{background:color-mix(in srgb,var(--sage) 16%,transparent)}100%{background:transparent}}
+
+/* ── The logo (Logo.tsx): a clear desk with one thing on it ── */
+:root{--note:light-dark(#f5cf52,#e8ad2e);--note-back:light-dark(#fff0bd,#fbdc8a)}
+.logo{display:block;overflow:visible}.lg-desk{fill:var(--ink)}.lg-note{fill:var(--note);transform-box:fill-box;transform-origin:50% 0;transition:transform .6s var(--spring)}.lg-back{fill:var(--note-back)}
+.brand{display:grid;place-items:center;width:50px;height:44px;flex:none;margin-bottom:10px;border-radius:14px}
+/* reach for it and the note straightens up, as if you'd nudged it */
+.brand:hover .lg-note{transform:rotate(6deg)}
+@media(max-height:720px){.brand{display:none}} /* short window: the places matter more */
+.acct>.logo{margin:2px 0 16px}
+@media(prefers-reduced-motion:reduce){.lg-note{transition:none}}

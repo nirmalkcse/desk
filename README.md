@@ -1,4 +1,4 @@
-# Desk
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-on-dark.svg"><img src="brand/wordmark.svg" alt="Desk" height="56"></picture>
 
 A calm task tracker: a personal desk, project spaces with boards and lists, and (next phase) live rooms.
 Built from the product plan. **Phase 1** (the desk), **Phase 2** (live rooms), **Phase 3** (agile toolkit, more views, whiteboard) **Phase 4** (desktop apps, AI assist, import and export) and **shared spaces with accounts** are done.
@@ -193,6 +193,11 @@ Without credentials, AI buttons explain that AI isn't set up.
 
 Every write goes through a small named action (`addCard`, `moveCard`, `toggleDone`…), so adding the
 sync engine replaces the storage layer without touching components.
+
+## Logo
+
+A clear desk with one thing on it: the D is the desk, and the space inside it is a sticky note. Files and rules are in
+[`brand/`](brand/README.md); in the app it's `src/ui/Logo.tsx`. `node tools/logo/render.cjs` makes the PNG icons again.
 
 ## Rendered art
 

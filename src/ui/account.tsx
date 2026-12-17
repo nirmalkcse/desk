@@ -5,6 +5,7 @@ import { initials } from '../rooms/me'
 import { useAppState } from '../lib/store'
 import { Icon, lab, shake } from './bits'
 import { setUI, toast } from './ui'
+import { Wordmark } from './Logo'
 import { go } from './route'
 
 export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
@@ -30,6 +31,7 @@ export function AccountForm({ why, onDone }: { why?: string; onDone?: () => void
   }
   return (
     <form ref={box} className="acct" onSubmit={e => { e.preventDefault(); submit() }}>
+      <Wordmark height={25} />
       <h2>{mode === 'up' ? 'Create your account' : 'Welcome back'}</h2>
       {why && <p className="sub" style={{ margin: '-4px 0 14px' }}>{why}</p>}
       {mode === 'up' && <input className="input" autoFocus placeholder="Your name" aria-label="Your name" autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}

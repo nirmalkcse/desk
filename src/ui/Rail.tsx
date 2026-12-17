@@ -16,6 +16,7 @@ import { kindOf } from '../lib/kinds'
 import { toast } from './ui'
 import { feel, pulse } from '../lib/feel'
 import { Lamp } from './Lamp'
+import { Mark } from './Logo'
 
 type Peek = { key: string; top: number }
 
@@ -63,6 +64,7 @@ export function Rail({ route }: { route: string }) {
     <nav className="rail" aria-label="Places" ref={rail} onPointerLeave={hide} onPointerEnter={keep} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hide() }}>
       <span className={'rail-light' + (light ? ' on' : '')} style={light ? { '--y': `${light.top}px`, '--h': `${light.h}px` } as CSSProperties : undefined} aria-hidden="true" />
       <div className="rail-deck">
+        <a className="brand" href="#desk" aria-label="Desk, home" onClick={() => feel('tap')}><Mark size={27} /></a>
         {key({ k: "desk", href: "#desk", label: "Desk", kind: "desk", color: PAGE_COLOR.desk })}
         {key({ k: "logbook", href: "#logbook", label: "Logbook", kind: "logbook", color: PAGE_COLOR.logbook })}
         <i className="rail-rule" />
