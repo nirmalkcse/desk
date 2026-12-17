@@ -14,6 +14,10 @@ import { CalendarView, TableView } from './more'
 import { AiDialog } from './ai'
 import { ImportExport } from './ImportExport'
 import { AccountDialog, JoinPage, ShareDialog, SpacePresence } from './account'
+import { CallBar, SpaceCall } from '../rooms/CallBar'
+import { FloatingPlayer } from '../rooms/Music'
+import { flipLamp, isDark } from './daylight'
+import { NotesHand, StuckNotes } from './notes'
 import { Icon } from './bits'
 import { closeCard, dismiss, getUI, setUI, toast, useUI } from './ui'
 import { go, useRoute } from './route'
@@ -60,6 +64,7 @@ function useGlobalKeys(wave: () => void) {
         if (key === 'd') return go('desk')
         if (key === 'l') return go('logbook')
       }
+      if (key === 'l') { flipLamp(); return }
       if (key === 'g') { g = Date.now(); return }
       if (key === 'n' || key === 'c') { e.preventDefault(); dispatchEvent(new Event('desk:quickadd')) }
       if (key === '?') setUI({ keys: true })
@@ -97,6 +102,7 @@ function SpaceHeader({ id }: { id: string }) {
       <button className={'btn' + (team ? ' on-t' : ' ghost')} aria-pressed={team} title="Points, priority, backlog, sprints and insights"
         onClick={() => { setSpaceMode(id, team ? 'simple' : 'team'); toast(team ? 'Team tools off' : 'Team tools on', undo) }}>Team tools</button>
       {sp.shared && <SpacePresence id={id} />}
+      <SpaceCall id={id} />
       <button className="btn" onClick={() => setUI({ share: id })}><Icon n="space" s={15} />{sp.shared ? 'People' : 'Share'}</button>
       <button className="btn" onClick={() => {
         let rid = sp.roomId
@@ -137,6 +143,8 @@ export function App() {
     const r = document.documentElement
     if (s.prefs.theme === 'system') delete r.dataset.theme
     else r.dataset.theme = s.prefs.theme
+    // The browser's own bar matches.
+    document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach(m => { m.content = s.prefs.theme === 'system' ? (m.media.includes('dark') ? '#131211' : '#f8f7f4') : isDark() ? '#131211' : '#f8f7f4' })
   }, [s.prefs.theme])
 
   const view: View = space && viewsFor(s, space.id).includes(s.prefs.views[space.id] ?? 'board') ? s.prefs.views[space.id] ?? 'board' : 'board'
@@ -160,6 +168,7 @@ export function App() {
           {route === 'drawer' && <Drawer />}
           {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
           {route.startsWith('room-') && <Suspense fallback={<div className="calm">Opening the room…</div>}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
+          <StuckNotes route={route} />
         </div>
       </main>
       {ui.card && <CardSheet key={ui.card} id={ui.card} />}
@@ -170,6 +179,9 @@ export function App() {
       {ui.account && <AccountDialog />}
       {ui.share && <ShareDialog id={ui.share} />}
       <Rail route={route} />
+      <CallBar route={route} />
+      <FloatingPlayer />
+      <NotesHand route={route} />
       <Dock route={route} />
       <div className="toasts" aria-live="polite" style={{ '--n': ui.toasts.length } as CSSProperties}>
         {ui.toasts.map((t, i) => (
@@ -190,7 +202,7 @@ export function App() {
 function Shortcuts() {
   const rows: [string, string[]][] = [
     ['Search or run a command', ['⌘', 'K']], ['New card', ['N']], ['Undo / redo', ['⌘', 'Z']], ['Go to My desk', ['G', 'D']],
-    ['Go to Logbook', ['G', 'L']], ['Open a focused card', ['Enter']], ['Pick up and move a card', ['Space', '↑↓←→']], ['Close the top layer', ['Esc']],
+    ['Go to Logbook', ['G', 'L']], ['Open a focused card', ['Enter']], ['Pick up and move a card', ['Space', '↑↓←→']], ['In a call: mute, or hold to talk', ['M']], ['Lamp on or off: light or dark', ['L']], ['Close the top layer', ['Esc']],
   ]
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) setUI({ keys: false }) }}>

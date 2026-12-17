@@ -15,6 +15,7 @@ import { Glyph, PAGE_COLOR, type GlyphKind } from './Glyph'
 import { kindOf } from '../lib/kinds'
 import { toast } from './ui'
 import { feel, pulse } from '../lib/feel'
+import { Lamp } from './Lamp'
 
 type Peek = { key: string; top: number }
 
@@ -69,6 +70,7 @@ export function Rail({ route }: { route: string }) {
         {key({ k: "new", label: "New space", kind: "new", onClick: () => { const el = document.querySelector<HTMLElement>('.rail .rk:has(.rk-new)'); if (el) { window.clearTimeout(timer.current); const r = el.getBoundingClientRect(); setPeek({ key: 'new', top: r.top + r.height / 2 }) } } })}
       </div>
       <div className="rail-foot">
+        <Lamp />
         {key({ k: "rooms", href: s.rooms[0] ? `#room-${s.rooms[0].id}` : undefined, label: "Rooms", kind: "rooms", color: PAGE_COLOR.rooms, onClick: () => { const id = newRoomId(); rememberRoom(id, 'Study room'); go(`room-${id}`) } })}
         {key({ k: "drawer", href: "#drawer", label: "Drawer", kind: "drawer", color: PAGE_COLOR.drawer })}
       </div>

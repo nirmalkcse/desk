@@ -82,7 +82,7 @@ function ColumnBox({ col, ids }: { col: Column; ids: ID[] }) {
   const { setNodeRef, isOver } = useDroppable({ id: col.id })
   const total = cardsIn(useAppState(), col.id).length
   return (
-    <section className="col" aria-label={col.name}>
+    <section className="col" aria-label={col.name} data-drop={`col:${col.id}`}>
       <ColumnHead col={col} count={ids.length} total={total} />
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className={'col-list' + (isOver ? ' over' : '')}>

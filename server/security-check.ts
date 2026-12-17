@@ -16,7 +16,7 @@ const call = async (path: string, method = 'GET', body?: unknown, token?: string
 const run = Date.now().toString(36)
 const user = async (n: string) => (await call('auth/signup', 'POST', { name: n, email: `${n}+${run}@example.com`, password: 'long enough pw' })).body.token as string
 const wsOpen = (id: string, token?: string) => new Promise<WebSocket | null>(res => {
-  const ws = new WebSocket(`ws://localhost:8787/yjs/space-${id}${token ? `?token=${token}` : ''}`)
+  const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/space-${id}${token ? `?token=${token}` : ''}`)
   ws.on('open', () => res(ws)); ws.on('error', () => res(null)); ws.on('unexpected-response', () => res(null))
 })
 
@@ -59,6 +59,30 @@ ok(`viewer edit was dropped by the server (${got})`, got === 'Real name|absent')
 
 const meOwner = (await call('me', 'GET', undefined, owner)).body.user.id
 ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`, 'DELETE', undefined, owner)).status === 409)
+
+// Call set-up goes to one person, and only from an id the sender holds.
+{
+  const room = `sec${run}room`
+  const join = (cid: number) => new Promise<{ ws: WebSocket; got: string[] }>(res => {
+    const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/${room}`), got: string[] = []
+    ws.binaryType = 'arraybuffer'
+    ws.on('message', (m: ArrayBuffer) => { const de = dec.createDecoder(new Uint8Array(m)); if (dec.readVarUint(de) === 2) { dec.readVarUint(de); got.push(`${dec.readVarUint(de)}:${dec.readVarString(de)}`) } })
+    ws.on('open', () => {
+      const a = enc.createEncoder(), u = enc.createEncoder() // say hello, so the server knows this id is ours
+      enc.writeVarUint(u, 1); enc.writeVarUint(u, cid); enc.writeVarUint(u, 1); enc.writeVarString(u, JSON.stringify({ user: { id: `u${cid}` } }))
+      enc.writeVarUint(a, 1); enc.writeVarUint8Array(a, enc.toUint8Array(u)); ws.send(enc.toUint8Array(a)); res({ ws, got })
+    })
+  })
+  const signal = (from: number, to: number, text: string) => { const x = enc.createEncoder(); enc.writeVarUint(x, 2); enc.writeVarUint(x, to); enc.writeVarUint(x, from); enc.writeVarString(x, text); return enc.toUint8Array(x) }
+  const a = await join(11), b = await join(22), c = await join(33)
+  await new Promise(r => setTimeout(r, 200))
+  a.ws.send(signal(11, 22, 'hello')); c.ws.send(signal(11, 22, 'forged')); a.ws.send(signal(11, 22, 'x'.repeat(70_000)))
+  await new Promise(r => setTimeout(r, 300))
+  ok('call set-up reaches only the person it is for', b.got.includes('11:hello') && c.got.length === 0)
+  ok('call set-up sent under someone else’s id is dropped', !b.got.some(x => x.includes('forged')))
+  ok('oversized call messages are dropped', b.got.length === 1)
+  for (const x of [a, b, c]) x.ws.close()
+}
 
 const db = new DatabaseSync(process.env.DB_PATH ?? 'data/desk.db', { readOnly: true })
 const pass = (db.prepare('SELECT pass FROM users LIMIT 1').get() as { pass: string }).pass

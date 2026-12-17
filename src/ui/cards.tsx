@@ -4,7 +4,7 @@ import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
 import { toggleDone, undo, getState, cardsIn } from '../lib/store'
 import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
-import { membersOf } from '../lib/sync'
+import { commentsIn, membersOf, syncOf, useSync } from '../lib/sync'
 import { initials } from '../rooms/me'
 
 export function Due({ c }: { c: Card }) {
@@ -40,12 +40,27 @@ export function finish(c: Card) {
   toast(!c.spaceId && !inboxLeft ? 'Inbox zero. Paper plane away ✈' : 'Done', undo)
 }
 
+/** On a shared board: who has this card open, and how many comments it has. */
+function CardLive({ c }: { c: Card }) {
+  useSync()
+  const sy = c.spaceId ? syncOf(c.spaceId) : undefined
+  if (!sy) return null
+  const who = sy.on(c.id), n = commentsIn(sy.conn.doc, c.id).length
+  return (
+    <>
+      {n > 0 && <span className="card-talk num" title={`${n} ${n === 1 ? 'comment' : 'comments'}`}><Icon n="chat" s={13} />{n}</span>}
+      {who.length > 0 && <span className="card-who" style={{ '--c': lab(who[0].color) } as React.CSSProperties}>{who.slice(0, 3).map(u => <span key={u.id} className="av mini" title={`${u.name} has this open`} style={{ background: lab(u.color) }}>{initials(u.name)}</span>)}</span>}
+    </>
+  )
+}
+
 export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: Card; lift?: boolean; ghost?: boolean; i?: number }) {
   return (
     <div data-card-id={lift ? undefined : c.id} className={'card' + (c.doneAt ? ' done' : '') + (lift ? ' lifting' : '') + (ghost ? ' ghost' : '') + (!c.doneAt && Date.now() - c.updatedAt > 5 * 86400_000 ? ' aged' : '')} style={{ '--i': i } as React.CSSProperties}>
       <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
       <div className="t">{c.title || 'Untitled'}</div>
       <Meta c={c} />
+      {!lift && c.spaceId && <CardLive c={c} />}
       {c.lucky && <span className="lucky" title="Made at 11:11">★</span>}
     </div>
   )

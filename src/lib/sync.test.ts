@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as Y from 'yjs'
 import * as S from './store'
-import { mergeSnapshot, pushChanges, snapshot } from './sync'
+import { commentsIn, mergeSnapshot, pushChanges, removeComment, snapshot, writeComment } from './sync'
 
 beforeEach(() => S._reset(S.emptyState()))
 
@@ -75,5 +75,21 @@ describe('shared space sync', () => {
     pushChanges(doc, sp, S.emptyState(), S.getState())
     const merged = mergeSnapshot(S.getState(), sp, snapshot(doc))
     expect(merged.cards).toBe(S.getState().cards)
+  })
+})
+
+describe('card comments', () => {
+  const al = { id: 'a', name: 'Al', color: 1 }, bo = { id: 'b', name: 'Bo', color: 2 }
+  it('keeps both when two people comment while offline', () => {
+    const a = new Y.Doc(), b = new Y.Doc()
+    writeComment(a, 'c1', al, 'First', 1); writeComment(b, 'c1', bo, ' Second ', 2); writeComment(b, 'c2', bo, 'Elsewhere', 3)
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b)); Y.applyUpdate(b, Y.encodeStateAsUpdate(a))
+    for (const d of [a, b]) expect(commentsIn(d, 'c1').map(c => [c.name, c.text])).toEqual([['Al', 'First'], ['Bo', 'Second']])
+  })
+  it('ignores empty comments and removes one', () => {
+    const d = new Y.Doc()
+    writeComment(d, 'c', al, '   '); expect(commentsIn(d, 'c')).toHaveLength(0)
+    writeComment(d, 'c', al, 'x'); removeComment(d, commentsIn(d, 'c')[0].id)
+    expect(commentsIn(d, 'c')).toHaveLength(0)
   })
 })

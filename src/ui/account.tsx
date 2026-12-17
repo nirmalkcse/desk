@@ -174,7 +174,7 @@ export function SpacePresence({ id }: { id: string }) {
     <span className="presence">
       {others.slice(0, 4).map(u => <Avatar key={u.id} u={u} ring />)}
       {others.length > 4 && <span className="more">+{others.length - 4}</span>}
-      <span className={'live-dot ' + st} title={st === 'online' ? 'Synced' : 'Offline. Changes are saved here and will sync when you reconnect.'} />
+      {st !== 'online' && <span className="sub" role="status" style={{ margin: 0 }} title="Changes are saved here and will sync when you reconnect.">{st === 'offline' ? 'Offline' : 'Reconnecting…'}</span>}
       {roleOf(id) === 'viewer' && <span className="badge">View only</span>}
     </span>
   )

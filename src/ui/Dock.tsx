@@ -19,6 +19,7 @@ import { buildItems } from './CommandMenu'
 import { setUI, toast } from './ui'
 import { go } from './route'
 import { feel, pulse } from '../lib/feel'
+import { switchTheme } from './daylight'
 
 type Panel = null | 'fan' | 'me' | 'new'
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
@@ -192,7 +193,7 @@ export function Dock({ route }: { route: string }) {
             ? <button className="rise-row who" onClick={() => setUI({ account: true })}><Avatar u={auth.user} size={30} /><span><b>{auth.user.name}</b><small>{auth.user.email}</small></span></button>
             : <button className="rise-row strong" onClick={() => setUI({ account: true })}><Icon n="space" s={16} />Sign in to share spaces</button>}
           <div className="rise-seg" role="radiogroup" aria-label="Theme">
-            {(['light', 'system', 'dark'] as const).map(t => <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'on' : ''} onClick={() => setPref('theme', t)}><Icon n={t === 'light' ? 'sun' : t === 'dark' ? 'moon' : 'board'} s={15} />{t === 'system' ? 'Auto' : t[0].toUpperCase() + t.slice(1)}</button>)}
+            {(['light', 'system', 'dark'] as const).map(t => <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'on' : ''} onClick={() => { close(); switchTheme(t) }}><Icon n={t === 'light' ? 'sun' : t === 'dark' ? 'moon' : 'board'} s={15} />{t === 'system' ? 'Auto' : t[0].toUpperCase() + t.slice(1)}</button>)}
           </div>
           <label className="rise-row toggle"><span>Sounds</span><input type="checkbox" role="switch" checked={s.prefs.sound} onChange={e => setPref('sound', e.target.checked)} /></label>
           <label className="rise-row toggle"><span>Haptics on phones</span><input type="checkbox" role="switch" checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>

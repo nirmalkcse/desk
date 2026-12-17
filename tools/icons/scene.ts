@@ -50,7 +50,40 @@ const extrude = (s: THREE.Shape, depth: number, bevel = 0.03) => new THREE.Extru
 
 type Build = (col: string, hover: boolean) => THREE.Object3D
 
+/** A round glow that fades to nothing. */
+const soft = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 256
+  const x = c.getContext('2d')!, g = x.createRadialGradient(128, 128, 0, 128, 128, 128)
+  for (let i = 0; i <= 10; i++) g.addColorStop(i / 10, `rgba(255,255,255,${(Math.pow(1 - i / 10, 2.1)).toFixed(3)})`)
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c)
+}
+/** A desk lamp: enamel shade, brass arm, weighted base. Lit, it throws a warm pool on the desk. */
+const lamp = (lit: boolean): Build => (col, h) => {
+  const g = new THREE.Group(), brass = new THREE.MeshPhysicalMaterial({ color: C('#c79a4e'), metalness: 1, roughness: 0.26, clearcoat: 0.4 })
+  g.add(mesh(lathe([[0, 0], [0.43, 0], [0.45, 0.02], [0.44, 0.06], [0.36, 0.095], [0.08, 0.11], [0, 0.11]]), glaze(col), [-0.18, 0, 0]))
+  const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number) => { const d = b.clone().sub(a), m = mesh(new THREE.CylinderGeometry(r, r, d.length(), 24), brass); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m }
+  const foot = new THREE.Vector3(-0.18, 0.1, 0), elbow = new THREE.Vector3(-0.46, 0.78, 0), neck = new THREE.Vector3(0.14, 1.26 + (h ? 0.03 : 0), 0)
+  g.add(rod(foot, elbow, 0.032), rod(elbow, neck, 0.032))
+  for (const p of [foot, elbow, neck]) g.add(mesh(new THREE.SphereGeometry(0.06, 32, 24), brass, [p.x, p.y, p.z]))
+  const head = new THREE.Group(); head.position.copy(neck); head.rotation.z = h ? 0.3 : 0.42
+  const shade = [[0.07, 0.08], [0.12, 0.06], [0.16, -0.02], [0.24, -0.14], [0.35, -0.27], [0.43, -0.38], [0.435, -0.4], [0.42, -0.4], [0.33, -0.28], [0.22, -0.15], [0.13, -0.05], [0, -0.03]] as [number, number][]
+  const enamel = new THREE.MeshPhysicalMaterial({ color: C(col), roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide })
+  if (lit) { enamel.emissive = C('#ffb95e'); enamel.emissiveIntensity = 0.1 }
+  head.add(mesh(lathe(shade), enamel), mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 32), brass, [0, 0.11, 0]))
+  const bulb = mesh(new THREE.SphereGeometry(0.145, 48, 32), lit ? new THREE.MeshBasicMaterial({ color: 0xfff1cf }) : frosted(), [0, -0.27, 0]); bulb.castShadow = false
+  head.add(bulb)
+  if (lit) {
+    const l = new THREE.PointLight(0xffc268, 5, 4); l.position.set(0, -0.36, 0); head.add(l)
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: 0xffd385, transparent: true, opacity: 0.75, depthWrite: false })); halo.scale.setScalar(1.05); halo.position.y = -0.36; head.add(halo)
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.25), new THREE.MeshBasicMaterial({ map: soft(), color: 0xffcb74, transparent: true, opacity: 0.8, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0.34, 0.006, 0.06); g.add(pool)
+  }
+  g.add(head); g.rotation.y = -0.28
+  return g
+}
+
 const B: Record<string, Build> = {
+  lampoff: lamp(false),
+  lampon: lamp(true),
   desk: (col, h) => {
     const g = new THREE.Group()
     g.add(mesh(lathe([[0, 0], [0.74, 0], [0.8, 0.045], [0.78, 0.07], [0.52, 0.045], [0, 0.045]]), porcelain()))
@@ -236,7 +269,8 @@ export function render(kind: string, col: string, hover: boolean): string {
   const obj = B[kind](col, hover)
   // sit it on the ground and fit it to the frame
   const wrap = new THREE.Group(); wrap.add(obj); scene.add(wrap)
-  const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
+  // Lit or not, the lamp is the same size: light doesn't count.
+  const box = new THREE.Box3().setFromObject(kind === 'lampon' ? B.lampoff(col, hover) : obj), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
   const ZOOM: Record<string, number> = { desk: 1.32, course: 1.2, general: 1.12, finance: 1.18, inbox: 1.08, rooms: 1.06, logbook: 1.04 }
   const k = (1.35 * (ZOOM[kind] ?? 1)) / Math.max(size.x, size.y, size.z)
   wrap.scale.setScalar(k)

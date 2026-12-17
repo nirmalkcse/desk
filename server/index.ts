@@ -2,7 +2,8 @@
  * Desk server: one small Node process.
  *  - /yjs/<room>   WebSocket relay for room documents (Yjs sync + awareness), saved to disk
  *  - /api/time     server clock, so shared timers agree across devices
- *  - /api/token    LiveKit access token for voice and screen share
+ *  - /yjs also carries call set-up messages from one person to another (never stored)
+ *  - /api/call     how to join a call: through LiveKit if it's set up, otherwise browser to browser
  *  - everything else: the built app from dist/ (production)
  */
 import http from 'node:http'
@@ -17,13 +18,15 @@ import * as dec from 'lib0/decoding'
 import { AccessToken } from 'livekit-server-sdk'
 import { AiError, allow, runAi, type Task } from './ai'
 import { accountRoutes, hooks, roleIn, userFor } from './accounts'
+import { iceServers } from './ice'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const DATA = path.resolve(process.env.DATA_DIR ?? 'data/rooms')
 const DIST = path.resolve('dist')
 const LK = { url: process.env.LIVEKIT_URL ?? '', key: process.env.LIVEKIT_API_KEY ?? '', secret: process.env.LIVEKIT_API_SECRET ?? '' }
 const ROOM_ID = /^[a-z0-9-]{6,48}$/
-const MSG_SYNC = 0, MSG_AWARENESS = 1
+const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_SIGNAL = 2
+const MAX_SIGNAL = 64 * 1024
 
 fs.mkdirSync(DATA, { recursive: true })
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a)
@@ -70,7 +73,9 @@ function getRoom(id: string): Room {
     const changed = [...added, ...updated, ...removed]
     if (origin && room.conns.has(origin as WebSocket)) {
       const ids = room.conns.get(origin as WebSocket)!
-      added.forEach(id => ids.add(id)); removed.forEach(id => ids.delete(id))
+      // Someone who reconnects keeps their id: it moves to the new connection, so the old one closing can't remove them.
+      ;[...added, ...updated].forEach(id => { room.conns.forEach((other, c) => { if (c !== origin) other.delete(id) }); ids.add(id) })
+      removed.forEach(id => ids.delete(id))
     }
     const e = enc.createEncoder()
     enc.writeVarUint(e, MSG_AWARENESS)
@@ -99,6 +104,11 @@ function onConnection(ws: WebSocket, id: string) {
         if (enc.length(e) > 1) send(ws, enc.toUint8Array(e))
       } else if (type === MSG_AWARENESS) {
         aw.applyAwarenessUpdate(r.awareness, dec.readVarUint8Array(d), ws)
+      } else if (type === MSG_SIGNAL) {
+        // Call set-up, passed to one person. The sender must hold the id they write from; anything else is dropped.
+        const to = dec.readVarUint(d), from = dec.readVarUint(d)
+        if ((data as ArrayBuffer).byteLength > MAX_SIGNAL || !r.conns.get(ws)?.has(from)) return
+        for (const [c, ids] of r.conns) if (ids.has(to)) { send(c, new Uint8Array(data)); break }
       }
     } catch (err) {
       log('bad message', id, (err as Error).message)
@@ -128,7 +138,7 @@ function onConnection(ws: WebSocket, id: string) {
   }
 }
 
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp' }
 
 function json(res: http.ServerResponse, code: number, body: unknown) {
   res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -157,13 +167,13 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/api/time') return json(res, 200, { now: Date.now() })
     if (await accountRoutes(req, res, url, () => readBody(req) as Promise<any>)) return
-    if (url.pathname === '/api/token' && req.method === 'POST') {
-      if (!LK.url || !LK.key || !LK.secret) return json(res, 503, { error: 'voice-off' })
+    if (url.pathname === '/api/call' && req.method === 'POST') {
       const b = await readBody(req) as { room?: string; identity?: string; name?: string }
       if (!b.room || !ROOM_ID.test(b.room) || !b.identity || b.identity.length > 64) return json(res, 400, { error: 'bad-request' })
+      if (!LK.url || !LK.key || !LK.secret) return json(res, 200, { mode: 'direct', iceServers: iceServers() })
       const at = new AccessToken(LK.key, LK.secret, { identity: b.identity, name: String(b.name ?? '').slice(0, 40), ttl: '6h' })
       at.addGrant({ room: b.room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true })
-      return json(res, 200, { url: LK.url, token: await at.toJwt() })
+      return json(res, 200, { mode: 'livekit', url: LK.url, token: await at.toJwt() })
     }
     if (url.pathname === '/api/ai' && req.method === 'POST') {
       const b = await readBody(req) as { task?: Task; input?: unknown }
@@ -213,4 +223,4 @@ server.on('upgrade', (req, socket, head) => {
 
 const shutdown = () => { rooms.forEach(save); process.exit(0) }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
-server.listen(PORT, () => log(`Desk server on :${PORT}${LK.url ? ` · voice via ${LK.url}` : ' · voice off (set LIVEKIT_*)'}`))
+server.listen(PORT, () => log(`Desk server on :${PORT}${LK.url ? ` · voice via ${LK.url}` : ' · calls go browser to browser'}`))

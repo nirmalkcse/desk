@@ -12,7 +12,8 @@ import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
 import { closeCard, setUI, toast, useUI } from './ui'
 import { POINTS, PRIORITY } from './agile'
 import { Breakdown, Sparkle } from './ai'
-import { loadMembers, membersOf, useSync } from '../lib/sync'
+import { commentsIn, loadMembers, membersOf, removeComment, roleOf, syncOf, useSync, writeComment } from '../lib/sync'
+import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
 
 const said: Record<LogEvent['kind'], (t: string) => string> = {
@@ -111,6 +112,9 @@ export function CardSheet({ id }: { id: string }) {
   const shared = !!c?.spaceId && !!s.spaces.find(x => x.id === c.spaceId)?.shared
   useEffect(() => { if (shared && c?.spaceId) loadMembers(c.spaceId) }, [shared, c?.spaceId])
 
+  // On a shared board, the others see you have this card open.
+  useEffect(() => { const sy = shared && c?.spaceId ? syncOf(c.spaceId) : undefined; sy?.look(id); return () => sy?.look(null) }, [id, shared, c?.spaceId])
+
   // Pick up: grow from the card's own spot into the sheet.
   useLayoutEffect(() => {
     const el = paper.current!
@@ -160,6 +164,7 @@ export function CardSheet({ id }: { id: string }) {
   const events = s.events.filter(e => e.cardId === id).slice(-12).reverse()
   const late = c.due && !c.doneAt && c.due < todayKey()
   const line = (e: LogEvent) => `${nameOf(e.by) ? nameOf(e.by) + ' · ' : ''}${e.kind === 'assign' ? (e.text ? `Assigned to ${nameOf(e.text) ?? 'a member'}` : 'Unassigned') : said[e.kind](e.text)} · ${ago(e.at)}`
+  const here = shared ? syncOf(c.spaceId!)?.on(id) ?? [] : []
   const done = () => setOpen(null)
   const P = { open, setOpen }
   const showSteps = c.checklist.length > 0 || extra.steps
@@ -184,6 +189,7 @@ export function CardSheet({ id }: { id: string }) {
               <Where c={c} done={done} />
             </Pill>
             <span className="grow" />
+            {here.length > 0 && <span className="here-now">{here.map(u => <span key={u.id} className="av mini" style={{ background: lab(u.color) }}>{initials(u.name)}</span>)}{here.length === 1 ? `${here[0].name.split(' ')[0]} is here` : `${here.length} here`}</span>}
             <button className="icon" aria-label="Archive card" title="Archive" onClick={() => { archiveCard(c.id); setUI({ card: null, cardClosing: false }); toast('Archived', undo) }}><Icon n="archive" s={17} /></button>
             <button className="icon" aria-label="Put the card down" title="Close (Esc)" onClick={closeCard}><Icon n="x" s={17} /></button>
           </div>
@@ -231,6 +237,8 @@ export function CardSheet({ id }: { id: string }) {
             <textarea ref={notes} className="paper-notes" value={c.notes} placeholder="Notes" aria-label="Notes" onChange={e => updateCard(c.id, { notes: e.target.value })} />
           )}
 
+          {shared && <Talk card={id} spaceId={c.spaceId!} />}
+
           <div className="lift-foot">
             <button className="linkish quiet" aria-expanded={hist} onClick={() => setHist(!hist)}>
               {events[0] ? line(events[0]) : `Created ${ago(c.createdAt)}`}{events.length > 1 ? (hist ? ' · less' : ` · ${events.length - 1} more`) : ''}
@@ -240,6 +248,35 @@ export function CardSheet({ id }: { id: string }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** The conversation about a card, kept on the card. */
+function Talk({ card, spaceId }: { card: string; spaceId: string }) {
+  const sy = syncOf(spaceId), me = getAuth()?.user
+  const [v, setV] = useState('')
+  if (!sy || !me) return null
+  const doc = sy.conn.doc, list = commentsIn(doc, card), canWrite = roleOf(spaceId) !== 'viewer'
+  if (!list.length && !canWrite) return null
+  return (
+    <section className="talk" aria-label="Comments">
+      {list.map((m, i) => {
+        const same = list[i - 1]?.by === m.by && m.at - list[i - 1].at < 5 * 60_000
+        return (
+          <div key={m.id} className={'talk-m' + (same ? ' same' : '')}>
+            {same ? <span /> : <span className="av" style={{ background: lab(m.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(m.name)}</span>}
+            <div>{!same && <b>{m.name}<small>{ago(m.at)}</small></b>}<p>{m.text}</p></div>
+            {m.by === me.id && <button className="icon" aria-label="Delete comment" onClick={() => { removeComment(doc, m.id); toast('Comment deleted', () => writeComment(doc, card, me, m.text, m.at)) }}><Icon n="x" s={13} /></button>}
+          </div>
+        )
+      })}
+      {canWrite && (
+        <form className="talk-m" onSubmit={e => { e.preventDefault(); writeComment(doc, card, me, v); setV('') }}>
+          <span className="av" style={{ background: lab(me.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(me.name)}</span>
+          <input value={v} onChange={e => setV(e.target.value)} placeholder="Comment" aria-label="Write a comment" />
+        </form>
+      )}
+    </section>
   )
 }
 

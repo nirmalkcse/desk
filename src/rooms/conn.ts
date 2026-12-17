@@ -7,7 +7,7 @@ import { kvGet, kvSet } from '../lib/db'
 import { apiUrl, wsUrl } from '../lib/server'
 
 export type Status = 'connecting' | 'online' | 'offline'
-const MSG_SYNC = 0, MSG_AWARENESS = 1
+const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_SIGNAL = 2
 
 /**
  * A room's live document and presence, kept in sync with the Desk server.
@@ -28,6 +28,8 @@ export class RoomConn {
   private retry: ReturnType<typeof setTimeout> | undefined
   /** Called whenever the connection drops (e.g. access to a shared space changed). */
   onClose: (() => void) | null = null
+  /** A call set-up message from one other person (see mesh.ts). */
+  onSignal: ((from: number, data: unknown) => void) | null = null
 
   /** token: for shared spaces (members only). */
   constructor(public id: string, private token: string | null = null, autoConnect = true) {
@@ -66,7 +68,12 @@ export class RoomConn {
   now = () => Date.now() + this.offset
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
   version = () => this.v
-  private bump() { this.v++; this.subs.forEach(f => f()) }
+  bump() { this.v++; this.subs.forEach(f => f()) }
+
+  /** Send something to one person only. Lost if either side is offline; callers retry. */
+  signal(to: number, data: unknown) {
+    this.send(MSG_SIGNAL, e => { enc.writeVarUint(e, to); enc.writeVarUint(e, this.doc.clientID); enc.writeVarString(e, JSON.stringify(data)) })
+  }
 
   private async clock() {
     try {
@@ -102,10 +109,16 @@ export class RoomConn {
         this.bump()
       } else if (type === MSG_AWARENESS) {
         aw.applyAwarenessUpdate(this.awareness, dec.readVarUint8Array(d), this)
+      } else if (type === MSG_SIGNAL) {
+        dec.readVarUint(d) // to: us
+        const from = dec.readVarUint(d)
+        try { this.onSignal?.(from, JSON.parse(dec.readVarString(d))) } catch { /* not for this version */ }
       }
     }
     ws.onclose = () => {
       this.ws = null
+      // Say so before people vanish from the list, so a call in progress knows it's our connection, not them leaving.
+      if (this.status === 'online') this.status = 'connecting'
       this.onClose?.()
       // Others should stop seeing us right away; we re-announce on reconnect.
       aw.removeAwarenessStates(this.awareness, [...this.awareness.getStates().keys()].filter(k => k !== this.doc.clientID), this)

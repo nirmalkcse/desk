@@ -6,6 +6,11 @@ import { addSpace, getState, hasSample, liveSpaces, loadSample, removeSample, se
 import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { go } from './route'
+import { switchTheme } from './daylight'
+import { stuckIds, tidyUp } from './notes'
+import { getPlaces } from './paper/places'
+import { call, canShare } from '../rooms/call'
+import { askShare } from '../rooms/Stage'
 
 export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; run: () => void }
 
@@ -58,16 +63,22 @@ export function CommandMenu() {
 export function buildItems(s: State, q: string, close: () => void): Item[] {
     const t = q.trim().toLowerCase()
   const theme = s.prefs.theme
+  const inCall: Item[] = call.state !== 'on' ? [] : [
+    { group: 'Call', label: call.mic ? 'Mute' : 'Unmute', icon: call.mic ? 'micoff' : 'mic', keys: ['M'], run: () => { void call.setMic(!call.mic); close() } },
+    ...(canShare() ? [{ group: 'Call', label: call.sharing ? 'Stop sharing your screen' : 'Share your screen', icon: 'screen', run: () => { close(); if (call.sharing) call.unshare(); else askShare() } }] : []),
+    { group: 'Call', label: 'Leave the call', icon: 'hang', run: () => { call.leave(); close() } },
+  ]
   const actions: Item[] = [
     { group: 'Actions', label: 'New card', icon: 'plus', keys: ['N'], run: () => { close(); setTimeout(() => dispatchEvent(new Event('desk:quickadd')), 30) } },
     { group: 'Actions', label: t && !liveSpaces(s).some(x => x.name.toLowerCase() === t) ? `New space “${q.trim()}”` : 'New space', icon: 'space', run: () => {
       const name = q.trim() && t !== 'new space' ? q.trim().replace(/^new space\s*/i, '') : 'New space'
       const id = addSpace(name || 'New space'); go(`s-${id}`); close(); toast(`Space “${name || 'New space'}” created`, undo)
     } },
+    ...(stuckIds(s.cards, getPlaces()).length ? [{ group: 'Actions', label: 'Tidy up sticky notes', icon: 'undo', run: () => { close(); setTimeout(tidyUp, 220) } }] : []),
     { group: 'Go to', label: 'My desk', icon: 'desk', keys: ['G', 'D'], run: () => { go('desk'); close() } },
     { group: 'Go to', label: 'Logbook', icon: 'book', keys: ['G', 'L'], run: () => { go('logbook'); close() } },
     { group: 'Go to', label: 'Drawer (archive)', icon: 'drawer', run: () => { go('drawer'); close() } },
-    { group: 'Settings', label: theme === 'dark' ? 'Use light theme' : theme === 'light' ? 'Match system theme' : 'Use dark theme', icon: theme === 'dark' ? 'sun' : 'moon', run: () => { setPref('theme', theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system'); close() } },
+    { group: 'Settings', label: theme === 'dark' ? 'Use light theme' : theme === 'light' ? 'Match system theme' : 'Use dark theme', icon: theme === 'dark' ? 'sun' : 'moon', run: () => { close(); switchTheme(theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system') } },
     { group: 'Settings', label: s.prefs.sound ? 'Turn sounds off' : 'Turn sounds on', icon: 'sound', run: () => { setPref('sound', !s.prefs.sound); close(); toast(s.prefs.sound ? 'Sounds off' : 'Sounds on. Gentle ones, promise.') } },
     { group: 'AI assist', label: 'Draft my standup', icon: 'checks', run: () => setUI({ cmd: false, ai: 'standup' }) },
     { group: 'AI assist', label: 'Draft my weekly review', icon: 'book', run: () => setUI({ cmd: false, ai: 'weekly' }) },
@@ -81,7 +92,7 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
     { group: 'Actions', label: 'Redo', icon: 'undo', run: () => { close(); if (!redo()) toast('Nothing to redo') } },
   ]
   const spaces: Item[] = liveSpaces(s).map(x => ({ group: 'Spaces', label: x.name, color: x.color, kind: kindOf(x), run: () => { go(`s-${x.id}`); close() } }))
-  if (!t) return [...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
+  if (!t) return [...inCall, ...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
   const cards: Item[] = getState().cards
     .filter(c => !c.archivedAt && (match(c.title, t) || match(c.notes, t)))
     .sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || b.updatedAt - a.updatedAt)
@@ -89,7 +100,7 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
     .map(c => ({ group: 'Cards', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => { setUI({ cmd: false, card: c.id }) } }))
   const create = actions[1]
   const ask = actions.find(i => i.label.startsWith('Ask Claude'))!
-  const rest = actions.filter(i => i !== create && i !== ask && match(i.label, t))
+  const rest = [...inCall, ...actions].filter(i => i !== create && i !== ask && match(i.label, t))
   // Asking Claude and creating something new are always offered, but never ahead of what already exists.
   return [...spaces.filter(i => match(i.label, t)), ...rest, ...cards, ask, create]
 }

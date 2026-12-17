@@ -9,7 +9,7 @@ import * as Y from 'yjs'
 import { RoomConn } from '../rooms/conn'
 import { kvGet, kvSet } from './db'
 import { api, getAuth, onAuth, refreshMe, type SpaceRef } from './auth'
-import { applyRemote, emptyState, getState, liveSpaces, onChange, patchDirect } from './store'
+import { applyRemote, emptyState, getState, liveSpaces, onChange, patchDirect, uid } from './store'
 import type { ID, LogEvent, Space, State } from './types'
 
 export type Role = SpaceRef['role']
@@ -169,6 +169,14 @@ class SpaceSync {
     this.conn.awareness.getStates().forEach(s => { const u = s?.user; if (u && u.id !== me) seen.set(u.id, { ...u, role: roles.get(this.id) ?? 'viewer' }) })
     return [...seen.values()]
   }
+  /** Who else has this card open right now. */
+  on(card: ID): Member[] {
+    const me = getAuth()?.user.id, seen = new Map<string, Member>()
+    this.conn.awareness.getStates().forEach(s => { const u = s?.user; if (u && u.id !== me && s.card === card) seen.set(u.id, { ...u, role: 'viewer' }) })
+    return [...seen.values()]
+  }
+  /** Tell the others which card you have open. */
+  look(card: ID | null) { const a = this.conn.awareness; if (a.getLocalState()) a.setLocalStateField('card', card) }
   stop() { this.conn.destroy() }
 }
 
@@ -220,6 +228,20 @@ export function startSync() {
   refreshSpaces()
   setInterval(() => { if (getAuth() && document.visibilityState === 'visible') refreshSpaces() }, 60_000)
 }
+
+// ---------- comments on shared cards ----------
+
+export interface Comment { id: ID; card: ID; by: ID; name: string; color: number; text: string; at: number }
+/** Comments live only in the shared document, one entry each, so two people writing at once both keep theirs. */
+const commentMap = (doc: Y.Doc) => doc.getMap<Comment>('comments')
+export const commentsIn = (doc: Y.Doc, card: ID) => [...commentMap(doc).values()].filter(c => c.card === card).sort((a, b) => a.at - b.at)
+export function writeComment(doc: Y.Doc, card: ID, u: { id: ID; name: string; color: number }, text: string, at = Date.now()) {
+  const t = text.trim().slice(0, 2000)
+  if (!t) return
+  const c: Comment = { id: uid(), card, by: u.id, name: u.name, color: u.color, text: t, at }
+  commentMap(doc).set(c.id, c)
+}
+export const removeComment = (doc: Y.Doc, id: ID) => commentMap(doc).delete(id)
 
 // ---------- actions the UI calls ----------
 

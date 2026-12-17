@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useGlide } from './glide'
 import type { Card, ID } from '../lib/types'
 import { colsOf, cardsIn, updateCard, useAppState, addCard } from '../lib/store'
 import { addDays, dateOf, formatDue, formatTime, keyOf, todayKey, MONTHS } from '../lib/dates'
@@ -14,6 +15,8 @@ export function TableView({ spaceId }: { spaceId: ID }) {
   const team = s.spaces.find(x => x.id === spaceId)?.mode === 'team'
   const cols = colsOf(s, spaceId)
   const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: 'col', dir: 1 })
+  const box = useRef<HTMLTableElement>(null)
+  useGlide(box, useMemo(() => new Set(s.cards.filter(c => c.doneAt).map(c => c.id)), [s.cards]))
   const rows = cols.flatMap((col, ci) => cardsIn(s, col.id).map((c, i) => ({ c, col: col.name, ci, i })))
   const val = (r: typeof rows[number]): string | number => {
     switch (sort.k) {
@@ -33,7 +36,7 @@ export function TableView({ spaceId }: { spaceId: ID }) {
   return (
     <div className="page wide">
       <div className="scroll">
-        <table className="tv">
+        <table className="tv glides" ref={box}>
           <thead><tr><th style={{ width: 40 }}><span className="sr">Done</span></th>{th('title', 'Card')}{th('col', 'Column')}{th('due', 'Due')}{team && th('priority', 'Priority')}{team && th('points', 'Points')}<th>Labels</th></tr></thead>
           <tbody>
             {rows.map(({ c, col }) => (

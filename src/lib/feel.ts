@@ -8,9 +8,9 @@
  */
 import { getState } from './store'
 
-export type Feel = 'tap' | 'success' | 'drop' | 'warn' | 'heavy' | 'chime'
+export type Feel = 'tap' | 'success' | 'drop' | 'warn' | 'heavy' | 'chime' | 'peel' | 'stick' | 'pen' | 'lamp'
 
-const PATTERN: Record<Feel, number | number[]> = { tap: 8, success: [10, 40, 18], drop: 12, warn: [22, 50, 22], heavy: 28, chime: [14, 80, 14] }
+const PATTERN: Record<Feel, number | number[]> = { tap: 8, success: [10, 40, 18], drop: 12, warn: [22, 50, 22], heavy: 28, chime: [14, 80, 14], peel: 10, stick: [6, 24, 14], pen: 6, lamp: [12, 60, 8] }
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
 const isIOS = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent)
 
@@ -43,7 +43,24 @@ function tone(freqs: number[], dur: number, gain: number, type: OscillatorType =
     })
   } catch { /* no audio */ }
 }
+/** Paper and pen are mostly noise: a hiss, shaped. `sweep` moves its colour from one pitch to another. */
+function rustle(dur: number, gain: number, sweep: [number, number], rough = 0) {
+  try {
+    ctx ??= new AudioContext()
+    const t = ctx.currentTime, n = Math.ceil(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (rough ? 0.45 + 0.55 * Math.abs(Math.sin((i / ctx.sampleRate) * rough)) : 1)
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
+    s.buffer = b; f.type = 'bandpass'; f.Q.value = 0.8
+    f.frequency.setValueAtTime(sweep[0], t); f.frequency.exponentialRampToValueAtTime(sweep[1], t + dur)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + dur * 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    s.connect(f).connect(g).connect(ctx.destination); s.start(t)
+  } catch { /* no audio */ }
+}
 const SOUND: Partial<Record<Feel, () => void>> = {
+  peel: () => rustle(0.2, 0.07, [1400, 5200], 190),
+  stick: () => { rustle(0.07, 0.09, [2400, 700]); tone([150], 0.07, 0.04, 'sine') },
+  lamp: () => { rustle(0.03, 0.12, [2600, 900]); setTimeout(() => rustle(0.02, 0.07, [1800, 800]), 70) },
+  pen: () => rustle(0.42, 0.035, [3600, 4600], 46),
   success: () => tone([1650, 2200], 0.06, 0.03, 'triangle'),
   drop: () => tone([520], 0.05, 0.025, 'triangle'),
   warn: () => tone([220], 0.12, 0.04, 'triangle'),

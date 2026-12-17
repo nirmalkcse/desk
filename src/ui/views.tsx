@@ -1,16 +1,18 @@
+import { useMemo, useRef } from 'react'
 import type { Card, ID } from '../lib/types'
 import { cardsIn, colsOf, deleteCardForever, deleteSpaceForever, restoreCard, restoreSpace, useAppState } from '../lib/store'
 import { Glyph, PAGE_COLOR } from './Glyph'
 import { CardRow } from './cards'
 import { HoldButton, Icon, lab, ago } from './bits'
 import { toast } from './ui'
+import { useGlide } from './glide'
 
 export function Section({ title, cards, spaces }: { title: string; cards: Card[]; spaces?: boolean }) {
   const s = useAppState()
   if (!cards.length) return null
   return (
     <section className="sec">
-      <h2>{title}<span className="c num">{cards.length}</span></h2>
+      <h2 data-glide={title}>{title}<span className="c num">{cards.length}</span></h2>
       {cards.map(c => <CardRow key={c.id} c={c} space={spaces && c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined} />)}
     </section>
   )
@@ -20,9 +22,10 @@ export { Desk } from './desk'
 
 export function ListView({ spaceId }: { spaceId: ID }) {
   const s = useAppState()
-  const cols = colsOf(s, spaceId)
+  const cols = colsOf(s, spaceId), box = useRef<HTMLDivElement>(null)
+  useGlide(box, useMemo(() => new Set(s.cards.filter(c => c.doneAt).map(c => c.id)), [s.cards]))
   return (
-    <div className="page">
+    <div className="page glides" ref={box}>
       {cols.map(col => <Section key={col.id} title={col.name} cards={cardsIn(s, col.id)} />)}
       {cols.every(c => !cardsIn(s, c.id).length) && <div className="calm"><p>No cards</p></div>}
     </div>

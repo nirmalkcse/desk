@@ -15,13 +15,18 @@ npm run build      # typecheck + production build in dist/
 ### Rooms (Phase 2) need the server
 
 ```bash
-npm run server     # Desk server on :8787 (rooms, clock, voice tokens); Vite proxies to it
+npm run server     # Desk server on :8787 (rooms, calls, clock); Vite proxies to it
 ```
 
-Voice and screen share also need LiveKit. Easiest: `docker compose up` (Desk + LiveKit in dev mode),
-then open http://localhost:8787. Or run `livekit-server --dev` and start the server with
-`LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret npm run server`.
-Without LiveKit, rooms still work; voice shows “Voice isn't set up on this server yet.”
+Calls need nothing else. Up to 8 people connect browser to browser; the server only introduces them.
+
+| Setting | When you need it |
+| --- | --- |
+| `TURN_URL`, `TURN_SECRET` | Some people can't connect (strict office or campus firewalls). Run [coturn](https://github.com/coturn/coturn) with `use-auth-secret`; Desk makes passwords that expire after 6 hours. |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Bigger calls, or many cameras. Calls then go through LiveKit. `docker compose up` runs both in dev mode. |
+| `STUN_URL` | Use your own STUN server instead of Cloudflare's, or `off` for a local network only. |
+
+Browsers allow microphones and screen sharing only on `https://` or `localhost`, so put a deployed server behind HTTPS.
 
 ## Host it free on Cloudflare Pages
 
@@ -45,8 +50,10 @@ AI need the Desk server (`server/`), which runs anywhere Node runs; point the ap
 - **Mics auto-mute** when a focus block starts (room setting).
 - **Presence**: who's here, away (tab hidden), their goal, a glowing **desk lamp** while focusing, speaking rings, reactions, `/coffee`.
 - **Shared notes** (live co-editing, merges concurrent typing), **chat**, **resource shelf** with upvotes.
-- **Voice and screen share** via LiveKit (loaded only when you join voice).
-- **Music**: pin a Spotify Jam or YouTube link; built-in rain or brown-noise ambience that lowers itself while someone speaks.
+- **Calls**: voice, cameras and screen share (below).
+- **Music**: paste a YouTube, YouTube Music or Spotify link and it plays inside the room, from a queue everyone shares.
+  YouTube gets Desk's own controls (play, seek, previous, next, volume); Spotify keeps its own. It follows you to other pages.
+- **Ambience**: rain, forest, waterfall, night and brown noise, made live in the browser. It and the music drop while someone speaks.
 - Rooms remember everything between sessions (saved on the server).
 
 **Known limits:** rooms are joined by link, so the door is a courtesy, not security: anyone with the link can
@@ -54,17 +61,41 @@ read the room's data. (Shared spaces, below, do require an account and membershi
 rooms under their account name and colour. Synced Spotify/YouTube
 playback waits on the platform approvals described in the plan.
 
+## Calls and working together
+
+- **One call bar, everywhere.** Join from a room or a shared board; it stays with you as you move around Desk.
+  You join muted. Your mic button fills as you speak, so you can see you're heard.
+- **M** mutes and unmutes; **hold M** to talk. Talk while muted and the bar says so.
+- **Screen share**: choose a tab, an app window or the whole screen; several people can share at once. Chrome and Edge open
+  straight on your choice; Firefox and Safari can't share a single tab and show one list. Move over a shared screen and everyone sees where you point;
+  drag to draw a line that fades by itself. Full screen, or pop it out over other apps.
+- **Shared boards**: start a call from the header, and teammates get a notice with **Join**. Cards show who has them open,
+  and have **comments**.
+- **In rooms**: named carets in the notes, typing, message reactions, links, raised hands.
+- **Yours to tune**: mic, camera, speaker, background noise, and a volume for each person.
+
+How it works: `session.ts` is being in a room (door, timer, presence), `call.ts` is the one call you're in, and
+`link.ts` carries media either directly or through LiveKit behind the same small interface.
+
+**Known limits:** drawings appear inside Desk, not on top of the sharer's other windows (browsers don't allow that).
+Phones can watch shared screens but most can't share their own.
+
 ## What's in Phase 1
 
 - **My desk**: overdue, today, inbox and the next 7 days across every space.
+- **Sticky notes** for today: pick one up (press and hold on a phone) and stick it anywhere on the page, on another day,
+  or on Done. Rest it on a page in the sidebar to open that page and stick it there, or drop it on a board's column to move
+  the card. Esc puts it back; **Tidy up** returns them to the row. Where you stick them is kept on this device.
 - **Spaces** with **board** (drag and drop, keyboard-movable) and **list** views; add, rename and remove columns.
+  Tick something in a list or table and its row travels to its new place, so you can see where it went.
 - **Cards**: title, notes, due date and time, 8 labels, checklist, history. Everything saves as you type.
 - **Plain-language quick add**: `Finance deck fri 5pm #case` → due Friday 5 pm in the “case” space.
 - **⌘K command menu**, `N` new card, `G D` / `G L` navigation, `?` shortcuts.
 - **Undo everywhere** (⌘Z / ⇧⌘Z and toast buttons); typing merges into one undo step.
 - **Drawer** (archive) with restore and hold-to-delete; **Logbook** of finished work and focus time.
 - **Focus timer** (25/5, 50/10, 15/3) that survives reloads.
-- Light and dark themes from the plan's palette, reduced-motion support, optional sounds.
+- Light and dark themes from the plan's palette, reduced-motion support, optional sounds. The **lamp** in the sidebar (or `L`)
+  switches them: the dark is a film that peels off the page, or is laid back over it (`src/ui/film.ts`, `daylight.ts`).
 - Local-first: data lives in IndexedDB (localStorage fallback), syncs between open tabs.
 
 ## What's in Phase 3: agile and canvas
@@ -158,18 +189,28 @@ Without credentials, AI buttons explain that AI isn't set up.
 | Storage | IndexedDB on device | Zero client replica, synced with Postgres |
 | Drag and drop | dnd-kit (pointer, touch and keyboard) | same |
 | Desktop | Tauri 2 shell (`src-tauri/`): global hotkey, tray timer, notifications | Signed releases |
-| Rooms | Yjs over WebSocket (`server/index.ts`), LiveKit for voice and screen share | tldraw whiteboard, Zero for cards |
+| Rooms | Yjs over WebSocket (`server/index.ts`); calls over WebRTC, direct or through LiveKit | tldraw whiteboard, Zero for cards |
 
 Every write goes through a small named action (`addCard`, `moveCard`, `toggleDone`…), so adding the
 sync engine replaces the storage layer without touching components.
+
+## Rendered art
+
+Icons (`public/icons`) and sticky-note paper (`public/notes`) are modelled in three.js and rendered once, offline:
+`node tools/icons/render.cjs` and `node tools/notes/render.cjs` (both need the playwright package). Note colours are CSS
+(`--sty`, `--st0` to `--st7`), so they can change without rendering again.
+
+A note that's touched becomes a simulated sheet of paper (`src/ui/paper/`): `sheet.ts` is the physics (glue, bending, air),
+`stage.ts` draws it with WebGL, and `shape.ts` is its resting shape, shared with the renderer so the two match. After
+changing `shape.ts`, render the notes again. With reduced motion, or without WebGL, notes lie flat and everything still works.
 
 ## Files
 
 ```
 src/lib/   types, dates, parse (quick add), store (state + actions), db (persistence)
 src/ui/    App (shell, keys), Board, CardSheet, CommandMenu, Timer, views (desk, list, logbook, drawer)
-src/rooms/ RoomPage, conn (realtime sync), voice (LiveKit), ambience, me (identity)
-server/    index.ts (live documents, time, voice tokens, AI, static app), accounts.ts (users, spaces, invites), ai.ts (Claude),
+src/rooms/ RoomPage, CallBar, Stage (screens, pointers), call, link (media), session, conn (realtime sync), chat, Music, player, sound/ (ambience), me (identity)
+server/    index.ts (live documents, call set-up, time, AI, static app), ice.ts (STUN and TURN), accounts.ts (users, spaces, invites), ai.ts (Claude),
            security-check.ts, poke-timer.ts (dev helpers)
 src/lib/sync.ts  shared-space sync engine; auth.ts  account client
 src-tauri/ desktop shell (Rust): tray, global shortcut, notifications, single instance

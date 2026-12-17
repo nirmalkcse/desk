@@ -1,12 +1,11 @@
 /*
  * The desk: today, laid out like a well-kept desk.
- *   Masthead: the date set like a magazine cover, and the day's arc, a sun that travels from
- *   morning to midnight with today's timed cards placed along it.
+ *   Masthead: the date set like a magazine cover, and how much is left today.
  *   Up next: the one card that matters now, with Focus and Done right there.
- *   Later today: index cards, cream stock, pinned square-ish, tilting a touch toward you.
+ *   Later today: sticky notes. The paper is rendered (tools/notes), the writing is yours.
  *   The week: seven quiet columns. The tray: inbox items you can send to today or tomorrow.
  */
-import { useMemo, type CSSProperties } from 'react'
+import { useMemo, useRef } from 'react'
 import type { Card } from '../lib/types'
 import { addDays, dateOf, formatDue, formatTime, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
 import { cardsIn, hasSample, loadSample, setDueMany, undo, updateCard, useAppState } from '../lib/store'
@@ -15,12 +14,15 @@ import { feel } from '../lib/feel'
 import { go } from './route'
 import { Glyph, PAGE_COLOR } from './Glyph'
 import { CardRow, finish } from './cards'
-import { Check, Icon, lab } from './bits'
+import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { Section } from './views'
+import { Lamp } from './Lamp'
+import { StickyNote, stuckIds, tidyUp } from './notes'
+import { useRow } from './stickies'
+import { usePlaces } from './paper/places'
 
 const greeting = (h: number) => (h >= 1 && h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')
-const mins = (t?: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null)
 
 export function Desk() {
   const s = useAppState()
@@ -42,7 +44,9 @@ export function Desk() {
   const mine = me ? s.cards.filter(c => c.assignee === me && !c.doneAt && !c.archivedAt && !(c.due && c.due <= addDays(today, 7))) : []
   const todays = [...late, ...due]
   const next = todays.find(c => !c.doneAt)
-  const rest = todays.filter(c => c !== next)
+  const places = usePlaces()
+  const rest = todays.filter(c => c !== next && !places[c.id]) // the ones you've stuck somewhere are there, not here
+  const moved = stuckIds(s.cards, places)
   const left = todays.filter(c => !c.doneAt).length
   const doneN = doneToday.length, total = doneN + left
   const h = now.getHours()
@@ -55,10 +59,10 @@ export function Desk() {
           <b className="num">{now.getDate()}</b>
           <span><em>{now.toLocaleDateString(undefined, { weekday: 'long' })}</em><em>{now.toLocaleDateString(undefined, { month: 'long' })}</em></span>
         </div>
+        <Lamp className="mast-lamp" size={44} />
         <p className="mast-hello">{greeting(h)}.<span> {left ? `${left} ${left === 1 ? 'thing' : 'things'} today.` : total ? 'Today is done.' : 'A clear day.'}</span>
           {late.length > 0 && <button className="mast-act" onClick={() => { setDueMany(late.map(c => c.id), today); feel('success'); toast(`${late.length} brought to today`, undo) }}>Bring {late.length} overdue to today</button>}
         </p>
-        <DayArc cards={due} now={now} done={doneN} total={total} />
       </header>
 
       {!hasSample(s) && s.spaces.filter(x => !x.archivedAt).length <= 1 && s.cards.length < 12 && (
@@ -67,12 +71,13 @@ export function Desk() {
 
       {next && <UpNext c={next} late={late.includes(next)} />}
 
-      {rest.length > 0 && (
+      {(rest.length > 0 || moved.length > 0) && (
         <section className="sec">
           <h2>{next ? 'Later today' : 'Today'}<span className="c num">{rest.length}</span>
+            {moved.length > 0 && <button className="sec-act tidy" onClick={tidyUp}>Tidy up</button>}
             {h >= 16 && rest.some(c => !c.doneAt) && <button className="sec-act" onClick={() => { const ids = rest.filter(c => !c.doneAt).map(c => c.id); setDueMany(ids, addDays(today, 1)); feel('tap'); toast(`${ids.length} moved to tomorrow`, undo) }}>Move to tomorrow</button>}
           </h2>
-          <div className="wall">{rest.map((c, i) => <IndexCard key={c.id} c={c} i={i} />)}</div>
+          <Wall cards={rest} />
         </section>
       )}
 
@@ -80,28 +85,6 @@ export function Desk() {
       <Section title="Assigned to me" cards={mine} spaces />
       {inbox.length > 0 && <Tray cards={inbox} today={today} />}
       {nothing && <div className="calm"><Glyph kind="desk" color={PAGE_COLOR.desk} size={44} /><p>All clear</p></div>}
-    </div>
-  )
-}
-
-/** The day as an arc from 6 am to midnight: a sun at the current time, today's timed cards as beads. */
-function DayArc({ cards, now, done, total }: { cards: Card[]; now: Date; done: number; total: number }) {
-  const W = 200, R = 84, cx = W / 2, cy = 96
-  const at = (m: number) => { const t = Math.min(1, Math.max(0, (m - 360) / 1080)); const a = Math.PI * (1 - t); return [cx + R * Math.cos(a), cy - R * Math.sin(a)] }
-  const nowM = now.getHours() * 60 + now.getMinutes()
-  const [sx, sy] = at(nowM)
-  const passed = Math.min(1, Math.max(0, (nowM - 360) / 1080))
-  const L = Math.PI * R
-  return (
-    <div className="arc" role="img" aria-label={total ? `${done} of ${total} done today` : 'Nothing due today'}>
-      <svg viewBox={`0 0 ${W} 108`} aria-hidden="true">
-        <path d={`M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy}`} className="arc-track" />
-        <path d={`M${cx - R} ${cy} A${R} ${R} 0 0 1 ${cx + R} ${cy}`} className="arc-past" style={{ strokeDasharray: L, strokeDashoffset: L * (1 - passed) }} />
-        {cards.filter(c => c.time).map(c => { const [x, y] = at(mins(c.time)!); return <circle key={c.id} cx={x} cy={y} r="3.4" className={'arc-bead' + (c.doneAt ? ' done' : '')} /> })}
-        <circle cx={sx} cy={sy} r="6.5" className="arc-sun" />
-        <path d={`M${cx - R - 10} ${cy + .5}H${cx + R + 10}`} className="arc-horizon" />
-      </svg>
-      <span className="arc-n"><b className="num">{done}</b><small>of {total || 0}</small></span>
     </div>
   )
 }
@@ -126,30 +109,11 @@ function UpNext({ c, late }: { c: Card; late: boolean }) {
   )
 }
 
-/** Stable small rotation per card, so the cards look placed by hand but never jump. */
-const tiltOf = (id: string) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 5) - 2) * 0.45 }
-
-/** An index card: cream stock, a fine rule under the heading, tilts toward your pointer. */
-function IndexCard({ c, i }: { c: Card; i: number }) {
-  const s = useAppState()
-  const sp = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined
-  const late = !c.doneAt && c.due && c.due < todayKey()
-  return (
-    <div className={'note' + (c.doneAt ? ' done' : '')} data-card-id={c.id} role="button" tabIndex={0}
-      style={{ '--r': `${tiltOf(c.id)}deg`, '--i': i, '--sticky': `var(--st${sp ? sp.color % 8 : 'y'})` } as CSSProperties}
-      onClick={() => setUI({ card: c.id })} onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
-      <div className="ix-top">
-        <span className={late ? 'late' : ''}>{late ? `Overdue · ${formatDue(c.due!)}` : c.time ? formatTime(c.time) : 'Today'}</span>
-        <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
-      </div>
-      <div className="t">{c.title || 'Untitled'}</div>
-      <div className="note-meta">
-        {sp && <span>{sp.name}</span>}
-        {c.labels.length > 0 && <span className="ix-labels">{c.labels.map(l => <i key={l} style={{ background: lab(l) }} />)}</span>}
-        {c.checklist.length > 0 && <span className="mbar" aria-label={`${c.checklist.filter(x => x.done).length} of ${c.checklist.length} steps`}><i style={{ width: `${(c.checklist.filter(x => x.done).length / c.checklist.length) * 100}%` }} /></span>}
-      </div>
-    </div>
-  )
+/** Today's notes, in a row until you stick them somewhere. */
+function Wall({ cards }: { cards: Card[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useRow(ref, cards.map(c => c.id).join())
+  return <div className="wall" ref={ref}>{cards.map((x, i) => <StickyNote key={x.id} c={x} i={i} />)}</div>
 }
 
 /** The next seven days as quiet columns. */

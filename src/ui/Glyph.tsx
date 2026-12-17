@@ -9,12 +9,12 @@ import type { CSSProperties } from 'react'
 import type { SpaceKind } from '../lib/kinds'
 
 export type PageKind = 'desk' | 'logbook' | 'inbox' | 'drawer' | 'rooms'
-export type GlyphKind = SpaceKind | PageKind
+export type GlyphKind = SpaceKind | PageKind | 'lampon' | 'lampoff'
 
 export const PAGE_COLOR: Record<PageKind, string> = {
   desk: 'var(--l5)', logbook: 'var(--l1)', inbox: 'var(--l0)', drawer: 'var(--walnut)', rooms: 'var(--l6)',
 }
-const PAGES = new Set<GlyphKind>(['desk', 'logbook', 'inbox', 'drawer', 'rooms'])
+const PAGES = new Set<GlyphKind>(['desk', 'logbook', 'inbox', 'drawer', 'rooms', 'lampon', 'lampoff'])
 const V = 4 // bump when the renders change
 
 export function Glyph({ kind, color, size = 32, className = '', title }: { kind: GlyphKind; color: string; size?: number; className?: string; title?: string }) {
