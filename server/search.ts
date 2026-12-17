@@ -16,9 +16,11 @@ async function put(e: Entry) {
   if (!e.title.trim() && !e.body.trim()) return
   const v = [e.space, e.kind, e.id, e.card ?? null, e.title.slice(0, 500), e.body.slice(0, 60_000)] as const
   if (pg()) await app.db.run("INSERT INTO finder (space_id, kind, id, card, title, body, words) VALUES (?, ?, ?, ?, ?, ?, setweight(to_tsvector('simple', ?), 'A') || to_tsvector('simple', ?))", ...v, v[4], v[5])
-  else await app.db.run('INSERT INTO finder (space_id, kind, id, card, title, body) VALUES (?, ?, ?, ?, ?, ?)', ...v)
+  else await app.db.run('INSERT INTO finder (rowid, space_id, kind, id, card, title, body) VALUES (?, ?, ?, ?, ?, ?, ?)', await rid(e.space, e.kind, e.id), ...v)
 }
-const drop = (space: string, kind: string, id: string) => app.db.run('DELETE FROM finder WHERE space_id = ? AND kind = ? AND id = ?', space, kind, id)
+/** SQLite's search table can only find a row quickly by its number, so each thing keeps one. Without it, every change read the whole index. */
+const rid = async (space: string, kind: string, id: string) => (await app.db.get<{ rid: number }>('INSERT INTO finder_keys (key) VALUES (?) ON CONFLICT (key) DO UPDATE SET key = excluded.key RETURNING rid', `${space} ${kind} ${id}`))!.rid
+const drop = async (space: string, kind: string, id: string) => { if (pg()) await app.db.run('DELETE FROM finder WHERE space_id = ? AND kind = ? AND id = ?', space, kind, id); else { const k = await app.db.get<{ rid: number }>('SELECT rid FROM finder_keys WHERE key = ?', `${space} ${kind} ${id}`); if (k) await app.db.run('DELETE FROM finder WHERE rowid = ?', k.rid) } }
 
 /** Pure: what's worth finding in a row. */
 export function entryOf(space: string, kind: string, id: string, d: Record<string, any>): Entry | null {
@@ -34,10 +36,11 @@ after.push((space, _by, changes) => void (async () => {
 })().catch(e => log('finder', (e as Error).message)))
 
 export async function startSearch() {
-  const there = await (pg() ? app.db.get("SELECT 1 AS x FROM information_schema.tables WHERE table_name = 'finder'") : app.db.get("SELECT 1 AS x FROM sqlite_master WHERE name = 'finder'"))
+  const there = await (pg() ? app.db.get("SELECT 1 AS x FROM information_schema.tables WHERE table_name = 'finder'") : app.db.get("SELECT 1 AS x FROM sqlite_master WHERE name = 'finder_keys'"))
+  if (!there && !pg()) await app.db.script('DROP TABLE IF EXISTS finder') // from before rows had numbers: built again below
   if (there) return
   if (pg()) await app.db.script('CREATE TABLE IF NOT EXISTS finder (space_id TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, card TEXT, title TEXT NOT NULL, body TEXT NOT NULL, words tsvector NOT NULL);\nCREATE INDEX IF NOT EXISTS finder_words ON finder USING GIN (words);\nCREATE INDEX IF NOT EXISTS finder_id ON finder (space_id, kind, id)')
-  else await app.db.script("CREATE VIRTUAL TABLE finder USING fts5(space_id UNINDEXED, kind UNINDEXED, id UNINDEXED, card UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')")
+  else await app.db.script("CREATE TABLE finder_keys (rid INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE);\nCREATE VIRTUAL TABLE finder USING fts5(space_id UNINDEXED, kind UNINDEXED, id UNINDEXED, card UNINDEXED, title, body, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')")
   let n = 0
   for (let last = ''; ;) { const rows = await app.db.all("SELECT space_id, kind, id, data FROM space_rows WHERE gone = 0 AND kind IN ('cards', 'comments', 'things') AND space_id || kind || id > ? ORDER BY space_id || kind || id LIMIT 500", last); for (const r of rows) { const e = entryOf(r.space_id, r.kind, r.id, JSON.parse(r.data)); if (e) { await put(e); n++ } } if (rows.length < 500) break; last = rows.at(-1)!.space_id + rows.at(-1)!.kind + rows.at(-1)!.id }
   if (n) log('built the search index', n)

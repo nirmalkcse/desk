@@ -10,6 +10,36 @@
 3. **Order matters more than quantity.** Safe, then fast, then company-ready, then powerful. Features added before that will break at scale.
 4. **Desk's own idea is "work with manners".** Other tools make work move faster. Desk makes working together more considerate, with eight features we found no close equivalent for, or a clearly better version of.
 
+## What was built (night of 17 to 18 December 2026)
+
+Every phase below was built and committed on the branch `feat/live-collaboration`. Nothing was pushed or published.
+Everything listed under **Not done** is still open.
+
+| Measured after | Before | Now |
+|---|---|---|
+| Open a board with 50,000 cards | 9 s | 0.46 s |
+| Tick a card with 50,000 cards | 5 s frozen | about 30 ms |
+| Largest shared space | about 3,000 cards | 50,000 cards for 1,000 connected people; an edit reached everyone in 12 ms (95% within 22 ms) |
+| People editing one room | over 1 s at 200 | 31 ms at 200 |
+| A whole company | none | 10,000 people in 200 spaces, four servers on one Postgres, one killed midway: back in 5 s, all 20,526 changes kept |
+| Accessibility | not checked | no faults from axe-core's WCAG 2.2 A and AA rules on every main screen |
+
+**Phase 0, safe:** saved within a quarter of a second, crash and backup checks, security checks, CI.
+**Phase 1, fast:** the numbers above.
+**Phase 2, a company:** organisations, teams, roles, guests, audit record, two-step sign-in, passkeys, Google, Microsoft and OIDC sign-in.
+**Phase 3, powerful:** fields, table, timeline, goals, overview, decisions, documents, search, attachments, the calm inbox, slipping notes under the door, trading instead of piling, tracing paper, requests from outside, approvals, starting points.
+**Phase 4, connected:** API and tokens, signed webhooks, Slack and Teams, GitHub and GitLab, calendars both ways, moving in from Jira, Asana, Linear and Trello, rules, AI helpers over MCP that only draw on tracing paper, and the meeting that can finish early.
+**Phase 5, for companies:** several servers on Postgres, company sign-in (OIDC, SAML) for proved domains, SCIM, a comment-only role, retention, legal hold, export of everything, status page, metrics, `setup.sh`, the 10,000-person test, and accessibility.
+**Phase 6, platform:** AI on your own machine, captions from your own speech model, private rooms with end-to-end encryption, and sealed plugins.
+
+**Not done:**
+- **Translation and right-to-left languages.** Desk is English only. Doing it properly means moving every sentence into a catalogue, and having people who speak each language read it.
+- **Ask quietly.** Not built. It needs a patent check first, as this plan said.
+- **Custom roles.** Only the four fixed roles exist: owner, editor, commenter, viewer.
+- **Calls for 100 or more.** LiveKit is supported, and `setup.sh` turns it on, but a call that size was never tried.
+- **Never run here:** Safari, a real Postgres server other than the embedded test one, real email, real Google, Microsoft, Okta or Entra, passkeys in a real browser, Docker and `setup.sh` end to end, LiveKit, Ollama and whisper themselves (stand-ins that answer the same way were used), and the desktop app (`src-tauri` has no `tauri.conf.json`, and Rust isn't installed).
+- **Needs people, not code:** an independent security audit, testing by people who use screen readers, a trademark search for "Desk", hosting, and SOC 2 if a buyer asks.
+
 ## Where Desk stands today
 
 | Measured | Result | Verdict |
