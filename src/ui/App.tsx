@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
+import { OrgPage, TeamPage } from './org'
+import { ResetPage, SignedPage, VerifyPage } from './signin'
 import { NextLine } from './NextLine'
 import { Suspense, lazy, useEffect, useRef } from 'react'
 import { archiveSpace, cardsOf, countOf, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
@@ -163,6 +165,11 @@ export function App() {
           {route === 'desk' && <Desk />}
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
+          {route.startsWith('org-') && <OrgPage key={route} id={route.slice(4)} />}
+          {route.startsWith('team-') && <TeamPage token={route.slice(5)} />}
+          {/^(signed-|signin-failed)/.test(route) && <SignedPage key={route} hash={route} />}
+          {route.startsWith('reset-') && <ResetPage token={route.slice(6)} />}
+          {route.startsWith('verify-') && <VerifyPage token={route.slice(7)} />}
           {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
           {route.startsWith('room-') && <Suspense fallback={<div className="calm">Opening the room…</div>}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
           </Safe>

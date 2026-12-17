@@ -46,7 +46,7 @@ describe.each(makers)('companies, on %s', (_n, make) => {
     expect((await as('Ada', 'DELETE', `orgs/${acme}/people/${P.Ada.id}`)).body.error).toBe('last-owner'); expect((await as('Ada', 'PATCH', `orgs/${acme}/people/${P.Ada.id}`, { role: 'member' })).body.error).toBe('last-owner')
   })
   it('asking for two-step sign-in closes the doors until it’s on', async () => {
-    await as('Ada', 'PATCH', 'spaces/acme-plans', { orgRole: 'viewer' }); await as('Ada', 'PATCH', `orgs/${acme}`, { settings: { twoStep: true } })
+    await as('Ada', 'PATCH', 'spaces/acme-plans', { orgRole: 'viewer' }); expect((await as('Ada', 'PATCH', `orgs/${acme}`, { settings: { twoStep: true } })).body.error).toBe('set-up-yours-first'); const mine = (await as('Ada', 'POST', 'me/two-step/start')).body; await as('Ada', 'POST', 'me/two-step', { ticket: mine.ticket, code: totp(mine.key), current: 'a long password' }); await as('Ada', 'PATCH', `orgs/${acme}`, { settings: { twoStep: true } })
     expect((await as('Ben', 'GET', 'spaces/acme-plans')).status).toBe(404); expect((await as('Ben', 'GET', 'orgs')).body[0].needs).toBe('two-step')
     const st = (await as('Ben', 'POST', 'me/two-step/start')).body, on = await as('Ben', 'POST', 'me/two-step', { ticket: st.ticket, code: totp(st.key), current: 'a long password' }); expect(on.body.codes).toHaveLength(8)
     expect((await as('Ben', 'GET', 'spaces/acme-plans')).body.role).toBe('viewer')

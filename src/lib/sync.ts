@@ -277,17 +277,23 @@ function reconcile() {
 
 const newSpace = (s: State, x: { id: ID; name: string }): Space => ({ id: x.id, name: x.name, color: 5, order: (liveSpaces(s).at(-1)?.order ?? -1) + 1, createdAt: Date.now(), archivedAt: null, shared: true })
 let checking: Promise<void> | null = null
+const asked = new Set<string>()
 /** Ask the server which shared spaces this account belongs to, and line the device up with that. */
 export function refreshSpaces(): Promise<void> {
   if (!getAuth()) return Promise.resolve()
   return checking ??= (async () => {
     try {
-      const me = await refreshMe(); orgs = me.orgs
+      const me = await refreshMe(), was = new Map(orgOfSpace); orgs = me.orgs
       roles.clear(); orgOfSpace.clear(); for (const x of me.spaces) { roles.set(x.id, x.role); orgOfSpace.set(x.id, x.org ?? null) }
       let s = getState(), moved = false
       for (const x of me.spaces) { const had = s.spaces.find(y => y.id === x.id); if (!had) { s = { ...s, spaces: [...s.spaces, newSpace(s, x)] }; moved = true } else if (!had.shared) { s = { ...s, spaces: s.spaces.map(y => (y === had ? { ...y, shared: true } : y)) }; moved = true } }
-      for (const x of s.spaces) if (x.shared && !roles.has(x.id)) { s = { ...s, spaces: s.spaces.map(y => (y.id === x.id ? { ...y, shared: false } : y)) }; moved = true; syncUi.notice(`Removed from “${x.name}”. A copy stays here.`) }
+      const asks = new Set<string>()
+      for (const x of s.spaces) if (x.shared && !roles.has(x.id)) {
+        // Shut for now, not taken away: it opens again once you've done what your organisation asks.
+        const o = orgs.find(o => o.needs && o.id === was.get(x.id)); if (o) { orgOfSpace.set(x.id, o.id); asks.add(o.name); continue }
+        s = { ...s, spaces: s.spaces.map(y => (y.id === x.id ? { ...y, shared: false } : y)) }; moved = true; syncUi.notice(`Removed from “${x.name}”. A copy stays here.`) }
       if (moved) patchDirect(s)
+      for (const n of asks) if (!asked.has(n)) { asked.add(n); syncUi.notice(`${n} asks for two-step sign-in. Turn it on in your account to open its spaces.`) }
     } catch { /* offline: keep what we know */ }
     checking = null; reconcile()
   })()

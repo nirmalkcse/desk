@@ -59,7 +59,10 @@ export interface Card {
   assignee?: string | null
   /** The next line: what you'll do when you pick this up again, left when you stopped. */
   next?: string | null
+  /** Being handed to someone, until they've said it back and it's been agreed. */
+  handoff?: Handoff | null
 }
+export interface Handoff { from: ID; to: ID; at: number; note?: string; /** What they said they'll do. */ said?: string; /** Why that wasn't quite it. */ back?: string }
 
 export interface Sprint {
   id: ID
@@ -75,7 +78,7 @@ export interface Sprint {
   completed?: number
 }
 
-export type EventKind = 'create' | 'move' | 'done' | 'reopen' | 'archive' | 'restore' | 'rename' | 'focus' | 'assign'
+export type EventKind = 'create' | 'move' | 'done' | 'reopen' | 'archive' | 'restore' | 'rename' | 'focus' | 'assign' | 'handoff' | 'due' | 'points'
 
 export interface LogEvent {
   id: ID

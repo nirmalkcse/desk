@@ -11,6 +11,7 @@ import { addDays, dateOf, formatDue, formatTime, todayKey } from '../lib/dates'
 import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
 import { closeCard, setUI, toast, useUI } from './ui'
 import { POINTS, PRIORITY } from './agile'
+import { GivePick, HandSlip } from './Handover'
 import { Breakdown, Sparkle } from './ai'
 import { loadMembers, membersOf, roleOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
@@ -18,7 +19,7 @@ import { initials } from '../rooms/me'
 
 const said: Record<LogEvent['kind'], (t: string) => string> = {
   create: () => 'Created', move: t => `Moved to ${t}`, done: () => 'Finished', reopen: () => 'Reopened',
-  archive: () => 'Archived', restore: () => 'Restored', rename: () => 'Renamed', focus: t => `${t} min focus`, assign: () => 'Assigned',
+  archive: () => 'Archived', restore: () => 'Restored', rename: () => 'Renamed', focus: t => `${t} min focus`, assign: () => 'Assigned', handoff: t => t, due: t => (t ? `Due ${formatDue(t)}` : 'No due date'), points: t => (t ? `${t} points` : 'No points'),
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const originOf = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)].find(el => el.offsetParent !== null && !el.closest('.lift'))
@@ -232,6 +233,7 @@ export function CardSheet({ id }: { id: string }) {
             </Pill>
           </div>
 
+          <HandSlip c={c} />
           {!c.doneAt && c.next != null && <label className="lift-next"><span>Next, I’ll</span><input value={c.next} maxLength={140} aria-label="Next, I’ll" onChange={e => updateCard(c.id, { next: e.target.value })} onBlur={e => { if (!e.target.value.trim()) updateCard(c.id, { next: null }) }} /></label>}
           {extra.ai && <div className="ai-slot"><Breakdown c={c} auto onDone={() => setExtra(x => ({ ...x, ai: false }))} /></div>}
           {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
@@ -303,5 +305,12 @@ function SprintPick({ c, done }: { c: Card; done: () => void }) {
   return <div className="pick list"><button className={!c.sprintId ? 'on' : ''} onClick={() => { updateCard(c.id, { sprintId: null }); done() }}>Backlog</button>{sprintsOf(s, c.spaceId!).filter(x => x.status !== 'closed').map(x => <button key={x.id} className={c.sprintId === x.id ? 'on' : ''} onClick={() => { updateCard(c.id, { sprintId: x.id }); done() }}>{x.name}{x.status === 'active' ? <span className="chev">now</span> : null}</button>)}</div>
 }
 function PeoplePick({ c, people, done }: { c: Card; people: { id: string; name: string; color: number }[]; done: () => void }) {
-  return <div className="pick list"><button className={!c.assignee ? 'on' : ''} onClick={() => { updateCard(c.id, { assignee: null }); done() }}>Nobody</button>{people.map(m => <button key={m.id} className={c.assignee === m.id ? 'on' : ''} onClick={() => { updateCard(c.id, { assignee: m.id }); done() }}><span className="av mini" style={{ background: lab(m.color) }}>{initials(m.name)}</span>{m.name}</button>)}</div>
+  const [to, setTo] = useState<{ id: string; name: string; color: number } | null>(null), [q, setQ] = useState(''), me = getAuth()?.user.id
+  if (to) return <GivePick c={c} to={to} done={done} />
+  const shown = people.filter(m => m.name.toLowerCase().includes(q.toLowerCase())).slice(0, 12)
+  return <div className="pick list">
+    {people.length > 8 && <input className="input" autoFocus placeholder="Find someone" aria-label="Find someone" value={q} onChange={e => setQ(e.target.value)} />}
+    {c.assignee && <button onClick={() => { updateCard(c.id, { assignee: null }); done() }}>Nobody</button>}
+    {shown.map(m => <button key={m.id} className={c.assignee === m.id ? 'on' : ''} onClick={() => { if (m.id === me || c.assignee === m.id) { updateCard(c.id, { assignee: m.id }); done() } else setTo(m) }}><span className="av mini" style={{ background: lab(m.color) }}>{initials(m.name)}</span>{m.name}{m.id === me && ' (you)'}</button>)}
+  </div>
 }

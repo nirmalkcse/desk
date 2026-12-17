@@ -5,6 +5,8 @@
  * Type and Enter adds to the current place; a few letters search everything. While you focus,
  * the dock's own bottom edge fills up as the progress bar.
  */
+import { OrgMenu } from './org'
+import { myOrgs } from '../lib/sync'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { countOf, dueBetween, finishedBetween, hasSample, liveSpaces, loadSample, newRoomId, rememberRoom, removeSample, setPref, undo, useAppState, addSpace, findSpace } from '../lib/store'
 import { addDays, formatDue, formatTime, todayKey } from '../lib/dates'
@@ -83,7 +85,7 @@ export function Dock({ route }: { route: string }) {
   const run = () => (cur === 0 ? add() : results[cur - 1]?.run())
 
   const leftToday = dueBetween(s, '', today).reduce((n, c) => n + (c.doneAt ? 0 : 1), 0)
-  const hereName = here ? here.name : route === 'logbook' ? 'Logbook' : route === 'drawer' ? 'Drawer' : route.startsWith('room-') ? (s.rooms.find(r => `room-${r.id}` === route)?.name ?? 'Room') : 'My desk'
+  const hereName = here ? here.name : route.startsWith('org-') ? myOrgs().find(o => `org-${o.id}` === route)?.name ?? 'Organisation' : route === 'logbook' ? 'Logbook' : route === 'drawer' ? 'Drawer' : route.startsWith('room-') ? (s.rooms.find(r => `room-${r.id}` === route)?.name ?? 'Room') : 'My desk'
   const herePage: PageKind = route === 'logbook' ? 'logbook' : route === 'drawer' ? 'drawer' : route.startsWith('room-') ? 'rooms' : 'desk'
   const hereIcon = here ? <Glyph kind={kindOf(here)} color={lab(here.color)} size={30} /> : <Glyph kind={herePage} color={PAGE_COLOR[herePage]} size={30} />
   const theme = s.prefs.theme
@@ -191,6 +193,7 @@ export function Dock({ route }: { route: string }) {
           {auth
             ? <button className="rise-row who" onClick={() => setUI({ account: true })}><Avatar u={auth.user} size={30} /><span><b>{auth.user.name}</b><small>{auth.user.email}</small></span></button>
             : <button className="rise-row strong" onClick={() => setUI({ account: true })}><Icon n="space" s={16} />Sign in to share spaces</button>}
+          <OrgMenu close={close} />
           <div className="rise-seg" role="radiogroup" aria-label="Theme">
             {(['light', 'system', 'dark'] as const).map(t => <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'on' : ''} onClick={() => { close(); switchTheme(t) }}><Icon n={t === 'light' ? 'sun' : t === 'dark' ? 'moon' : 'board'} s={15} />{t === 'system' ? 'Auto' : t[0].toUpperCase() + t.slice(1)}</button>)}
           </div>

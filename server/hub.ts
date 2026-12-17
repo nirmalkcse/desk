@@ -209,7 +209,7 @@ const recheck = async (space: string, user?: string) => {
     const seat = c.seats.get(space), role = await roleIn(space, c.user.id)
     if (seat && !role) { stand(c, space); say(c, { t: 'gone', space }) }
     else if (seat && role && role !== seat.role) { seat.role = role; say(c, { t: 'role', space, role }) }
-    else if (!seat && role && user) say(c, { t: 'new', space })
+    else if (!seat && role) say(c, { t: 'new', space })
   }
 }
 const drop = (f: (c: Conn) => boolean) => { for (const c of [...conns]) if (f(c)) c.ws.close(4001, 'signed out') }

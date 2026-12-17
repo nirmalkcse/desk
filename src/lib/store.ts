@@ -339,14 +339,22 @@ export function addCard(p: NewCard): ID {
   return card.id
 }
 
-type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next'>>
+type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next' | 'handoff'>>
 export function updateCard(id: ID, p: Editable) {
   const s = state
   const key = `card:${id}:${Object.keys(p).join(',')}`
   const prev = cardById(s, id)
-  const events = p.assignee !== undefined && prev && (prev.assignee ?? null) !== p.assignee ? log(s, 'assign', id, p.assignee ?? '') : s.events
+  // What was planned and who has it are worth remembering; every keystroke in a title isn't.
+  let events = s.events
+  const note = (k: EventKind, t: string) => { events = log({ ...s, events }, k, id, t) }
+  if (prev && p.assignee !== undefined && (prev.assignee ?? null) !== p.assignee) note('assign', p.assignee ?? '')
+  if (prev && p.due !== undefined && prev.due !== p.due) note('due', p.due ?? '')
+  if (prev && p.points !== undefined && (prev.points ?? null) !== (p.points ?? null)) note('points', String(p.points ?? ''))
   commit({ ...s, cards: patchCard(s, id, p), events }, key)
 }
+
+/** Something that happened to a card, for its history. */
+export function logCard(kind: EventKind, id: ID, text: string) { setState({ ...state, events: log(state, kind, id, text) }, 'local') }
 
 /** Move to a column (or Inbox when columnId is null) at a position. */
 export function moveCard(id: ID, columnId: ID | null, index: number, spaceId?: ID | null) {

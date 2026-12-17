@@ -149,27 +149,35 @@ Phones can watch shared screens but most can't share their own.
   (into the room's space, or your inbox). Built in-house on the room's Yjs document rather than tldraw,
   whose production use needs a commercial licence.
 
-## Shared spaces and accounts
+## Sharing, companies and accounts
 
-- **Accounts**: email and password (scrypt-hashed), 60-day sessions as bearer tokens stored only as hashes.
-  SQLite (built into Node) holds users, sessions, memberships and invites: `DB_PATH` (default `data/desk.db`).
-- **Share a space** from its header: it becomes a live document on the server (`space-<id>`, Yjs). Everyone in it
-  sees cards, columns, sprints and history change live. Your inbox and other spaces stay on your device.
-- **Invite links** (7 days) as *Can edit* or *Can view*; owners change roles and remove people; anyone can leave.
-  Access changes take effect immediately: the server closes that person's live connection.
-- **Field-level merging**: two people editing different fields of one card both keep their change.
-- **Offline**: each device keeps its own copy of the document; edits made offline merge when you reconnect.
-- **Undo is personal**: ⌘Z reverts your own last change, never someone else's.
-- **Viewers** can't change anything: the server drops their edits, and the app puts the shared version back.
-- **Assignees**, names in card history ("Alice · Moved to Doing"), **Assigned to me** on your desk, and avatars of
-  who else is looking at the space.
+- **Share a space** from its header and it becomes one live board for everyone in it. Your inbox and other spaces stay on
+  your device. Invite links (7 days) can edit or view. Access changes take effect at once, even for people already connected.
+- **Organisations**: people, teams, guests and roles on one page (your menu → *Set up an organisation*). Give a whole team a
+  space, or everyone. Guests are free and see only what they're invited to. Admins see that a closed space exists, not what's in it.
+- **Rules** an admin can set: two-step sign-in for everyone, only company sign-in, no outsiders, who can add spaces, emptying
+  the drawer, legal hold. **Record**: who did what, when, from where, as a page or a download.
+- **Signing in**: password, two-step codes with spare ones, passkeys, links by email, and Google, Microsoft or any company
+  that speaks OpenID Connect. See and end your sessions, download everything the server has about you, or delete your account.
+- **Hand it over**: carry work to a colleague with what matters most. They say back in one line what they'll do, and it only
+  becomes theirs once you've said *yes, that's it*. Plain assigning is still one click.
+- **Offline**: edits wait safely on your device and merge when you're back, field by field. **Undo is personal**: ⌘Z never
+  reverts someone else.
 
-Security checks (run against a live server): `npm run check:security`. They cover strangers reading members,
-claiming ids or opening the live connection, viewers editing over a raw socket, invite and role rules, the last
-owner leaving, and that passwords and tokens are stored only as hashes.
+**How it works** (`server/hub.ts`, `src/lib/sync.ts`): a change is a few fields of one thing. The server checks the sender may
+make it, drops anything that isn't allowed, merges it in the order it arrived, saves it, and then tells everyone. Someone
+returning says the last number they saw and gets only what's new. Tests edit at random from three people, offline and on,
+and everyone must end up identical. Measured on one ordinary computer (`npx tsx tests/load.mts`): 1,000 people connected to
+a space with 50,000 cards, and an edit reaches all of them in about 12 ms.
 
-**Not yet:** email verification and password reset (the server can't send email yet), sign in with Google or Apple,
-and sharing the inbox or rooms by account.
+| Setting | What it does |
+| --- | --- |
+| `DATABASE_URL` | Use Postgres instead of the built-in SQLite, for several servers at once. Back it up with `pg_dump` |
+| `SMTP_URL`, `SMTP_FROM` | Send invitations and password links through a mail server you have. Without it, admins copy links |
+| `DESK_SIGNUP` | `invite` to let in only people with an invitation |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Continue with Google. Register `<DESK_URL>/api/auth/sso/google/back` with them |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT` | The same for Microsoft (`…/sso/microsoft/back`) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Any other provider: Okta, Keycloak, Authentik… (`…/sso/company/back`) |
 
 ## What's in Phase 4: desktop, AI and integrations
 

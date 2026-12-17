@@ -38,7 +38,24 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   return j
 }
 
+/** Like api, for answers that aren't JSON. */
+export async function apiText(path: string): Promise<string> { const r = await fetch(apiUrl(`api/${path}`), { headers: auth ? { authorization: `Bearer ${auth.token}` } : {} }); if (!r.ok) throw new ApiError(r.status, 'failed'); return r.text() }
+
 export const AUTH_MESSAGE: Record<string, string> = {
+  'wrong-code': 'That code isn’t right. Codes change every 30 seconds.',
+  'start-again': 'That took too long. Start again.',
+  'wrong-password': 'That isn’t your current password',
+  'sign-in-again': 'Sign in again first, then try this',
+  'link-used': 'That link has been used, or has expired. Ask for a new one.',
+  'invite-only': 'You need an invitation to join this Desk',
+  'use-company-sign-in': 'Your organisation uses its own sign-in. Choose it above.',
+  'passkey-failed': 'That passkey didn’t work',
+  'passkey-cancelled': 'No passkey was used',
+  'required-by-organisation': 'Your organisation asks for this, so it stays on',
+  'last-owner': 'You’re the only owner of something shared. Make someone else an owner first.',
+  'no-mail': 'This Desk can’t send email. Ask whoever runs it for a link.',
+  'no-guests': 'This organisation doesn’t allow guests',
+  forbidden: 'You don’t have permission for that',
   'wrong-login': 'Email or password is wrong',
   'email-taken': 'Account exists. Sign in.',
   'weak-password': '8+ characters',
@@ -49,13 +66,8 @@ export const AUTH_MESSAGE: Record<string, string> = {
   failed: 'Something went wrong',
 }
 
-type Session = { token: string; user: Account; spaces: SpaceRef[] }
-export async function signUp(name: string, email: string, password: string, color: number) {
-  const r = await api<Session>('auth/signup', 'POST', { name, email, password, color }); set({ token: r.token, user: r.user }); return r.spaces
-}
-export async function signIn(email: string, password: string) {
-  const r = await api<Session>('auth/login', 'POST', { email, password }); set({ token: r.token, user: r.user }); return r.spaces
-}
+export type Session = { token: string; user: Account; spaces: SpaceRef[]; orgs: OrgRef[] }
+export const enter = (r: Session) => set({ token: r.token, user: r.user })
 export async function signOut() { try { await api('auth/logout', 'POST') } catch { /* already gone */ } set(null) }
 export interface Me { user: Account; spaces: SpaceRef[]; orgs: OrgRef[]; verified: boolean; twoStep: boolean; hasPassword: boolean }
 export async function refreshMe() { const r = await api<Me>('me'); if (auth && JSON.stringify(auth.user) !== JSON.stringify(r.user)) set({ ...auth, user: r.user }); return r }

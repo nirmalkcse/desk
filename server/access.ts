@@ -28,7 +28,7 @@ export const settingsOf = (s: string | null | undefined): Settings => { const ba
 
 const best = (roles: (Role | null | undefined)[]): Role | null => roles.reduce<Role | null>((a, b) => (b && (!a || RANK[b] > RANK[a]) ? b : a), null)
 /** Has someone done what their organisation asks before letting them in? */
-const safeEnough = async (userId: string, q: Sql) => !!await q.get('SELECT 1 AS x FROM users u WHERE u.id = ? AND (u.totp IS NOT NULL OR EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id))', userId)
+export const safeEnough = async (userId: string, q: Sql) => !!await q.get('SELECT 1 AS x FROM users u WHERE u.id = ? AND (u.totp IS NOT NULL OR EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id))', userId)
 
 export async function roleIn(spaceId: string, userId: string, q: Sql = app.db): Promise<Role | null> {
   const s = await q.get('SELECT s.org_id, s.org_role, o.settings, (SELECT role FROM members m WHERE m.space_id = s.id AND m.user_id = ?) AS direct, (SELECT role FROM org_members x WHERE x.org_id = s.org_id AND x.user_id = ?) AS org FROM spaces s LEFT JOIN orgs o ON o.id = s.org_id WHERE s.id = ?', userId, userId, spaceId)

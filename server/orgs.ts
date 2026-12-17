@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { app, del, get, no, patch, post, Reply, type Ask } from './api'
 import { audit } from './audit'
 import { appUrl, live, secret, sha, slow, ticket } from './auth'
-import { ORG_RANK, orgRole, orgsOf, settingsOf, type OrgRole, type Settings } from './access'
+import { ORG_RANK, orgRole, orgsOf, safeEnough, settingsOf, type OrgRole, type Settings } from './access'
 import { canMail, mail } from './mail'
 import { changed } from './spaces'
 
@@ -43,6 +43,7 @@ patch('orgs/:id', async a => {
     if (['members', 'admins'].includes(b.settings.create)) s.create = b.settings.create
     if (Number.isInteger(b.settings.keepDays) && b.settings.keepDays >= 0 && b.settings.keepDays <= 3650) s.keepDays = b.settings.keepDays
     if ((!!s.ssoOnly !== !!was.ssoOnly || !!s.hold !== !!was.hold) && role !== 'owner') no(403, 'forbidden')
+    if (s.twoStep && !was.twoStep && !await safeEnough(a.me.id, app.db)) no(409, 'set-up-yours-first') // or they'd lock themselves out
     await app.db.run('UPDATE orgs SET settings = ? WHERE id = ?', JSON.stringify(s), id)
     await audit(a, id, 'organisation.settings', id, Object.fromEntries(Object.entries(s).filter(([k, v]) => (was as Record<string, unknown>)[k] !== v)))
     await recheck(id)
