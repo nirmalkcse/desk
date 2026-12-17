@@ -16,7 +16,12 @@ export interface Space {
   mode?: 'simple' | 'team'
   /** Synced with other members through the Desk server. */
   shared?: boolean
+  /** Things this space keeps about each card, beyond the usual. */
+  fields?: Field[]
 }
+export type FieldType = 'text' | 'number' | 'select' | 'date' | 'person' | 'check' | 'link'
+export interface Field { id: ID; name: string; type: FieldType; options?: { id: ID; name: string; color: number }[]; unit?: string }
+export type FieldValue = string | number | boolean | null
 
 export interface Column {
   id: ID
@@ -61,7 +66,23 @@ export interface Card {
   next?: string | null
   /** Being handed to someone, until they've said it back and it's been agreed. */
   handoff?: Handoff | null
+  /** Custom fields, one key each ("f:" and the field's id), so two people filling in different ones both count. */
+  [field: `f:${string}`]: FieldValue | undefined
+  /** When it starts, for the timeline. */
+  start?: string | null
+  /** Cards that have to be finished first. */
+  blockedBy?: ID[]
+  goalId?: ID | null
+  /** How it comes back once it's done: see repeat.ts. */
+  repeat?: string | null
+  files?: FileRef[]
+  /** Who asked for it, if not whoever has it. */
+  askedBy?: ID | null
 }
+export interface FileRef { id: ID; name: string; size: number; type: string }
+/** Everything else a space can hold. `data` depends on the type. */
+export interface Thing { id: ID; spaceId: ID | null; type: ThingType; name: string; order: number; createdAt: number; updatedAt: number; by?: ID | null; archivedAt?: number | null; data: Record<string, any> }
+export type ThingType = 'goal' | 'view' | 'doc' | 'decision' | 'form' | 'template' | 'sheet'
 export interface Handoff { from: ID; to: ID; at: number; note?: string; /** What they said they'll do. */ said?: string; /** Why that wasn't quite it. */ back?: string }
 
 export interface Sprint {
@@ -91,7 +112,7 @@ export interface LogEvent {
   by?: string
 }
 
-export type View = 'board' | 'list' | 'table' | 'calendar' | 'backlog' | 'insights'
+export type View = 'board' | 'list' | 'table' | 'calendar' | 'timeline' | 'backlog' | 'insights' | 'overview'
 
 export interface Prefs {
   theme: 'system' | 'light' | 'dark'
@@ -120,4 +141,5 @@ export interface State {
   cards: Card[]
   events: LogEvent[]
   prefs: Prefs
+  things: Thing[]
 }

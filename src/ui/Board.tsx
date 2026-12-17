@@ -9,6 +9,8 @@ import type { Column, ID } from '../lib/types'
 import { activeSprint, addCard, addColumn, cardById, cardsIn, colsOf, deleteColumn, getState, moveCard, renameColumn, setWip, undo, useAppState } from '../lib/store'
 import { SprintBar } from './agile'
 import { Windowed } from './Windowed'
+import { useLook, useShown } from './look'
+import { isEmpty } from '../lib/query'
 import { feel, pulse } from '../lib/feel'
 import { CardFace } from './cards'
 import { Icon, shake } from './bits'
@@ -112,11 +114,11 @@ function NewColumn({ spaceId }: { spaceId: ID }) {
 
 export function Board({ spaceId }: { spaceId: ID }) {
   const s = useAppState()
-  const cols = colsOf(s, spaceId)
+  const cols = colsOf(s, spaceId), shown = useShown(s, spaceId), narrowed = !isEmpty(useLook(spaceId).filter)
   const [showAll, setShowAll] = useState(false)
   const team = s.spaces.find(x => x.id === spaceId)?.mode === 'team'
   const sprint = team && !showAll ? activeSprint(s, spaceId) : undefined
-  const base = useMemo(() => Object.fromEntries(cols.map(c => [c.id, cardsIn(s, c.id).filter(x => !sprint || x.sprintId === sprint.id).map(x => x.id)])) as Record<ID, ID[]>, [s, spaceId, sprint]) // eslint-disable-line
+  const base = useMemo(() => Object.fromEntries(cols.map(c => [c.id, cardsIn(s, c.id).filter(x => (!sprint || x.sprintId === sprint.id) && shown(x)).map(x => x.id)])) as Record<ID, ID[]>, [s, spaceId, sprint, shown]) // eslint-disable-line
   const [drag, setDrag] = useState<Record<ID, ID[]> | null>(null)
   const [active, setActive] = useState<ID | null>(null)
   const view = drag ?? base
@@ -154,7 +156,7 @@ export function Board({ spaceId }: { spaceId: ID }) {
         // With a sprint filter, convert the visible index to a position among all cards in the column.
         const all = cardsIn(getState(), to).map(c => c.id).filter(x => x !== a)
         const before = list[idx - 1]
-        moveCard(a, to, before ? all.indexOf(before) + 1 : sprint && list[idx + 1] ? all.indexOf(list[idx + 1]) : 0)
+        moveCard(a, to, before ? all.indexOf(before) + 1 : (sprint || narrowed) && list[idx + 1] ? all.indexOf(list[idx + 1]) : 0)
         feel('drop')
         requestAnimationFrame(() => pulse(document.querySelector(`.board [data-card-id="${a}"]`), 'settle'))
         const col = cols.find(c => c.id === to)

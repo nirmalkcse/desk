@@ -1,5 +1,8 @@
 import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
+import { Timeline } from './Timeline'
+import { Overview } from './Overview'
+import { ViewBar } from './ViewBar'
 import { OrgPage, TeamPage } from './org'
 import { ResetPage, SignedPage, VerifyPage } from './signin'
 import { NextLine } from './NextLine'
@@ -14,7 +17,8 @@ import { Rail } from './Rail'
 import { IconPick } from './IconPick'
 import { Desk, Drawer, ListView, Logbook } from './views'
 import { Backlog, Insights } from './agile'
-import { CalendarView, TableView } from './more'
+import { CalendarView } from './more'
+import { TableView } from './Table'
 import { AiDialog } from './ai'
 import { ImportExport } from './ImportExport'
 import { AccountDialog, JoinPage, ShareDialog, SpacePresence } from './account'
@@ -31,11 +35,13 @@ import { go, useRoute } from './route'
 function viewsFor(s: ReturnType<typeof useAppState>, id: string): View[] {
   const sp = s.spaces.find(x => x.id === id)
   const v: View[] = ['board', 'list']
-  if (sp?.mode === 'team' || countOf(s, id).all >= 10 || cardsOf(s, id).some(c => c.due)) v.push('table', 'calendar')
+  if (sp?.mode === 'team' || countOf(s, id).all >= 10 || cardsOf(s, id).some(c => c.due)) v.push('table', 'calendar', 'timeline')
+  if (sp?.mode === 'team' || s.things.some(t => t.spaceId === id && (t.type === 'goal' || t.type === 'decision'))) v.push('overview')
   if (sp?.mode === 'team') v.push('backlog', 'insights')
   return v
 }
 
+const BARS = new Set<View>(['board', 'list', 'table', 'timeline', 'calendar'])
 const RoomPage = lazy(() => import('../rooms/RoomPage'))
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
@@ -85,7 +91,7 @@ function SpaceHeader({ id }: { id: string }) {
   const setView = (v: View) => setPref('views', { ...s.prefs.views, [id]: v })
   const team = sp.mode === 'team'
   const { all, done: doneN } = countOf(s, id)
-  const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
+  const LABEL: Record<View, [string, string]> = { board: ['Board', 'board'], list: ['List', 'list'], table: ['Table', 'keys'], calendar: ['Calendar', 'cal'], timeline: ['Timeline', 'sliders'], overview: ['Overview', 'note'], backlog: ['Backlog', 'inbox'], insights: ['Insights', 'checks'] }
   return (
     <>
       <IconPick sp={sp} />
@@ -155,11 +161,14 @@ export function App() {
       <main className="main">
         {space && <header className="top"><SpaceHeader id={space.id} /></header>}
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
+          {space && BARS.has(view) && viewsFor(s, space.id).includes('table') && <ViewBar spaceId={space.id} view={view} setView={v => setPref('views', { ...s.prefs.views, [space.id]: v })} canGroup={view !== 'board'} />}
           <Safe reset={`${route}:${view}`}>
           {space && view === 'board' && <Board spaceId={space.id} />}
           {space && view === 'list' && <ListView spaceId={space.id} />}
           {space && view === 'table' && <TableView spaceId={space.id} />}
           {space && view === 'calendar' && <CalendarView spaceId={space.id} />}
+          {space && view === 'timeline' && <Timeline spaceId={space.id} />}
+          {space && view === 'overview' && <Overview spaceId={space.id} />}
           {space && view === 'backlog' && <Backlog spaceId={space.id} />}
           {space && view === 'insights' && <Insights spaceId={space.id} />}
           {route === 'desk' && <Desk />}

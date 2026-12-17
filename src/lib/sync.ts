@@ -14,15 +14,15 @@ import { api, getAuth, onAuth, refreshMe, type OrgRef, type SpaceRef } from './a
 import { addedEvents, applyDelta, flush, getState, liveSpaces, onChange, patchDirect, uid, type Delta } from './store'
 import { cardById, cardsOf } from './find'
 import { wsUrl } from './server'
-import type { Card, Column, ID, LogEvent, Space, Sprint, State } from './types'
+import type { Card, Column, ID, LogEvent, Space, Sprint, State, Thing } from './types'
 
 export type Role = SpaceRef['role']
 export interface Member { id: string; name: string; color: number; role: Role; /** How they got in, if not invited by name: a team, or everyone. */ via?: string }
 export interface Comment { id: ID; card: ID; by: ID; name: string; color: number; text: string; at: number; edited?: number | null }
 interface Who { sid: string; id: string; name: string; color: number; card: string | null; call: boolean }
-type Table = 'columns' | 'cards' | 'sprints'
-const TABLES: Table[] = ['columns', 'cards', 'sprints']
-const SPACE_FIELDS = ['name', 'color', 'kind', 'mode', 'roomId'] as const
+type Table = 'columns' | 'cards' | 'sprints' | 'things'
+const TABLES: Table[] = ['columns', 'cards', 'sprints', 'things']
+const SPACE_FIELDS = ['name', 'color', 'kind', 'mode', 'roomId', 'fields'] as const
 
 // ---------- pure parts (unit-tested) ----------
 
@@ -39,14 +39,14 @@ export function changesFor(space: ID, d: Delta): Change[] {
 /** Everything in a space, as if it were all new: for sharing it the first time. */
 export function everything(s: State, space: ID): Change[] {
   const sp = s.spaces.find(x => x.id === space), all = (k: Kind, l: { id: ID; spaceId: ID | null }[]) => l.filter(x => x.spaceId === space).map(x => ({ k, id: x.id, set: differs(k, null, x)! }))
-  return [...(sp ? [{ k: 'space' as const, id: space, set: differs('space', null, sp)! }] : []), ...all('columns', s.columns), ...all('sprints', s.sprints), ...all('cards', s.cards)]
+  return [...(sp ? [{ k: 'space' as const, id: space, set: differs('space', null, sp)! }] : []), ...all('columns', s.columns), ...all('sprints', s.sprints), ...all('things', s.things), ...all('cards', s.cards)]
 }
 /** Two changes to the same thing, one after the other, as one. */
 export function joined(a: Change | undefined, b: Change): Change { return !a || b.gone || a.gone ? b : { k: b.k, id: b.id, set: { ...a.set, ...b.set } } }
 
 const BLANK: Record<Table, object> = {
   cards: { columnId: null, title: '', notes: '', due: null, time: null, labels: [], checklist: [], order: 0, createdAt: 0, updatedAt: 0, doneAt: null, archivedAt: null },
-  columns: { name: '', order: 0, done: false }, sprints: { name: '', goal: '', start: '', end: '', status: 'planned' },
+  columns: { name: '', order: 0, done: false }, sprints: { name: '', goal: '', start: '', end: '', status: 'planned' }, things: { name: '', type: 'goal', order: 0, createdAt: 0, updatedAt: 0, data: {} },
 }
 
 /** Other people's changes, as a change to the store. `mine` says which fields are waiting to be sent, and stay as they are. */
@@ -161,7 +161,7 @@ class SpaceSync {
     this.said.push(...mine); this.soon()
   }
   /** A viewer's change never leaves; show the truth again. */
-  private putBack(d: Delta) { queueMicrotask(() => applyDelta({ cards: d.cards.filter(([a, b]) => a?.spaceId === this.id || b?.spaceId === this.id).map(([a, b]) => [b, a]), columns: d.columns.filter(([a, b]) => (a ?? b)!.spaceId === this.id).map(([a, b]) => [b, a]), sprints: d.sprints.filter(([a, b]) => (a ?? b)!.spaceId === this.id).map(([a, b]) => [b, a]), spaces: d.spaces.filter(([a, b]) => (a ?? b)!.id === this.id && !!a && !!b).map(([a, b]) => [b, { ...a!, shared: b!.shared, order: b!.order }]) }, 'remote')) }
+  private putBack(d: Delta) { queueMicrotask(() => applyDelta({ cards: d.cards.filter(([a, b]) => a?.spaceId === this.id || b?.spaceId === this.id).map(([a, b]) => [b, a]), columns: d.columns.filter(([a, b]) => (a ?? b)!.spaceId === this.id).map(([a, b]) => [b, a]), sprints: d.sprints.filter(([a, b]) => (a ?? b)!.spaceId === this.id).map(([a, b]) => [b, a]), things: d.things.filter(([a, b]) => (a ?? b)!.spaceId === this.id).map(([a, b]) => [b, a]), spaces: d.spaces.filter(([a, b]) => (a ?? b)!.id === this.id && !!a && !!b).map(([a, b]) => [b, { ...a!, shared: b!.shared, order: b!.order }]) }, 'remote')) }
   raw(c: Change) { this.dirty.set(c.k + c.id, joined(this.dirty.get(c.k + c.id), c)); this.soon(); bump() }
   private soon() { this.sendT ??= setTimeout(() => this.pack(), 90) }
   /** Gather what's changed into a parcel, keep it safe here, and send it. */
@@ -221,7 +221,7 @@ class SpaceSync {
     else if (first && this.seen) {
       // Coming from a version that synced differently: keep recent work made here that never arrived, and let go of the rest.
       const recent = Date.now() - 3 * 86400_000, s = getState(), gone: Partial<Delta> = {}
-      for (const t of TABLES) for (const x of s[t] as (Card | Column | Sprint)[]) if (x.spaceId === this.id && !this.seen.has(t + x.id)) { if (t !== 'cards' || (x as Card).updatedAt > recent) this.dirty.set(t + x.id, { k: t, id: x.id, set: differs(t, null, x)! }); else (gone[t] ??= [] as never).push([x, null] as never) }
+      for (const t of TABLES) for (const x of s[t] as (Card | Column | Sprint | Thing)[]) if (x.spaceId === this.id && !this.seen.has(t + x.id)) { if (t !== 'cards' || (x as Card).updatedAt > recent) this.dirty.set(t + x.id, { k: t, id: x.id, set: differs(t, null, x)! }); else (gone[t] ??= [] as never).push([x, null] as never) }
       applyDelta(gone, 'remote')
     }
     this.seen = null
@@ -338,6 +338,6 @@ export async function leaveSpace(id: ID) {
   await api(`spaces/${id}/members/${getAuth()!.user.id}`, 'DELETE')
   roles.delete(id); void kvDel(`sync:${id}`)
   const s = getState()
-  patchDirect({ ...s, spaces: s.spaces.filter(x => x.id !== id), columns: s.columns.filter(c => c.spaceId !== id), cards: s.cards.filter(c => c.spaceId !== id), sprints: s.sprints.filter(x => x.spaceId !== id) })
+  patchDirect({ ...s, spaces: s.spaces.filter(x => x.id !== id), columns: s.columns.filter(c => c.spaceId !== id), cards: s.cards.filter(c => c.spaceId !== id), sprints: s.sprints.filter(x => x.spaceId !== id), things: s.things.filter(x => x.spaceId !== id) })
 }
 export { loadMembers }

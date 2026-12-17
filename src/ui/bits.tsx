@@ -46,6 +46,7 @@ const P: Record<string, string> = {
   mute: 'M5 10v4h3l5 4V6L8 10zM16.5 10l4 4M20.5 10l-4 4',
   out: 'M9 6H6v12h12v-3M13 5h6v6M19 5l-8 8',
   chat: 'M5 5h14v10H11l-4 4v-4H5z',
+  clip: 'M20 11.5l-8.6 8.6a5.3 5.3 0 0 1-7.5-7.5l8.9-8.9a3.5 3.5 0 0 1 5 5l-8.9 8.8a1.8 1.8 0 0 1-2.5-2.5l8.2-8.1',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 }
 export function Icon({ n, s = 18 }: { n: keyof typeof P | string; s?: number }) {

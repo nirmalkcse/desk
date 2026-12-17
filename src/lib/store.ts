@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { Card, Column, ID, LogEvent, Prefs, Space, Sprint, State, EventKind } from './types'
-import { addDays, todayKey } from './dates'
+import type { Card, Column, Field, FieldValue, ID, LogEvent, Prefs, Space, Sprint, State, EventKind, Thing, ThingType } from './types'
+import { addDays, daysBetween, todayKey } from './dates'
+import { nextDay } from './repeat'
 import { hasSample, withSample, withoutSample } from './sample'
 import { load, nothing, save } from './db'
 import { cardById, cardsIn, changed, follow, inSprint, type Pair } from './find'
@@ -19,7 +20,7 @@ export const uid = () =>
 const DEFAULT_PREFS: Prefs = { theme: 'system', sound: false, focusMin: 25, breakMin: 5, views: {} }
 
 export function emptyState(): State {
-  return { v: 1, rooms: [], sprints: [], spaces: [], columns: [], cards: [], events: [], prefs: { ...DEFAULT_PREFS } }
+  return { v: 1, rooms: [], sprints: [], things: [], spaces: [], columns: [], cards: [], events: [], prefs: { ...DEFAULT_PREFS } }
 }
 
 function makeCard(p: Partial<Card> & { title: string }, now = Date.now()): Card {
@@ -62,8 +63,8 @@ let lastCoalesce = '', lastAt = 0
  * Undo puts back only those entities, so it reverts your own edit without wiping out
  * changes other people made in a shared space since then.
  */
-type Table = 'spaces' | 'columns' | 'cards' | 'sprints'
-const TABLES: Table[] = ['spaces', 'columns', 'cards', 'sprints']
+type Table = 'spaces' | 'columns' | 'cards' | 'sprints' | 'things'
+const TABLES: Table[] = ['spaces', 'columns', 'cards', 'sprints', 'things']
 type Patch = Partial<Record<Table, Record<ID, unknown | null>>>
 interface Step { before: Patch; after: Patch }
 const undoStack: Step[] = []
@@ -71,7 +72,7 @@ const redoStack: Step[] = []
 
 /** Everything that changed between two states, entity by entity. */
 export type Delta = { [T in Table]: Pair<State[T][number]>[] }
-export const deltaOf = (a: State, b: State): Delta => ({ spaces: changed(a.spaces, b.spaces), columns: changed(a.columns, b.columns), cards: changed(a.cards, b.cards), sprints: changed(a.sprints, b.sprints) })
+export const deltaOf = (a: State, b: State): Delta => ({ spaces: changed(a.spaces, b.spaces), columns: changed(a.columns, b.columns), cards: changed(a.cards, b.cards), sprints: changed(a.sprints, b.sprints), things: changed(a.things, b.things) })
 
 function stepOf(d: Delta): Step | null {
   const before: Patch = {}, after: Patch = {}
@@ -126,7 +127,7 @@ function setState(next: State, source: Source, delta = deltaOf(state, next)) {
   const added = addedEvents(prev.events, next.events)
   for (const [was, now] of delta.cards) pending.cards.set((was ?? now)!.id, now)
   if (!added) pending.rewrite = true; else pending.events.push(...added)
-  if (prev.spaces !== next.spaces || prev.columns !== next.columns || prev.sprints !== next.sprints || prev.rooms !== next.rooms || prev.prefs !== next.prefs) pending.meta = true
+  if (prev.spaces !== next.spaces || prev.columns !== next.columns || prev.sprints !== next.sprints || prev.things !== next.things || prev.rooms !== next.rooms || prev.prefs !== next.prefs) pending.meta = true
   persist(); emit()
   changeSubs.forEach(f => f(prev, next, source, delta))
 }
@@ -171,7 +172,7 @@ export function redo(): boolean {
 export function applyRemote(next: State) { setState(next, 'remote') }
 /** The same, given just what changed, so nothing else is looked at. */
 export function applyDelta(d: Partial<Delta>, source: Source, events: LogEvent[] = []) {
-  const full: Delta = { spaces: d.spaces ?? [], columns: d.columns ?? [], cards: d.cards ?? [], sprints: d.sprints ?? [] }
+  const full: Delta = { spaces: d.spaces ?? [], columns: d.columns ?? [], cards: d.cards ?? [], sprints: d.sprints ?? [], things: d.things ?? [] }
   if (!events.length && TABLES.every(t => !full[t].length)) return
   const step = stepOf(full), next = step ? applyPatch(state, step.after) : { ...state }
   if (events.length) { const last = state.events.at(-1)?.at ?? 0, all = [...state.events, ...events]; next.events = events.every((e, i) => e.at >= (events[i - 1]?.at ?? last)) ? all : all.sort((a, b) => a.at - b.at) }
@@ -196,7 +197,7 @@ export async function flush() {
   dirty = false
   const ch = pending, now = state; pending = nothing()
   // Other tabs are told exactly what changed, so they don't read everything again.
-  if (await save(now, ch)) channel?.postMessage({ from: tab, cards: [...ch.cards], events: ch.rewrite ? null : ch.events, all: ch.rewrite ? now.events : undefined, meta: ch.meta ? { spaces: now.spaces, columns: now.columns, sprints: now.sprints, rooms: now.rooms, prefs: now.prefs } : undefined })
+  if (await save(now, ch)) channel?.postMessage({ from: tab, cards: [...ch.cards], events: ch.rewrite ? null : ch.events, all: ch.rewrite ? now.events : undefined, meta: ch.meta ? { spaces: now.spaces, columns: now.columns, sprints: now.sprints, things: now.things, rooms: now.rooms, prefs: now.prefs } : undefined })
 }
 
 export async function init(): Promise<void> {
@@ -286,7 +287,7 @@ export function restoreSpace(id: ID) {
 }
 export function deleteSpaceForever(id: ID) {
   const s = state
-  commit({ ...s, spaces: s.spaces.filter(x => x.id !== id), columns: s.columns.filter(c => c.spaceId !== id), cards: s.cards.filter(c => c.spaceId !== id) })
+  commit({ ...s, spaces: s.spaces.filter(x => x.id !== id), columns: s.columns.filter(c => c.spaceId !== id), cards: s.cards.filter(c => c.spaceId !== id), things: s.things.filter(t => t.spaceId !== id) })
 }
 
 export function addColumn(spaceId: ID, name: string): ID {
@@ -339,7 +340,7 @@ export function addCard(p: NewCard): ID {
   return card.id
 }
 
-type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next' | 'handoff'>>
+type Editable = Partial<Pick<Card, 'title' | 'notes' | 'due' | 'time' | 'labels' | 'checklist' | 'points' | 'priority' | 'sprintId' | 'assignee' | 'next' | 'handoff' | 'start' | 'blockedBy' | 'goalId' | 'repeat' | 'files' | 'askedBy'>> & { [f: `f:${string}`]: FieldValue | undefined }
 export function updateCard(id: ID, p: Editable) {
   const s = state
   const key = `card:${id}:${Object.keys(p).join(',')}`
@@ -373,9 +374,17 @@ export function moveCard(id: ID, columnId: ID | null, index: number, spaceId?: I
   if (nowDone !== wasDone) events = log({ ...s, events }, nowDone ? 'done' : 'reopen', id)
   commit({
     ...s,
-    cards: patchCard(s, id, { columnId, spaceId: sp, order, doneAt: nowDone ? (card.doneAt ?? Date.now()) : null, ...(nowDone && card.next ? { next: null } : {}), ...(before?.spaceId !== sp ? { sprintId: null } : {}) }),
+    cards: comesBack(s, card, !wasDone && nowDone, card.columnId, patchCard(s, id, { columnId, spaceId: sp, order, doneAt: nowDone ? (card.doneAt ?? Date.now()) : null, ...(nowDone && card.next ? { next: null } : {}), ...(before?.spaceId !== sp ? { sprintId: null, goalId: null } : {}), ...(!wasDone && nowDone && card.repeat ? { repeat: null } : {}) })),
     events,
   })
+}
+
+/** Finishing something that repeats leaves the next one in its place. One undo takes both back. */
+function comesBack(s: State, c: Card, finished: boolean, columnId: ID | null, cards: Card[]): Card[] {
+  if (!finished || !c.repeat) return cards
+  const today = todayKey(), due = nextDay(c.repeat, c.due ?? today, today); if (!due) return cards
+  const gap = c.start && c.due ? daysBetween(c.start, c.due) : 0, now = Date.now()
+  return [...cards, { ...c, id: uid(), columnId: columnId ?? null, due, start: c.start ? addDays(due, -gap) : null, createdAt: now, updatedAt: now, doneAt: null, next: null, handoff: null, checklist: c.checklist.map(x => ({ ...x, id: uid(), done: false })), sprintId: c.sprintId && s.sprints.find(x => x.id === c.sprintId)?.status === 'active' ? c.sprintId : null }]
 }
 
 export function toggleDone(id: ID) {
@@ -387,7 +396,7 @@ export function toggleDone(id: ID) {
     if (target) return moveCard(id, target.id, 0)
   }
   const done = !isDone(card)
-  commit({ ...s, cards: patchCard(s, id, { doneAt: done ? Date.now() : null, ...(done && card.next ? { next: null } : {}) }), events: log(s, done ? 'done' : 'reopen', id) })
+  commit({ ...s, cards: comesBack(s, card, done, card.columnId, patchCard(s, id, { doneAt: done ? Date.now() : null, ...(done && card.next ? { next: null } : {}), ...(done && card.repeat ? { repeat: null } : {}) })), events: log(s, done ? 'done' : 'reopen', id) })
 }
 
 export function archiveCard(id: ID) {
@@ -488,6 +497,36 @@ export function completeSprint(id: ID, moveTo: ID | null, retro = '') {
   })
 }
 
+// ---------- everything else a space can hold: goals, views, docs, decisions, forms ----------
+
+export const thingsOf = (s: State, spaceId: ID | null, type: ThingType) => s.things.filter(t => t.type === type && t.spaceId === spaceId && !t.archivedAt).sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
+export const thingById = (s: State, id: ID | null | undefined) => (id ? s.things.find(t => t.id === id) : undefined)
+export function addThing(type: ThingType, spaceId: ID | null, name: string, data: Thing['data'] = {}, by: ID | null = null): ID {
+  const now = Date.now(), t: Thing = { id: uid(), spaceId, type, name, order: (thingsOf(state, spaceId, type).at(-1)?.order ?? -1) + 1, createdAt: now, updatedAt: now, by, data }
+  commit({ ...state, things: [...state.things, t] }); return t.id
+}
+export function updateThing(id: ID, p: Partial<Pick<Thing, 'name' | 'order' | 'data' | 'archivedAt'>>) {
+  commit({ ...state, things: state.things.map(t => (t.id === id ? { ...t, ...p, data: p.data ? { ...t.data, ...p.data } : t.data, updatedAt: Date.now() } : t)) }, `thing:${id}:${Object.keys(p.data ?? p).join()}`)
+}
+export function deleteThing(id: ID) {
+  const t = thingById(state, id); if (!t) return
+  commit({ ...state, things: state.things.filter(x => x.id !== id), cards: t.type === 'goal' ? state.cards.map(c => (c.goalId === id ? { ...c, goalId: null } : c)) : state.cards })
+}
+/** The same change to many cards at once: one step to undo. */
+export function updateMany(ids: ID[], p: Editable) {
+  const pick = new Set(ids), now = Date.now(); let events = state.events
+  for (const id of ids) { const c = cardById(state, id); if (!c) continue; if (p.assignee !== undefined && (c.assignee ?? null) !== p.assignee) events = log({ ...state, events }, 'assign', id, p.assignee ?? ''); if (p.due !== undefined && c.due !== p.due) events = log({ ...state, events }, 'due', id, p.due ?? '') }
+  commit({ ...state, cards: state.cards.map(c => (pick.has(c.id) ? { ...c, ...p, updatedAt: now } : c)), events })
+}
+export function archiveMany(ids: ID[]) { const pick = new Set(ids), now = Date.now(); let events = state.events; for (const id of ids) events = log({ ...state, events }, 'archive', id); commit({ ...state, cards: state.cards.map(c => (pick.has(c.id) ? { ...c, archivedAt: now, updatedAt: now } : c)), events }) }
+export function moveMany(ids: ID[], columnId: ID) {
+  const col = state.columns.find(c => c.id === columnId); if (!col) return
+  let order = (cardsIn(state, columnId).at(-1)?.order ?? -1) + 1, events = state.events; const pick = new Map(ids.map(id => [id, order++])), now = Date.now()
+  for (const id of ids) { const c = cardById(state, id); if (c && c.columnId !== columnId) { events = log({ ...state, events }, 'move', id, col.name); if (col.done !== isDone(c)) events = log({ ...state, events }, col.done ? 'done' : 'reopen', id) } }
+  commit({ ...state, cards: state.cards.map(c => (pick.has(c.id) && c.columnId !== columnId ? { ...c, columnId, spaceId: col.spaceId, order: pick.get(c.id)!, doneAt: col.done ? c.doneAt ?? now : null, updatedAt: now } : c)), events })
+}
+export function setFields(spaceId: ID, fields: Field[]) { commit({ ...state, spaces: state.spaces.map(x => (x.id === spaceId ? { ...x, fields } : x)) }, `fields:${spaceId}`) }
+
 // ---------- import (Phase 4) ----------
 
 export interface ImportedCard { title: string; notes?: string; due?: string | null; column: number; labels?: number[]; checklist?: { text: string; done: boolean }[] }
@@ -511,8 +550,8 @@ export function importSpace(name: string, columns: string[], doneIndex: number, 
 }
 
 /** Replace everything with a backup. Undoable. */
-export function restoreBackup(b: Pick<State, 'spaces' | 'columns' | 'cards' | 'events'> & Partial<Pick<State, 'sprints'>>) {
-  commit({ ...state, spaces: b.spaces, columns: b.columns, cards: b.cards, events: b.events, sprints: b.sprints ?? [] })
+export function restoreBackup(b: Pick<State, 'spaces' | 'columns' | 'cards' | 'events'> & Partial<Pick<State, 'sprints' | 'things'>>) {
+  commit({ ...state, spaces: b.spaces, columns: b.columns, cards: b.cards, events: b.events, sprints: b.sprints ?? [], things: b.things ?? [] })
 }
 
 // ---------- sample workspace ----------

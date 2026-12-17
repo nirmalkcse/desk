@@ -126,7 +126,7 @@ async function openSpace(c: Conn, id: string, from: number) {
   const send = (rows: any[], seq?: number, events: any[] = []) => say(c, { t: 'rows', space: id, rows: rows.map(rowOf), events: events.map(eventOf), ...(seq != null ? { seq } : {}) })
   const top = (await app.db.get<{ seq: number }>('SELECT seq FROM spaces WHERE id = ?', id))?.seq ?? 0
   if (from === 0) {
-    send(await app.db.all("SELECT kind, id, gone, data FROM space_rows WHERE space_id = ? AND kind IN ('space', 'columns', 'sprints') AND gone = 0", id))
+    send(await app.db.all("SELECT kind, id, gone, data FROM space_rows WHERE space_id = ? AND kind IN ('space', 'columns', 'sprints', 'things') AND gone = 0", id))
     for (let last = ''; ;) { const rows = await app.db.all("SELECT kind, id, gone, data FROM space_rows WHERE space_id = ? AND kind IN ('cards', 'comments') AND gone = 0 AND kind || id > ? ORDER BY kind || id LIMIT ?", id, last, PAGE); if (rows.length) send(rows); if (rows.length < PAGE) break; last = rows.at(-1)!.kind + rows.at(-1)!.id; await room(c) }
     send([], undefined, (await app.db.all('SELECT * FROM space_events WHERE space_id = ? ORDER BY at DESC LIMIT ?', id, FIRST_EVENTS)).reverse())
   } else {

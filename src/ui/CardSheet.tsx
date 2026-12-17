@@ -6,12 +6,16 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card, LogEvent } from '../lib/types'
-import { archiveCard, cardById, colsOf, liveSpaces, moveCard, sprintsOf, toggleDone, undo, updateCard, uid, useAppState } from '../lib/store'
+import { thingById, archiveCard, cardById, colsOf, liveSpaces, moveCard, sprintsOf, toggleDone, undo, updateCard, uid, useAppState } from '../lib/store'
 import { addDays, dateOf, formatDue, formatTime, todayKey } from '../lib/dates'
 import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
 import { closeCard, setUI, toast, useUI } from './ui'
 import { POINTS, PRIORITY } from './agile'
 import { GivePick, HandSlip } from './Handover'
+import { CardFields } from './Fields'
+import { CardDecisions, Decide } from './Decisions'
+import { GoalPick, RepeatPick, saysRepeat, WaitPick, Waits } from './CardMore'
+import { isBlocked } from './look'
 import { Breakdown, Sparkle } from './ai'
 import { loadMembers, membersOf, roleOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
@@ -105,7 +109,7 @@ export function CardSheet({ id }: { id: string }) {
   const title = useRef<HTMLTextAreaElement>(null), notes = useRef<HTMLTextAreaElement>(null)
   const origin = useRef<HTMLElement | undefined>(undefined)
   const [open, setOpen] = useState<string | null>(null)
-  const [extra, setExtra] = useState<{ steps?: boolean; notes?: boolean; ai?: boolean }>({})
+  const [extra, setExtra] = useState<{ steps?: boolean; notes?: boolean; ai?: boolean; decide?: boolean }>({})
   const [hist, setHist] = useState(false)
   useAutoGrow(title, c?.title ?? '')
   useAutoGrow(notes, c?.notes ?? '')
@@ -174,6 +178,11 @@ export function CardSheet({ id }: { id: string }) {
     ...(!c.labels.length ? [['Labels', () => setOpen('labels')]] as [string, () => void][] : []),
     ...(!showSteps ? [['Checklist', () => { setExtra({ ...extra, steps: true }); setOpen(null) }]] as [string, () => void][] : []),
     ...(!c.notes && !extra.notes ? [['Notes', () => { setExtra({ ...extra, notes: true }); setOpen(null); setTimeout(() => notes.current?.focus(), 30) }]] as [string, () => void][] : []),
+    ...(!c.start && c.spaceId ? [['Start date', () => setOpen('start')]] as [string, () => void][] : []),
+    ...(!c.repeat && !c.doneAt ? [['Repeat', () => setOpen('repeat')]] as [string, () => void][] : []),
+    ...(!c.blockedBy?.length && c.spaceId ? [['Waits for', () => setOpen('wait')]] as [string, () => void][] : []),
+    ...(!c.goalId && c.spaceId && s.things.some(t => t.type === 'goal' && t.spaceId === c.spaceId) ? [['Goal', () => setOpen('goal')]] as [string, () => void][] : []),
+    ...(c.spaceId ? [['Decision', () => { setExtra({ ...extra, decide: true }); setOpen(null) }]] as [string, () => void][] : []),
     ...(c.next == null && !c.doneAt ? [['Next line', () => { updateCard(c.id, { next: '' }); setOpen(null); setTimeout(() => document.querySelector<HTMLInputElement>('.lift-next input')?.focus(), 30) }]] as [string, () => void][] : []),
     ...(shared && !c.assignee ? [['Assignee', () => setOpen('assignee')]] as [string, () => void][] : []),
     ...(team && c.points == null ? [['Points', () => setOpen('points')]] as [string, () => void][] : []),
@@ -219,6 +228,10 @@ export function CardSheet({ id }: { id: string }) {
             {c.points != null && <Pill name="points" {...P} label={`${c.points} ${c.points === 1 ? 'pt' : 'pts'}`}><PointsPick c={c} done={done} /></Pill>}
             {!!c.priority && <Pill name="priority" {...P} tone={c.priority >= 3 ? 'var(--clay)' : undefined} label={PRIORITY[c.priority]}><PriorityPick c={c} done={done} /></Pill>}
             {sprint && <Pill name="sprint" {...P} label={sprint.name}><SprintPick c={c} done={done} /></Pill>}
+            {(c.start || open === 'start') && <Pill name="start" {...P} empty={!c.start} label={c.start ? `Starts ${formatDue(c.start)}` : 'Start date'}><div className="pick"><input type="date" className="input" autoFocus aria-label="Start date" value={c.start ?? ''} max={c.due ?? undefined} onChange={e => updateCard(c.id, { start: e.target.value || null })} /></div></Pill>}
+            {(c.goalId || open === 'goal') && c.spaceId && <Pill name="goal" {...P} empty={!c.goalId} icon={<Icon n="plane" s={14} />} label={thingById(s, c.goalId)?.name ?? 'Goal'}><GoalPick c={c} done={done} /></Pill>}
+            {(c.repeat || open === 'repeat') && <Pill name="repeat" {...P} empty={!c.repeat} icon={<Icon n="reset" s={14} />} label={c.repeat ? saysRepeat(c.repeat) : 'Repeat'}><RepeatPick c={c} done={done} /></Pill>}
+            {(!!c.blockedBy?.length || open === 'wait') && c.spaceId && <Pill name="wait" {...P} empty={!c.blockedBy?.length} tone={isBlocked(s, c) ? 'var(--clay)' : undefined} icon={<Icon n="clock" s={14} />} label={isBlocked(s, c) ? 'Waiting' : c.blockedBy?.length ? 'Ready' : 'Waits for'}><WaitPick c={c} /></Pill>}
             {/* Hidden pills: opened from the ＋ menu, they live here so their popover has a place. */}
             {!assignee && open === 'assignee' && <Pill name="assignee" {...P} empty label="Assignee"><PeoplePick c={c} people={people} done={done} /></Pill>}
             {c.points == null && open === 'points' && <Pill name="points" {...P} empty label="Points"><PointsPick c={c} done={done} /></Pill>}
@@ -236,11 +249,15 @@ export function CardSheet({ id }: { id: string }) {
           <HandSlip c={c} />
           {!c.doneAt && c.next != null && <label className="lift-next"><span>Next, I’ll</span><input value={c.next} maxLength={140} aria-label="Next, I’ll" onChange={e => updateCard(c.id, { next: e.target.value })} onBlur={e => { if (!e.target.value.trim()) updateCard(c.id, { next: null }) }} /></label>}
           {extra.ai && <div className="ai-slot"><Breakdown c={c} auto onDone={() => setExtra(x => ({ ...x, ai: false }))} /></div>}
+          <CardFields c={c} />
+          <Waits c={c} />
           {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
           {(c.notes || extra.notes) && (
             <textarea ref={notes} className="paper-notes" value={c.notes} placeholder="Notes" aria-label="Notes" onChange={e => updateCard(c.id, { notes: e.target.value })} />
           )}
 
+          {c.spaceId && <CardDecisions spaceId={c.spaceId} card={c.id} />}
+          {extra.decide && c.spaceId && <Decide spaceId={c.spaceId} card={c.id} done={() => setExtra(x => ({ ...x, decide: false }))} />}
           {shared && <Talk card={id} spaceId={c.spaceId!} />}
 
           <div className="lift-foot">

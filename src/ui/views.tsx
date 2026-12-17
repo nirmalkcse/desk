@@ -1,12 +1,15 @@
 import { useMemo, useRef } from 'react'
 import { Windowed } from './Windowed'
 import type { Card, ID } from '../lib/types'
-import { cardById, cardsIn, colsOf, inDrawer, deleteCardForever, deleteSpaceForever, restoreCard, restoreSpace, useAppState } from '../lib/store'
+import { cardById, cardsIn, colsOf, inDrawer, deleteCardForever, deleteSpaceForever, restoreCard, restoreSpace, thingById, useAppState } from '../lib/store'
 import { Glyph, PAGE_COLOR } from './Glyph'
 import { CardRow } from './cards'
 import { HoldButton, Icon, lab, ago } from './bits'
 import { toast } from './ui'
 import { useGlide } from './glide'
+import { useLook, useShown } from './look'
+import { grouped, isEmpty, sorted } from '../lib/query'
+import { membersOf, useSync } from '../lib/sync'
 
 export function Section({ title, cards, spaces }: { title: string; cards: Card[]; spaces?: boolean }) {
   const s = useAppState()
@@ -23,12 +26,15 @@ export { Desk } from './desk'
 
 export function ListView({ spaceId }: { spaceId: ID }) {
   const s = useAppState()
-  const cols = colsOf(s, spaceId), box = useRef<HTMLDivElement>(null)
+  useSync(); const cols = colsOf(s, spaceId), box = useRef<HTMLDivElement>(null), shown = useShown(s, spaceId), look = useLook(spaceId), sp = s.spaces.find(x => x.id === spaceId)
+  const parts = useMemo(() => look.group
+    ? grouped(cols.flatMap(c => cardsIn(s, c.id)).filter(shown), look.group, { who: id => membersOf(spaceId).find(m => m.id === id)?.name, goal: id => thingById(s, id)?.name, fields: sp?.fields ?? [] }).map(g => ({ ...g, cards: sorted(g.cards, look.sort) }))
+    : cols.map(c => ({ id: c.id, name: c.name, cards: sorted(cardsIn(s, c.id).filter(shown), look.sort) })), [s, shown, look.group, look.sort, spaceId]) // eslint-disable-line react-hooks/exhaustive-deps
   useGlide(box, id => !!cardById(s, id)?.doneAt)
   return (
     <div className="page glides" ref={box}>
-      {cols.map(col => <Section key={col.id} title={col.name} cards={cardsIn(s, col.id)} />)}
-      {cols.every(c => !cardsIn(s, c.id).length) && <div className="calm"><p>No cards</p></div>}
+      {parts.map(g => <Section key={g.id} title={g.name} cards={g.cards} />)}
+      {parts.every(g => !g.cards.length) && <div className="calm"><p>{isEmpty(look.filter) ? 'No cards' : 'Nothing matches'}</p></div>}
     </div>
   )
 }

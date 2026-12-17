@@ -6,6 +6,8 @@ import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { membersOf, syncOf, useSync } from '../lib/sync'
 import { initials } from '../rooms/me'
+import { saysRepeat } from '../lib/repeat'
+import { isBlocked } from './look'
 
 export function Due({ c }: { c: Card }) {
   if (!c.due) return null
@@ -15,13 +17,15 @@ export function Due({ c }: { c: Card }) {
 }
 
 function Meta({ c, space }: { c: Card; space?: Space }) {
-  const n = c.checklist.length, k = c.checklist.filter(x => x.done).length
-  if (!c.due && !c.labels.length && !n && !c.notes && !space && !c.points && !c.priority && !c.assignee) return null
+  const wait = isBlocked(getState(), c), n = c.checklist.length, k = c.checklist.filter(x => x.done).length
+  if (!c.due && !c.labels.length && !n && !c.notes && !space && !c.points && !c.priority && !c.assignee && !c.repeat && !c.files?.length && !wait) return null
   return (
     <div className="meta">
       {space && <span className="tagsp"><i className="dot" style={{ background: lab(space.color) }} />{space.name}</span>}
       {(c.priority ?? 0) >= 3 && <span className="prio">{c.priority === 4 ? 'Urgent' : 'High'}</span>}
-      <Due c={c} />
+      {wait && <span className="waits" title="Waiting on something that isn’t finished">Waiting</span>}
+      <Due c={c} />{c.repeat && <span title={saysRepeat(c.repeat)}><Icon n="reset" s={12} /></span>}
+      {c.files && c.files.length > 0 && <span className="num" title={`${c.files.length} attached`}><Icon n="clip" s={13} />{c.files.length}</span>}
       {n > 0 && <span className="num steps"><span className="mbar"><i style={{ width: `${(k / n) * 100}%` }} /></span>{k}/{n}</span>}
       {c.notes && <Icon n="note" s={13} />}
       {c.points != null && c.points > 0 && <span className="pts num">{c.points}<small>pt</small></span>}
