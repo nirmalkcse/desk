@@ -6,6 +6,7 @@ services:
     build: .
     ports: ["8787:8787"]
     volumes: ["desk-data:/data"]
+    restart: unless-stopped
     environment:
       LIVEKIT_URL: ws://localhost:7880
       LIVEKIT_API_KEY: devkey

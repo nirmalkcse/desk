@@ -102,7 +102,7 @@ class Call {
     if (how === 'alone') return stop('Can’t reach the Desk server, so there’s no one to call yet.')
     this.sid = uid()
     try {
-      const r = await fetch(apiUrl('api/call'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: roomId, identity: `${me.id}:${this.cid}`, name: me.name }) })
+      const r = await fetch(apiUrl('api/call'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: roomId, identity: `${me.id}:${this.cid}`, name: me.name, key: s.conn.key }) })
       if (!r.ok) throw new Error(`call ${r.status}`)
       const c = await r.json() as { mode: 'livekit'; url: string; token: string } | { mode: 'direct'; iceServers: RTCIceServer[] }
       if (run !== this.run) return 'failed'

@@ -5,17 +5,19 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
-import type http from 'node:http'
+import { config } from './config'
+import { bearer, clientIp, json as send, tooMany, type Req, type Res } from './http'
+import { hasDoc } from './live'
 
 export type Role = 'owner' | 'editor' | 'viewer'
 /** Set by the server: drop live connections when someone's access to a space changes. */
 export const hooks = { memberChanged: (_spaceId: string, _userId: string) => {} }
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 }
-const DB_PATH = path.resolve(process.env.DB_PATH ?? 'data/desk.db')
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true })
-const db = new DatabaseSync(DB_PATH)
+fs.mkdirSync(path.dirname(config.db), { recursive: true })
+const db = new DatabaseSync(config.db)
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -36,13 +38,16 @@ const token = () => crypto.randomBytes(24).toString('base64url')
 export const SPACE_ID = /^[a-z0-9-]{6,48}$/
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
 
-function hashPass(p: string) {
+// Hashing is slow on purpose; it runs off the main thread so one sign-in never holds everyone else up.
+const scrypt = promisify(crypto.scrypt) as (p: string, salt: Buffer, n: number) => Promise<Buffer>
+async function hashPass(p: string) {
   const salt = crypto.randomBytes(16)
-  return `scrypt$${salt.toString('base64')}$${crypto.scryptSync(p, salt, 64).toString('base64')}`
+  return `scrypt$${salt.toString('base64')}$${(await scrypt(p, salt, 64)).toString('base64')}`
 }
-function checkPass(p: string, stored: string) {
+const NOBODY = `scrypt$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`
+async function checkPass(p: string, stored: string) {
   const [, salt, hash] = stored.split('$')
-  const a = crypto.scryptSync(p, Buffer.from(salt, 'base64'), 64), b = Buffer.from(hash, 'base64')
+  const a = await scrypt(p, Buffer.from(salt, 'base64'), 64), b = Buffer.from(hash, 'base64')
   return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
@@ -70,16 +75,7 @@ export function roleIn(spaceId: string, userId: string): Role | null {
   return r?.role ?? null
 }
 
-// ---- tiny HTTP helpers ----
-type Res = http.ServerResponse
-const send = (res: Res, code: number, body: unknown) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)) }
-const bearer = (req: http.IncomingMessage) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? null
-const attempts = new Map<string, number[]>()
-function slowDown(key: string, max = 10) {
-  const now = Date.now(), list = (attempts.get(key) ?? []).filter(t => now - t < 60_000)
-  list.push(now); attempts.set(key, list)
-  return list.length > max
-}
+const slowDown = (key: string, max = 10) => tooMany(key, max)
 
 function spacesOf(userId: string) {
   return db.prepare('SELECT s.id, s.name, m.role FROM members m JOIN spaces s ON s.id = m.space_id WHERE m.user_id = ? ORDER BY m.joined').all(userId)
@@ -88,10 +84,10 @@ function spacesOf(userId: string) {
 /**
  * Handles /api/auth/*, /api/me, /api/spaces/*, /api/invites/*. Returns false if the path isn't ours.
  */
-export async function accountRoutes(req: http.IncomingMessage, res: Res, url: URL, readBody: () => Promise<any>): Promise<boolean> {
+export async function accountRoutes(req: Req, res: Res, url: URL, readBody: () => Promise<any>): Promise<boolean> {
   const p = url.pathname, m = req.method
   if (!/^\/api\/(auth|me|spaces|invites)(\/|$)/.test(p)) return false
-  const ip = req.socket.remoteAddress ?? '?'
+  const ip = clientIp(req)
 
   if (p === '/api/auth/signup' && m === 'POST') {
     // Per address, generous enough for a class signing up together on campus Wi-Fi (one shared address).
@@ -103,7 +99,7 @@ export async function accountRoutes(req: http.IncomingMessage, res: Res, url: UR
     if (pass.length < 8 || pass.length > 200) return send(res, 400, { error: 'weak-password' }), true
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return send(res, 409, { error: 'email-taken' }), true
     const u: User = { id: crypto.randomUUID(), email, name, color: Number.isInteger(b.color) && b.color >= 0 && b.color < 8 ? b.color : 5 }
-    db.prepare('INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, ?, ?)').run(u.id, u.email, u.name, u.color, hashPass(pass), Date.now())
+    db.prepare('INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, ?, ?)').run(u.id, u.email, u.name, u.color, await hashPass(pass), Date.now())
     return send(res, 201, { token: newSession(u.id), user: publicUser(u), spaces: [] }), true
   }
   if (p === '/api/auth/login' && m === 'POST') {
@@ -112,8 +108,9 @@ export async function accountRoutes(req: http.IncomingMessage, res: Res, url: UR
     // Guessing is limited per account (10/min); the per-address limit only stops floods.
     if (slowDown(`login:${ip}`, 60) || slowDown(`login:${email}`, 10)) return send(res, 429, { error: 'slow-down' }), true
     const row = db.prepare('SELECT id, email, name, color, pass FROM users WHERE email = ?').get(email) as (User & { pass: string }) | undefined
-    // Same answer for unknown email and wrong password.
-    if (!row || !checkPass(String(b.password ?? ''), row.pass)) return send(res, 401, { error: 'wrong-login' }), true
+    // Same answer, in the same time, for unknown email and wrong password.
+    const right = await checkPass(String(b.password ?? '').slice(0, 200), row?.pass ?? NOBODY)
+    if (!row || !right) return send(res, 401, { error: 'wrong-login' }), true
     return send(res, 200, { token: newSession(row.id), user: publicUser(row), spaces: spacesOf(row.id) }), true
   }
 
@@ -139,6 +136,8 @@ export async function accountRoutes(req: http.IncomingMessage, res: Res, url: UR
     if (!SPACE_ID.test(id)) return send(res, 400, { error: 'bad-id' }), true
     const exists = db.prepare('SELECT 1 FROM spaces WHERE id = ?').get(id)
     if (exists) return roleIn(id, me.id) ? (send(res, 200, { id, name, role: roleIn(id, me.id) }), true) : (send(res, 409, { error: 'taken' }), true)
+    // Something is already saved under this name but nobody owns it (a lost database, say): it isn't up for grabs.
+    if (hasDoc(`space-${id}`)) return send(res, 409, { error: 'taken' }), true
     db.prepare('INSERT INTO spaces (id, name, created) VALUES (?, ?, ?)').run(id, name, Date.now())
     db.prepare('INSERT INTO members (space_id, user_id, role, joined) VALUES (?, ?, ?, ?)').run(id, me.id, 'owner', Date.now())
     return send(res, 201, { id, name, role: 'owner' }), true
@@ -196,3 +195,6 @@ export async function accountRoutes(req: http.IncomingMessage, res: Res, url: UR
   }
   return send(res, 404, { error: 'not-found' }), true
 }
+
+/** Can we still read the database? */
+export function healthy() { try { return (db.prepare('SELECT 1 AS ok').get() as { ok: number }).ok === 1 } catch { return false } }

@@ -1,12 +1,14 @@
 import type { Card, State } from './types'
 import { apiUrl } from './server'
+import { getAuth } from './auth'
 import { addDays, formatDue, keyOf, todayKey } from './dates'
 
-export type AiCode = 'ai-off' | 'declined' | 'too-large' | 'busy' | 'failed' | 'offline'
+export type AiCode = 'ai-off' | 'sign-in' | 'declined' | 'too-large' | 'busy' | 'failed' | 'offline'
 export class AiFail extends Error { constructor(public code: AiCode) { super(code) } }
 
 export const AI_MESSAGE: Record<AiCode, string> = {
   'ai-off': 'AI isn’t set up on this server',
+  'sign-in': 'Sign in to use AI',
   declined: 'Claude declined. Try rephrasing.',
   'too-large': 'Too long. Try something shorter.',
   busy: 'Busy. Try again soon.',
@@ -17,7 +19,7 @@ export const AI_MESSAGE: Record<AiCode, string> = {
 export async function ai<T>(task: 'breakdown' | 'recap' | 'standup' | 'weekly' | 'ask', input: unknown): Promise<T> {
   let r: Response
   try {
-    r = await fetch(apiUrl('api/ai'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ task, input }) })
+    r = await fetch(apiUrl('api/ai'), { method: 'POST', headers: { 'content-type': 'application/json', ...(getAuth() ? { authorization: `Bearer ${getAuth()!.token}` } : {}) }, body: JSON.stringify({ task, input }) })
   } catch { throw new AiFail('offline') }
   const body = await r.json().catch(() => null) as { result?: T; error?: AiCode } | null
   if (!r.ok || !body) throw new AiFail(body?.error ?? (r.status === 404 || !body ? 'offline' : 'failed'))

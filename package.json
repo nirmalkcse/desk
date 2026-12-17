@@ -10,10 +10,14 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "server": "tsx watch server/index.ts",
-    "start": "tsx server/index.ts",
+    "start": "node --import tsx server/index.ts",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
-    "check:security": "tsx server/security-check.ts"
+    "check:security": "tsx server/security-check.ts",
+    "backup": "tsx server/tools.ts backup",
+    "restore": "tsx server/tools.ts restore",
+    "check": "npm run typecheck && npm test && vite build",
+    "check:crash": "tsx server/crash-check.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -30,6 +34,8 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource/kalam": "^5.3.1",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
@@ -45,5 +51,6 @@
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "ws": "^8.23.3"
-  }
+  },
+  "license": "Apache-2.0"
 }

@@ -7,7 +7,7 @@ import { kvGet, kvSet } from '../lib/db'
 import { apiUrl, wsUrl } from '../lib/server'
 
 export type Status = 'connecting' | 'online' | 'offline'
-const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_SIGNAL = 2
+const MSG_SYNC = 0, MSG_AWARENESS = 1, MSG_SIGNAL = 2, MSG_KEY = 3
 
 /**
  * A room's live document and presence, kept in sync with the Desk server.
@@ -20,6 +20,8 @@ export class RoomConn {
   synced = false
   /** Server clock minus ours, so timers agree across devices. */
   offset = 0
+  /** Proves to the server that we're really in here, when asking to join a call. New with each connection. */
+  key = ''
   private ws: WebSocket | null = null
   private subs = new Set<() => void>()
   private v = 0
@@ -58,12 +60,12 @@ export class RoomConn {
   private saveT: ReturnType<typeof setTimeout> | undefined
   private wait: ReturnType<typeof setTimeout> | undefined
   async restore(key: string) {
-    this.keep = true; this.key = key
+    this.keep = true; this.copy = key
     const saved = await kvGet(key).catch(() => null)
     if (saved) Y.applyUpdate(this.doc, saved, 'restore')
   }
-  private key = ''
-  private save() { clearTimeout(this.saveT); this.saveT = setTimeout(() => { void kvSet(this.key, Y.encodeStateAsUpdate(this.doc)).catch(() => {}) }, 400) }
+  private copy = ''
+  private save() { clearTimeout(this.saveT); this.saveT = setTimeout(() => { void kvSet(this.copy, Y.encodeStateAsUpdate(this.doc)).catch(() => {}) }, 400) }
 
   now = () => Date.now() + this.offset
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
@@ -109,6 +111,7 @@ export class RoomConn {
         this.bump()
       } else if (type === MSG_AWARENESS) {
         aw.applyAwarenessUpdate(this.awareness, dec.readVarUint8Array(d), this)
+      } else if (type === MSG_KEY) { this.key = dec.readVarString(d)
       } else if (type === MSG_SIGNAL) {
         dec.readVarUint(d) // to: us
         const from = dec.readVarUint(d)
@@ -116,7 +119,7 @@ export class RoomConn {
       }
     }
     ws.onclose = () => {
-      this.ws = null
+      this.ws = null; this.key = ''
       // Say so before people vanish from the list, so a call in progress knows it's our connection, not them leaving.
       if (this.status === 'online') this.status = 'connecting'
       this.onClose?.()
@@ -131,7 +134,8 @@ export class RoomConn {
     this.failures++
     this.status = (this.failures >= 3 || this.alone) && !this.synced ? 'offline' : 'connecting'
     this.bump()
-    this.retry = setTimeout(() => this.connect(), Math.min(15000, 500 * 2 ** this.failures))
+    // Everyone loses a restarting server at the same moment; coming back at different ones is kinder to it.
+    this.retry = setTimeout(() => this.connect(), Math.min(15000, 400 * 2 ** this.failures) * (0.5 + Math.random()))
   }
 
   private send(type: number, write: (e: enc.Encoder) => void) {
@@ -143,7 +147,7 @@ export class RoomConn {
   }
 
   destroy() {
-    if (this.keep && this.saveT) { clearTimeout(this.saveT); void kvSet(this.key, Y.encodeStateAsUpdate(this.doc)).catch(() => {}) }
+    if (this.keep && this.saveT) { clearTimeout(this.saveT); void kvSet(this.copy, Y.encodeStateAsUpdate(this.doc)).catch(() => {}) }
     this.closed = true
     clearTimeout(this.retry); clearTimeout(this.wait)
     aw.removeAwarenessStates(this.awareness, [this.doc.clientID], 'local')

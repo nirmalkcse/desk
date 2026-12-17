@@ -91,11 +91,3 @@ export async function runAi(task: Task, input: unknown): Promise<unknown> {
   if (!valid(task, out)) throw new AiError('failed', 'invalid shape')
   return out
 }
-
-// A small per-client budget so a shared server can't be used to run up the bill.
-const hits = new Map<string, number[]>()
-export function allow(key: string, max = Number(process.env.DESK_AI_PER_HOUR ?? 40)) {
-  const now = Date.now(), list = (hits.get(key) ?? []).filter(t => now - t < 3600_000)
-  if (list.length >= max) { hits.set(key, list); return false }
-  list.push(now); hits.set(key, list); return true
-}

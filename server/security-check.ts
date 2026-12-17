@@ -84,6 +84,19 @@ ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`,
   for (const x of [a, b, c]) x.ws.close()
 }
 
+{
+  const r = await fetch(BASE), h = r.headers
+  ok('browsers are told to run only our scripts and never to frame us', (h.get('content-security-policy') ?? '').includes("script-src 'self'") && h.get('x-frame-options') === 'DENY' && h.get('x-content-type-options') === 'nosniff')
+  ok('AI needs someone signed in', (await call('ai', 'POST', { task: 'ask', input: {} })).status === 401)
+  const c = await call('call', 'POST', { room: 'rsecurity1', identity: 'x' })
+  ok('no call pass or relay password for someone who isn’t in the room', c.status === 403 || (c.body?.mode === 'direct' && !JSON.stringify(c.body).includes('credential')))
+  ok('oversized requests are refused', (await call('auth/login', 'POST', { email: 'x'.repeat(300_000) })).status === 413)
+  ok('broken requests are refused politely', (await fetch(`${BASE}/api/auth/login`, { method: 'POST', body: '{oops' })).status === 400 && (await fetch(`${BASE}/%E0%A4%A`)).status === 400)
+  const t = async (email: string) => { const a = performance.now(); await call('auth/login', 'POST', { email, password: 'not the password' }); return performance.now() - a }
+  await t('warm@example.com'); const real = await t(`owner+${run}@example.com`), none = await t(`nobody+${run}@example.com`)
+  ok(`an unknown email takes as long as a known one (${real.toFixed(0)} and ${none.toFixed(0)} ms)`, none > real * 0.4)
+}
+
 const db = new DatabaseSync(process.env.DB_PATH ?? 'data/desk.db', { readOnly: true })
 const pass = (db.prepare('SELECT pass FROM users LIMIT 1').get() as { pass: string }).pass
 ok('passwords stored as scrypt hashes', pass.startsWith('scrypt$') && !pass.includes('long enough pw'))

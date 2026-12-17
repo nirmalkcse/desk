@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Safe } from './Safe'
 import { Suspense, lazy, useEffect, useRef } from 'react'
 import { archiveSpace, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
 import type { View } from '../lib/types'
@@ -153,11 +154,8 @@ export function App() {
       <main className="main">
         {space && <header className="top"><SpaceHeader id={space.id} /></header>}
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
-          {space && view === 'board' && (
-            <>
-              <Board spaceId={space.id} />
-            </>
-          )}
+          <Safe reset={`${route}:${view}`}>
+          {space && view === 'board' && <Board spaceId={space.id} />}
           {space && view === 'list' && <ListView spaceId={space.id} />}
           {space && view === 'table' && <TableView spaceId={space.id} />}
           {space && view === 'calendar' && <CalendarView spaceId={space.id} />}
@@ -168,6 +166,7 @@ export function App() {
           {route === 'drawer' && <Drawer />}
           {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
           {route.startsWith('room-') && <Suspense fallback={<div className="calm">Opening the room…</div>}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
+          </Safe>
           <StuckNotes route={route} />
         </div>
       </main>

@@ -28,6 +28,36 @@ Calls need nothing else. Up to 8 people connect browser to browser; the server o
 
 Browsers allow microphones and screen sharing only on `https://` or `localhost`, so put a deployed server behind HTTPS.
 
+## Run it for other people
+
+Free, on any computer or small server you have:
+
+```bash
+docker compose up -d --build     # or: npm ci && npm run build && npm start
+```
+
+Everything Desk keeps is in **one folder** (`/data` in the container, `data/` otherwise): accounts, rooms, files and backups.
+Every change is saved within a quarter of a second. A backup is made every night and the last 14 are kept.
+
+```bash
+npm run backup                   # one now
+npm run restore                  # lists them; with the server stopped, add: -- 20261218-0300
+```
+
+| Setting | What it does |
+| --- | --- |
+| `DESK_URL` | The address people use, such as `https://desk.example.com`. Turns on strict HTTPS |
+| `DESK_PROXIES` | How many proxies are in front (usually `1`). Without it, everyone behind one shares the same sign-in limit |
+| `DESK_DATA` | Where Desk keeps everything |
+| `DESK_BACKUPS`, `BACKUP_DIR` | How many nightly backups to keep (`0` for none), and where |
+| `DESK_AI_OPEN` | `on` lets people use AI without signing in. Only for a server nobody else can reach |
+
+`/healthz` says whether it's well, for uptime checks. If something breaks in someone's browser, the error (never their
+work) is written to this server's log and sent nowhere else. Security: [SECURITY.md](SECURITY.md).
+
+**Checks:** `npm run check` (types, tests, build), `npm run check:crash` (killed server, lost database, restored backup) and
+`npm run check:security` (against a running server). All run on every push (`.github/workflows/ci.yml`).
+
 ## Host it free on Cloudflare Pages
 
 The app itself is static, so Cloudflare Pages can host it for free.
@@ -221,3 +251,7 @@ src/lib/sync.ts  shared-space sync engine; auth.ts  account client
 src-tauri/ desktop shell (Rust): tray, global shortcut, notifications, single instance
 src/styles.css   design tokens and components
 ```
+
+## Licence
+
+[Apache-2.0](LICENSE). Free to use, change and host, for anyone. Fonts: Geist and Kalam (SIL Open Font License), served by Desk itself.

@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/geist/wght.css'
+import '@fontsource/kalam/latin-400.css'
 import './styles.css'
 import { init } from './lib/store'
 import { App } from './ui/App'
@@ -8,6 +10,10 @@ import { startSync, syncUi } from './lib/sync'
 import { toast } from './ui/ui'
 import { growDialogsFromTouch } from './ui/grow'
 import { enableTilt } from './ui/tilt'
+import { Safe } from './ui/Safe'
+import { watchForErrors } from './lib/oops'
+
+watchForErrors()
 
 init().then(() => {
   initDesktop()
@@ -15,7 +21,7 @@ init().then(() => {
   startSync()
   growDialogsFromTouch(document.getElementById('root')!)
   enableTilt()
-  createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+  createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)
 })
 
 try {

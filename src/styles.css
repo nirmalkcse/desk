@@ -15,7 +15,7 @@
 --out:cubic-bezier(.23,1,.32,1);--move:cubic-bezier(.65,0,.35,1);--spring:cubic-bezier(.34,1.56,.64,1);
 --fast:120ms;--base:200ms;--slow:300ms;
 --r1:8px;--r2:12px;--r3:16px;
---font:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font:15px/1.5 var(--font);font-feature-settings:"ss01";
+--font:"Geist Variable",Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font:15px/1.5 var(--font);font-feature-settings:"ss01";
 -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -1419,3 +1419,7 @@ html:has(.mu-float.on) .callmini{right:392px}
 @media(max-height:720px){.brand{display:none}} /* short window: the places matter more */
 .acct>.logo{margin:2px 0 16px}
 @media(prefers-reduced-motion:reduce){.lg-note{transition:none}}
+
+/* ── If something breaks (Safe.tsx) ── */
+.broke{display:grid;justify-items:center;align-content:center;gap:8px;min-height:60vh;text-align:center;color:var(--muted)}.broke.whole{min-height:100vh}
+.broke h2{margin:14px 0 0;color:var(--ink);font-size:19px}.broke p{margin:0 0 12px}
