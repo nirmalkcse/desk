@@ -72,7 +72,7 @@ export function CommandMenu() {
 /** Everything ⌘K and the dock can find or do for a query, in ranked order. */
 export function buildItems(s: State, q: string, close: () => void): Item[] {
     const t = q.trim().toLowerCase()
-  const theme = s.prefs.theme
+  const theme = s.prefs.theme, here = liveSpaces(s).find(x => x.id === location.hash.slice(3) && x.shared)
   const inCall: Item[] = call.state !== 'on' ? [] : [
     { group: 'Call', label: call.mic ? 'Mute' : 'Unmute', icon: call.mic ? 'micoff' : 'mic', keys: ['M'], run: () => { void call.setMic(!call.mic); close() } },
     ...(canShare() ? [{ group: 'Call', label: call.sharing ? 'Stop sharing your screen' : 'Share your screen', icon: 'screen', run: () => { close(); if (call.sharing) call.unshare(); else askShare() } }] : []),
@@ -96,6 +96,7 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
     hasSample(s)
       ? { group: 'Settings', label: 'Remove sample data', icon: 'trash', run: () => { removeSample(); go('desk'); close(); toast('Sample removed', undo) } }
       : { group: 'Settings', label: 'Load sample workspace', icon: 'board', run: () => { const sp = loadSample(); go(`s-${sp}`); close(); toast('Sample added', undo) } },
+    ...(here ? [{ group: 'Settings', label: `Connect ${here.name} to other tools…`, icon: 'space', run: () => { close(); go(`connect-${here.id}`) } }] : []),
     { group: 'Settings', label: 'Import and export…', icon: 'archive', run: () => setUI({ cmd: false, io: true }) },
     { group: 'Settings', label: 'Keyboard shortcuts', icon: 'keys', keys: ['?'], run: () => setUI({ cmd: false, keys: true }) },
     { group: 'Actions', label: 'Undo', icon: 'undo', run: () => { close(); if (!undo()) toast('Nothing to undo') } },
@@ -103,9 +104,11 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
   ]
   const spaces: Item[] = liveSpaces(s).map(x => ({ group: 'Spaces', label: x.name, color: x.color, kind: kindOf(x), run: () => { go(`s-${x.id}`); close() } }))
   if (!t) return [...inCall, ...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
+  // APO-12 finds that very card.
+  const k = /^([a-z][a-z0-9]{0,7})-(\d+)$/.exec(t), keyed = k ? new Set(s.spaces.filter(x => x.key?.toLowerCase() === k[1]).map(x => x.id)) : null, isKey = (c: { spaceId: string | null; n?: number }) => !!keyed && c.n === Number(k![2]) && keyed.has(c.spaceId ?? '')
   const cards: Item[] = getState().cards
-    .filter(c => !c.archivedAt && (match(c.title, t) || match(c.notes, t)))
-    .sort((a, b) => Number(!!a.doneAt) - Number(!!b.doneAt) || b.updatedAt - a.updatedAt)
+    .filter(c => !c.archivedAt && (isKey(c) || match(c.title, t) || match(c.notes, t)))
+    .sort((a, b) => Number(isKey(b)) - Number(isKey(a)) || Number(!!a.doneAt) - Number(!!b.doneAt) || b.updatedAt - a.updatedAt)
     .slice(0, 8)
     .map(c => ({ group: 'Cards', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => { setUI({ cmd: false, card: c.id }) } }))
   const create = actions[1]

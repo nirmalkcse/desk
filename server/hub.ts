@@ -13,7 +13,7 @@ import type http from 'node:http'
 import crypto from 'node:crypto'
 import { WebSocketServer, type WebSocket } from 'ws'
 import * as Y from 'yjs'
-import { clean, EVENTS, type Change, type Kind, type Row, type SentEvent } from '../src/lib/rows'
+import { clean, EVENTS, put, type Change, type Kind, type Row, type SentEvent } from '../src/lib/rows'
 import { app, type User } from './api'
 import { log } from './http'
 import { live, sha, userFor } from './auth'
@@ -28,7 +28,7 @@ interface Conn { ws: WebSocket; sid: string; user: User; session: string; seats:
 interface Space { id: string; conns: Set<Conn>; sent: number; line: Promise<unknown>; moved: Map<string, Who | null>; t?: NodeJS.Timeout }
 const spaces = new Map<string, Space>(), conns = new Set<Conn>(), ME = crypto.randomUUID()
 /** Called after changes are saved, for notifications, webhooks and rules. */
-export const after: ((space: string, by: User | null, changes: Applied[], events: SentEvent[]) => void)[] = []
+export const after: ((space: string, by: User | null, changes: Applied[], events: SentEvent[], op: string) => void)[] = []
 export interface Applied extends Change { was: Record<string, unknown> | null; now: Record<string, unknown> | null }
 
 const say = (c: Conn, m: object) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(m)) }
@@ -61,7 +61,15 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
       // Editing something that's just been deleted doesn't bring half of it back. Putting all of it back (undo) does.
       // Whoever was editing is told it's gone, so it doesn't linger on their screen.
       if (!was && c.k !== 'space' && c.k !== 'comments' && !(c.set && 'id' in c.set)) { done.push({ k: c.k, id: c.id, gone: true, was: null, now: null }); continue }
-      const next = { ...was, ...c.set }
+      if (c.k === 'cards' && c.set) {
+        // Every card has a number, given once. One that's put back keeps the one it had.
+        const n = c.set.n; delete c.set.n
+        if (!was) { if (row && Number.isInteger(n) && (n as number) > 0 && (n as number) <= ((await q.get('SELECT next_n FROM spaces WHERE id = ?', space))?.next_n ?? 0)) c.set.n = n; else c.set.n = (await q.get<{ next_n: number }>('UPDATE spaces SET next_n = next_n + 1 WHERE id = ? RETURNING next_n', space))!.next_n }
+        if (!Object.keys(c.set).length) continue
+      }
+      if (c.k === 'space' && !was?.key && !c.set?.key) c.set = { ...c.set, key: keyFrom(String(c.set?.name ?? was?.name ?? '')) }
+      const next = put(was, c.set!)
+      if (c.k === 'things' && JSON.stringify(next.data ?? null).length > 300_000) continue
       await q.run('INSERT INTO space_rows (space_id, kind, id, seq, gone, data) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT (space_id, kind, id) DO UPDATE SET seq = excluded.seq, gone = 0, data = excluded.data', space, c.k, c.id, at.seq, JSON.stringify(next))
       if (c.k === 'space' && typeof c.set?.name === 'string') await q.run('UPDATE spaces SET name = ? WHERE id = ?', c.set.name, space)
       done.push({ ...c, was, now: next })
@@ -76,6 +84,18 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
     return { seq: at.seq, changes: done, events: ev }
   })
 }
+/** Pure: a short key from a name: initials if there are several words, else the first letters. */
+export function keyFrom(name: string): string { const w = name.normalize('NFKD').toUpperCase().replace(/[^A-Z0-9\s]/g, '').split(/\s+/).filter(x => /^[A-Z]/.test(x)); return (w.length > 1 ? w.map(x => x[0]).join('').slice(0, 4) : (w[0] ?? '').slice(0, 3)) || 'DESK' }
+/** Spaces from before cards had numbers: number what's there, oldest first. Once. */
+async function numberOld() {
+  for (const s of await app.db.all("SELECT s.id, s.name FROM spaces s WHERE s.next_n = 0 AND EXISTS (SELECT 1 FROM space_rows r WHERE r.space_id = s.id AND r.kind = 'cards')")) await app.db.tx(async q => {
+    const at = await q.get<{ seq: number; next_n: number }>('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq, next_n', s.id); if (!at || at.next_n) return
+    const cards = (await q.all("SELECT id, data FROM space_rows WHERE space_id = ? AND kind = 'cards' AND gone = 0", s.id)).map(r => ({ id: r.id, d: JSON.parse(r.data) })).sort((a, b) => a.d.createdAt - b.d.createdAt || (a.id < b.id ? -1 : 1)); let n = 0
+    for (const c of cards) await q.run("UPDATE space_rows SET data = ?, seq = ? WHERE space_id = ? AND kind = 'cards' AND id = ?", JSON.stringify({ ...c.d, n: ++n }), at.seq, s.id, c.id)
+    const meta = await q.get("SELECT data FROM space_rows WHERE space_id = ? AND kind = 'space'", s.id); if (meta) await q.run("UPDATE space_rows SET data = ?, seq = ? WHERE space_id = ? AND kind = 'space'", JSON.stringify({ key: keyFrom(s.name), ...JSON.parse(meta.data) }), at.seq, s.id)
+    await q.run('UPDATE spaces SET next_n = ? WHERE id = ?', n, s.id)
+  })
+}
 /** Apply, then tell everyone here and on the other servers. What every part of the server that changes a card should call. */
 export async function change(space: string, by: User | null, op: string, raw: unknown[], events: unknown[] = []) {
   const s = spaceOf(space)
@@ -88,7 +108,7 @@ export async function change(space: string, by: User | null, op: string, raw: un
     } else forget(s)
     void app.db.tell('space', JSON.stringify([ME, space]))
     const real = r.changes.filter(c => c.was || c.now)
-    for (const f of after) try { f(space, by, real, r.events) } catch (e) { log('after', (e as Error).message) }
+    for (const f of after) try { f(space, by, real, r.events, op) } catch (e) { log('after', (e as Error).message) }
     return r
   })
 }
@@ -217,6 +237,7 @@ const tell = (c: string, v: unknown) => { void app.db.tell(c, JSON.stringify(v))
 /** Say something to everything a person has open, on every server. */
 export const nudge = (user: string, m: object) => tell('nudge', [user, m])
 export async function start() {
+  await numberOld()
   changed.access = (space, user) => tell('access', [space, user])
   live.dropUser = id => tell('drop', ['u', id]); live.dropSession = h => tell('drop', ['s', h])
   await app.db.hear((ch, text) => {

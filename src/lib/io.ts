@@ -1,6 +1,7 @@
 import type { Card, State } from './types'
 import { colsOf, cardsIn, liveSpaces, type ImportedCard } from './store'
 import { keyOf, todayKey } from './dates'
+import { ics } from './ics'
 
 const LABELS = ['Oxblood', 'Cognac', 'Brass', 'Olive', 'Pine', 'Slate', 'Ink', 'Plum']
 const PRIORITY = ['', 'Low', 'Medium', 'High', 'Urgent']
@@ -8,8 +9,8 @@ const PRIORITY = ['', 'Low', 'Medium', 'High', 'Urgent']
 // ---------- export ----------
 
 export function backupJSON(s: State) {
-  const { v, spaces, columns, cards, events, sprints } = s
-  return JSON.stringify({ app: 'desk', v, exportedAt: new Date().toISOString(), spaces, columns, cards, events, sprints }, null, 1)
+  const { v, spaces, columns, cards, events, sprints, things } = s
+  return JSON.stringify({ app: 'desk', v, exportedAt: new Date().toISOString(), spaces, columns, cards, events, sprints, things }, null, 1)
 }
 
 const csvCell = (v: unknown) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
@@ -36,20 +37,7 @@ export function toMarkdown(s: State) {
   return out.join('\n')
 }
 
-const icsText = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
-/** Fold long lines at 75 octets as RFC 5545 asks. */
-const fold = (l: string) => l.length <= 74 ? l : l.match(/.{1,74}/g)!.join('\r\n ')
-export function toICS(s: State) {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
-  const ev = s.cards.filter(c => c.due && !c.archivedAt).flatMap(c => {
-    const d = c.due!.replace(/-/g, '')
-    const when = c.time
-      ? [`DTSTART:${d}T${c.time.replace(':', '')}00`, `DURATION:PT30M`]
-      : [`DTSTART;VALUE=DATE:${d}`, `DURATION:P1D`]
-    return ['BEGIN:VEVENT', `UID:${c.id}@desk`, `DTSTAMP:${stamp}`, ...when, `SUMMARY:${icsText((c.doneAt ? '✓ ' : '') + c.title)}`, ...(c.notes ? [`DESCRIPTION:${icsText(c.notes.slice(0, 1000))}`] : []), 'END:VEVENT']
-  })
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Desk//Desk tracker//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Desk', ...ev, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n'
-}
+export const toICS = (s: State) => ics('Desk', s.cards.filter(c => c.due && !c.archivedAt).map(c => ({ id: c.id, title: (c.doneAt ? '✓ ' : '') + c.title, notes: c.notes, day: c.due!, time: c.time, from: c.start })))
 
 // ---------- import ----------
 
@@ -71,7 +59,7 @@ export function parseCSV(text: string): string[][] {
   return rows.filter(r => r.some(c => c.trim()))
 }
 
-const dateKey = (v: string): string | null => {
+export const dateKey = (v: string): string | null => {
   const t = v.trim()
   if (!t) return null
   if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10)
@@ -79,7 +67,7 @@ const dateKey = (v: string): string | null => {
   return isNaN(d.getTime()) ? null : keyOf(d)
 }
 
-export interface Plan { name: string; columns: string[]; doneIndex: number; cards: ImportedCard[] }
+export interface Plan { name: string; columns: string[]; doneIndex: number; cards: ImportedCard[]; goals?: { name: string; why: string; due: string | null }[]; /** Names of fields to keep with each card. */ fields?: string[] }
 
 /** Map any CSV with a title-like column into a space. Status/list columns become board columns. */
 export function planFromCSV(text: string, name: string): Plan {
@@ -115,13 +103,17 @@ export function planFromTrello(j: any): Plan {
   const labelOf = new Map<string, number>((j.labels ?? []).map((l: any) => [l.id, TRELLO_COLORS[String(l.color).replace(/_.*$/, '')] ?? 5]))
   const checklists = new Map<string, { text: string; done: boolean }[]>()
   for (const cl of j.checklists ?? []) checklists.set(cl.idCard, [...(checklists.get(cl.idCard) ?? []), ...(cl.checkItems ?? []).map((x: any) => ({ text: String(x.name), done: x.state === 'complete' }))])
+  const who = new Map<string, string>((j.members ?? []).map((m: any) => [m.id, String(m.fullName ?? m.username)])), talk = new Map<string, string[]>(), custom = new Map<string, { name: string; options: Map<string, string> }>((j.customFields ?? []).map((f: any) => [f.id, { name: String(f.name).slice(0, 60), options: new Map((f.options ?? []).map((o: any) => [o.id, String(o.value?.text ?? '')])) }]))
+  for (const a of [...(j.actions ?? [])].reverse()) if (a.type === 'commentCard' && a.data?.card?.id) talk.set(a.data.card.id, [...(talk.get(a.data.card.id) ?? []), `**${a.memberCreator?.fullName ?? 'Someone'}**, ${String(a.date).slice(0, 10)}\n${a.data.text}`])
+  const names = new Set<string>(), keep = (c: any) => { const f: Record<string, string> = {}, m = (c.idMembers ?? []).map((i: string) => who.get(i)).filter(Boolean).join(', '); if (m) f.Assignee = m; for (const x of c.customFieldItems ?? []) { const d = custom.get(x.idCustomField), v = x.idValue ? d?.options.get(x.idValue) : Object.values(x.value ?? {})[0]; if (d && v != null && v !== '') f[d.name] = String(v).slice(0, 2000) } const l = (c.labels ?? []).map((y: any) => y.name).filter(Boolean).join(', '); if (l) f.Labels = l; Object.keys(f).forEach(k => names.add(k)); return f }
   const cards = j.cards.filter((c: any) => !c.closed && lists.some((l: any) => l.id === c.idList)).sort((a: any, b: any) => a.pos - b.pos).map((c: any) => ({
-    title: String(c.name), notes: String(c.desc ?? ''), due: c.due ? dateKey(c.due) : null,
+    title: String(c.name), fields: keep(c), start: c.start ? dateKey(c.start) : null, createdAt: parseInt(String(c.id).slice(0, 8), 16) * 1000 || null,
+    notes: [String(c.desc ?? ''), (c.attachments ?? []).filter((x: any) => /^https?:/.test(x.url)).map((x: any) => `[${x.name || x.url}](${x.url})`).join('\n'), talk.has(c.id) ? `## Comments\n\n${talk.get(c.id)!.join('\n\n')}` : ''].filter(Boolean).join('\n\n'), due: c.due ? dateKey(c.due) : null,
     column: c.dueComplete ? doneIndex : lists.findIndex((l: any) => l.id === c.idList),
     labels: [...new Set((c.idLabels ?? []).map((id: string) => labelOf.get(id)).filter((x: unknown): x is number => x != null))] as number[],
     checklist: checklists.get(c.id) ?? [],
   }))
-  return { name: String(j.name ?? 'Trello board'), columns: cols, doneIndex, cards }
+  return { name: String(j.name ?? 'Trello board'), columns: cols, doneIndex, cards, fields: [...names] }
 }
 
 export function isBackup(j: any): boolean {

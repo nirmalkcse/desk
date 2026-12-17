@@ -11,9 +11,11 @@ import { after, nudge } from './hub'
 import { peopleIn, roleIn } from './access'
 import { need } from './spaces'
 import { canMail, mail } from './mail'
+import { everyone, meetOf, questions, standing } from '../src/lib/meet'
+import type { Thing } from '../src/lib/types'
 import { config } from './config'
 
-export type NoticeKind = 'assigned' | 'handed' | 'said' | 'agreed' | 'mention' | 'reply' | 'slip' | 'knock' | 'asked' | 'freed' | 'form'
+export type NoticeKind = 'assigned' | 'handed' | 'said' | 'agreed' | 'mention' | 'reply' | 'slip' | 'knock' | 'asked' | 'freed' | 'form' | 'meet' | 'ready' | 'off'
 const LONGEST = 2 * 3600_000 // nobody waits longer than this, however long a block runs
 const until = async (user: string) => { const f = await app.db.get<{ ends: number }>('SELECT ends FROM focusing WHERE user_id = ?', user); return f && f.ends > Date.now() ? Math.min(f.ends, Date.now() + LONGEST) : 0 }
 
@@ -80,6 +82,13 @@ export function mentioned(text: string, people: { id: string; name: string }[]):
 after.push((space, by, changes) => void (async () => {
   if (!by) return
   for (const c of changes) {
+    if (c.k === 'things' && c.now?.type === 'meet') {
+      const t = c.now as unknown as Thing, was = c.was as unknown as Thing | null, d = meetOf(t), had = new Set(was ? everyone(was) : []), name = t.name || 'a meeting'; if (d.at && d.at < Date.now() - 86400_000) continue
+      if (d.off && !(was && meetOf(was).off)) { for (const u of everyone(t)) await notice(u, 'off', { by, space, text: name }); continue }
+      for (const q of questions(d)) for (const u of q.who) if (q.text && !had.has(u) && await roleIn(space, u)) { had.add(u); await notice(u, 'meet', { by, space, text: `${q.text} (${name})` }) }
+      const all = (x: Thing | null) => { const q = x ? questions(meetOf(x)) : []; return q.length > 0 && q.every(y => y.settled || y.agreed) }; if (all(t) && !all(was) && t.by && standing(d).left) await notice(t.by, 'ready', { by, space, text: name })
+      continue
+    }
     if (c.k === 'cards' && c.now) {
       const title = String(c.now.title ?? ''), to = c.now.assignee as string | null, h = c.now.handoff as any, was = c.was?.handoff as any
       if (c.set && 'handoff' in c.set) {
@@ -114,4 +123,4 @@ export function digest() {
   }
   setInterval(() => { const h = new Date(); if (h.getHours() === 8 && h.getMinutes() < 10) void go().catch(() => {}) }, 600_000).unref()
 }
-export const SAYS: Record<NoticeKind, (who: string) => string> = { assigned: w => `${w} gave you`, handed: w => `${w} is handing you`, said: w => `${w} said it back`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, form: w => `${w} sent a request` }
+export const SAYS: Record<NoticeKind, (who: string) => string> = { assigned: w => `${w} gave you`, handed: w => `${w} is handing you`, said: w => `${w} said it back`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, form: w => `${w} sent a request`, meet: w => `${w} asks you, before a meeting`, ready: () => 'Everyone has answered, and nobody needs to talk', off: w => `${w} called it off. Everything’s settled` }

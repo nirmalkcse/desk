@@ -8,7 +8,7 @@
  * under your hands.
  */
 import { useSyncExternalStore } from 'react'
-import { clean, differs, type Change, type Kind, type Row, type SentEvent } from './rows'
+import { clean, differs, put as fill, type Change, type Kind, type Row, type SentEvent } from './rows'
 import { kvAll, kvDel, kvGet, kvSet } from './db'
 import { api, getAuth, onAuth, refreshMe, type OrgRef, type SpaceRef } from './auth'
 import { addedEvents, applyDelta, flush, getState, liveSpaces, onChange, patchDirect, uid, type Delta } from './store'
@@ -23,7 +23,7 @@ export interface Comment { id: ID; card: ID; by: ID; name: string; color: number
 interface Who { sid: string; id: string; name: string; color: number; card: string | null; call: boolean }
 type Table = 'columns' | 'cards' | 'sprints' | 'things'
 const TABLES: Table[] = ['columns', 'cards', 'sprints', 'things']
-const SPACE_FIELDS = ['name', 'color', 'kind', 'mode', 'roomId', 'fields'] as const
+const SPACE_FIELDS = ['name', 'color', 'kind', 'mode', 'roomId', 'fields', 'key'] as const
 
 // ---------- pure parts (unit-tested) ----------
 
@@ -70,7 +70,12 @@ export function incoming(s: State, space: ID, rows: Row[], changes: Change[], mi
     if (!was && !whole && !('id' in set)) return
     const fresh = { ...(was?.spaceId === space ? was : { ...BLANK[t], id, spaceId: space }) } as Record<string, unknown>
     let any = !was || was.spaceId !== space
-    for (const [f, v] of Object.entries(set)) if (!keep?.has(f) && !(fresh[f] === v || JSON.stringify(fresh[f] ?? null) === JSON.stringify(v))) { fresh[f] = v; any = true }
+    if (t === 'things' && Object.keys(set).some(f => f === 'data' || f.startsWith('d:'))) {
+      // Parts of it that are waiting to be sent stay as they are here.
+      if (!keep?.has('data')) { const now = fill(fresh, Object.fromEntries(Object.entries(set).filter(([f]) => f === 'data' || (f.startsWith('d:') && !keep?.has(f))))), had = fresh.data as Record<string, any>; const back: Record<string, unknown> = {}; if ('data' in set) for (const f of keep ?? []) if (f.startsWith('d:')) { const [a, b] = f.slice(2).split(/\/(.*)/s); back[f] = (b === undefined ? had?.[a] : had?.[a]?.[b]) ?? null }
+        const data = fill(now, back).data; if (JSON.stringify(data) !== JSON.stringify(had)) { fresh.data = data; any = true } }
+    }
+    for (const [f, v] of Object.entries(set)) if (!f.startsWith('d:') && !(t === 'things' && f === 'data') && !keep?.has(f) && !(fresh[f] === v || JSON.stringify(fresh[f] ?? null) === JSON.stringify(v))) { fresh[f] = v; any = true }
     if (any) put(t, id, fresh)
   }
   for (const r of rows) take(r.k, r.id, r.data, true)

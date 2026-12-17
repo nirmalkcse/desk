@@ -10,7 +10,7 @@ let post: Post = { list: [], waiting: 0 }
 const subs = new Set<() => void>(), set = (p: Post) => { post = p; subs.forEach(f => f()) }
 export const getPost = () => post
 export const usePost = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, getPost, getPost)
-export const SAYS: Record<string, (w: string) => string> = { assigned: w => `${w} gave you this`, handed: w => `${w} is handing you this`, said: w => `${w} answered`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, form: w => `${w} sent a request` }
+export const SAYS: Record<string, (w: string) => string> = { assigned: w => `${w} gave you this`, handed: w => `${w} is handing you this`, said: w => `${w} answered`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, meet: w => `${w} asks you, before a meeting`, ready: () => 'Everyone has answered, and nobody needs to talk', off: w => `${w} called it off. Everything’s settled`, form: w => `${w} sent a request` }
 /** Set by the app: something that can't wait. */
 export const loud = { show: (_n: { by: string | null; text: string }) => {} }
 

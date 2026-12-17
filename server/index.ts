@@ -29,6 +29,12 @@ import { digest } from './notices'
 import { docText, startSearch } from './search'
 import { sweep } from './files'
 import './forms'
+import { startHooks } from './hooks'
+import './git'
+import './calendars'
+import { startRules } from './rules'
+import { mcp } from './mcp'
+import { v1 } from './v1'
 import { roleIn } from './access'
 import { inRoom, join, liveStats, readOnly, ROOM_ID, saveAll, settled } from './live'
 import { nightly } from './backup'
@@ -66,7 +72,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/healthz') return closing || !await healthy() ? json(res, 503, { ok: false }) : json(res, 200, { ok: true, up: Math.round((Date.now() - started) / 1000), ...liveStats(), ...hub.stats() })
     if (url.pathname === '/api/time') return json(res, 200, { now: Date.now() })
-    if (await handle(req, res, url)) return
+    if (await v1(req, res, url) || await mcp(req, res, url) || await handle(req, res, url)) return
     if (url.pathname === '/api/call' && req.method === 'POST') {
       const b = await readBody(req)
       if (!ROOM_ID.test(String(b.room ?? '')) || !b.identity || String(b.identity).length > 64) return json(res, 400, { error: 'bad-request' })
@@ -105,7 +111,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache' })
     fs.createReadStream(file).pipe(res)
   } catch (err) {
-    if (err instanceof HttpError) return json(res, err.status, { error: err.code })
+    if (err instanceof HttpError) { if (err.status === 413) res.setHeader('connection', 'close'); return json(res, err.status, { error: err.code }) } // the rest of it is never read, so this connection can't be used again
     if (err instanceof URIError || (err as { code?: string }).code === 'ERR_INVALID_URL') return json(res, 400, { error: 'bad-request' })
     log('http error', req.method, (req.url ?? '').split('?')[0], (err as Error).stack)
     if (!res.headersSent) json(res, 500, { error: 'server-error' }); else res.end()
@@ -149,5 +155,5 @@ async function shutdown() {
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
 process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e))
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
-nightly(saveAll); digest(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
+nightly(saveAll); digest(); startHooks(); startRules(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
 server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

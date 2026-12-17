@@ -34,6 +34,12 @@ export function RepeatPick({ c, done }: { c: Card; done: () => void }) {
   return <div className="pick list">{CHOICES.map(([k, l]) => <button key={k} className={c.repeat === k ? 'on' : ''} onClick={() => { updateCard(c.id, { repeat: k }); done() }}>{l}</button>)}{c.repeat && <button onClick={() => { updateCard(c.id, { repeat: null }); done() }}>Stop repeating</button>}<span className="sub" style={{ padding: '6px 10px', margin: 0 }}>The next one appears when you finish this one.</span></div>
 }
 /** The documents that mention this card. */
+const STATE: Record<string, string> = { open: 'open', draft: 'draft', merged: 'merged', closed: 'closed' }
+/** Branches, pull requests and commits that mention this card. */
+export function Code({ c }: { c: Card }) {
+  const [all, setAll] = useState(false), l = [...(c.links ?? [])].reverse(), big = l.filter(x => x.kind !== 'commit'), com = l.filter(x => x.kind === 'commit'); if (!l.length) return null
+  return <ul className="codes">{[...big, ...(all || !big.length ? com.slice(0, 20) : [])].map(x => <li key={x.id}><a href={x.url} target="_blank" rel="noreferrer noopener"><i className={'code-i ' + (x.state || x.kind)} aria-hidden="true" /><span>{x.title}</span><small>{[x.kind === 'pr' ? STATE[x.state] ?? '' : x.kind, x.by].filter(Boolean).join(' · ')}</small></a></li>)}{!all && big.length > 0 && com.length > 0 && <li><button className="un-link quiet" onClick={() => setAll(true)}>{com.length} {com.length === 1 ? 'commit' : 'commits'}</button></li>}</ul>
+}
 export function WrittenIn({ c }: { c: Card }) {
   const list = thingsOf(useAppState(), c.spaceId, 'doc').filter(d => (d.data.links as string[] | undefined)?.includes(`card:${c.id}`))
   return list.length ? <div className="waitlist"><p><span>In</span>{list.map(d => <button key={d.id} className="wlink" onClick={() => { setUI({ card: null }); go(`d-${d.id}`) }}>{d.name || 'Untitled'}</button>)}</p></div> : null

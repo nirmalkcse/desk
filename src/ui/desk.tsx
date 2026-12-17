@@ -5,9 +5,11 @@
  *   Later today: sticky notes. The paper is rendered (tools/notes), the writing is yours.
  *   The week: seven quiet columns. The tray: inbox items you can send to today or tomorrow.
  */
+import { useOn } from '../lib/calendars'
+import { everyone, meetOf } from '../lib/meet'
 import { useMemo, useRef, useState } from 'react'
 import type { Card } from '../lib/types'
-import { addDays, dateOf, formatDue, formatTime, todayKey, WEEKDAYS } from '../lib/dates'
+import { addDays, dateOf, formatDue, formatTime, todayKey, WEEKDAYS, keyOf } from '../lib/dates'
 import { cardsIn, dueBetween, finishedBetween, hasSample, loadSample, setDueMany, undo, updateCard, useAppState } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { feel } from '../lib/feel'
@@ -63,6 +65,7 @@ export function Desk() {
         </div>
         <Lamp className="mast-lamp" size={44} />
         <p className="mast-hello">{greeting(h)}.<span> {left ? `${left} ${left === 1 ? 'thing' : 'things'} today.` : total ? 'Today is done.' : 'A clear day.'}</span>
+          <OnToday today={today} me={me} />
           {late.length > 0 && <button className="mast-act" onClick={() => { setDueMany(late.map(c => c.id), today); feel('success'); toast(`${late.length} brought to today`, undo) }}>Bring {late.length} overdue to today</button>}
         </p>
       </header>
@@ -93,6 +96,13 @@ export function Desk() {
   )
 }
 
+/** What's still ahead on today's calendar, in a line. */
+function OnToday({ today, me }: { today: string; me?: string }) {
+  const s = useAppState(), on = useOn(), now = Date.now(), time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const meets = me ? s.things.filter(t => t.type === 'meet').flatMap(t => { const d = meetOf(t); return d.at && !d.off && keyOf(new Date(d.at)) === today && everyone(t).includes(me) ? [{ start: d.at, end: d.at + d.minutes * 60_000, title: t.name || 'a meeting' }] : [] }) : []
+  const next = [...(on.get(today) ?? []).filter(e => !e.day), ...meets].filter(e => e.end > now).sort((a, b) => a.start - b.start); if (!next.length) return null
+  return <span className="mast-on">{next[0].start <= now ? `Now: ${next[0].title}, until ${time(next[0].end)}.` : `${next[0].title} at ${time(next[0].start)}${next[1] ? `, then ${next[1].title} at ${time(next[1].start)}` : ''}.`}{next.length > 2 && ` ${next.length - 2} more.`}</span>
+}
 /** The one card that matters now: set large, with two quiet actions. */
 function UpNext({ c, late }: { c: Card; late: boolean }) {
   const s = useAppState()

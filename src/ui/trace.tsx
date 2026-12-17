@@ -19,7 +19,9 @@ export interface SheetData { cards: Record<ID, Set>; added: Card[]; why?: string
 const KEY = 'desk:trace'
 let on: Record<ID, ID> = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '{}') } catch { return {} } })()
 const subs = new Set<() => void>(), put = (v: Record<ID, ID>) => { on = v; try { sessionStorage.setItem(KEY, JSON.stringify(v)) } catch { /* only for this visit then */ } subs.forEach(f => f()) }
-const dataOf = (t: Thing): SheetData => ({ cards: {}, added: [], ...(t.data as Partial<SheetData>) })
+// Kept by id, so two people sketching at once both keep what they drew.
+const listed = (a: unknown): Card[] => (Array.isArray(a) ? a : Object.values((a ?? {}) as Record<ID, Card>)).sort((x, y) => x.createdAt - y.createdAt), byId = (l: Card[]) => Object.fromEntries(l.map(c => [c.id, c]))
+const dataOf = (t: Thing): SheetData => ({ ...(t.data as Partial<SheetData>), cards: t.data.cards ?? {}, added: listed(t.data.added) })
 /** The sheet lying over this space right now, if any. */
 export const sheetOn = (space: ID | null | undefined): Thing | null => { const t = space ? thingById(getState(), on[space]) : undefined; return t && !t.archivedAt ? t : null }
 export const lay = (space: ID, sheet: ID | null) => { const n = { ...on }; if (sheet) n[space] = sheet; else delete n[space]; put(n); feel(sheet ? 'stick' : 'peel') }
@@ -57,20 +59,20 @@ export function onSheet(card: ID, p: Set): boolean {
   const real = cardById(getState(), card), all = Object.keys(on), space = real?.spaceId ?? all.find(sp => { const t = sheetOn(sp); return t && dataOf(t).added.some(c => c.id === card) }), t = sheetOn(space)
   if (!t) return false
   const d = dataOf(t)
-  if (!real) updateThing(t.id, { data: { added: d.added.map(c => (c.id === card ? { ...c, ...p } : c)) } })
+  if (!real) updateThing(t.id, { data: { added: byId(d.added.map(c => (c.id === card ? { ...c, ...p } : c))) } })
   else { const next = { ...d.cards[card], ...p }; for (const k of Object.keys(next) as (keyof Set)[]) if (k !== 'order' && (next[k] ?? null) === (real[k] ?? null)) delete next[k]; const cards = { ...d.cards, [card]: next }; if (!Object.keys(next).some(k => k !== 'order') && next.order === undefined) delete cards[card]; updateThing(t.id, { data: { cards } }) }
   return true
 }
 export function addOnSheet(space: ID, columnId: ID, title: string): boolean {
   const t = sheetOn(space); if (!t) return false
   const now = Date.now(), c: Card = { id: uid(), spaceId: space, columnId, title, notes: '', due: null, time: null, labels: [], checklist: [], order: now, createdAt: now, updatedAt: now, doneAt: null, archivedAt: null }
-  updateThing(t.id, { data: { added: [...dataOf(t).added, c] } }); return true
+  updateThing(t.id, { data: { added: byId([...dataOf(t).added, c]) } }); return true
 }
 /** Press it down: what was sketched becomes real, in one step that can be undone. */
 export function press(t: Thing, only?: ID) {
   const d = dataOf(t), cards = only ? Object.fromEntries(Object.entries(d.cards).filter(([id]) => id === only)) : d.cards, added = only ? d.added.filter(c => c.id === only) : d.added
   const rest: SheetData = { ...d, cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => !(id in cards))), added: d.added.filter(c => !added.includes(c)) }, empty = !Object.keys(rest.cards).length && !rest.added.length
-  pressDown(cards, added, t.id, empty ? null : rest); feel('drop'); if (empty && t.spaceId) put(Object.fromEntries(Object.entries(on).filter(([, v]) => v !== t.id)))
+  pressDown(cards, added, t.id, empty ? null : { ...rest, added: byId(rest.added) }); feel('drop'); if (empty && t.spaceId) put(Object.fromEntries(Object.entries(on).filter(([, v]) => v !== t.id)))
   toast(only ? 'Pressed down' : `${Object.keys(cards).length + added.length} pressed down`, undo)
 }
 
@@ -80,7 +82,7 @@ export function TraceMark({ c }: { c: Card }) {
   const d = dataOf(t), real = cardById(s, c.id), p = d.cards[c.id], says = real && p ? differs(s, real, p) : real ? [] : ['new']
   if (!says.length) return null
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  return <div className="tmark" onPointerDown={stop} onClick={stop} onKeyDown={stop}><span>{says.join(', ')}</span><button aria-label="Press this one down" title="Press this one down" onClick={() => press(t, c.id)}><Icon n="checks" s={13} /></button><button aria-label="Put this one back" title="Put this one back" onClick={() => { updateThing(t.id, { data: real ? { cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => id !== c.id)) } : { added: d.added.filter(x => x.id !== c.id) } }); feel('peel') }}><Icon n="undo" s={13} /></button></div>
+  return <div className="tmark" onPointerDown={stop} onClick={stop} onKeyDown={stop}><span>{says.join(', ')}</span><button aria-label="Press this one down" title="Press this one down" onClick={() => press(t, c.id)}><Icon n="checks" s={13} /></button><button aria-label="Put this one back" title="Put this one back" onClick={() => { updateThing(t.id, { data: real ? { cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => id !== c.id)) } : { added: byId(d.added.filter(x => x.id !== c.id)) } }); feel('peel') }}><Icon n="undo" s={13} /></button></div>
 }
 function TraceBar({ sheet }: { sheet: Thing }) {
   const s = useAppState(), d = dataOf(sheet), n = changedIn(s, d).length + d.added.length, can = !s.spaces.find(x => x.id === sheet.spaceId)?.shared || roleOf(sheet.spaceId!) !== 'viewer'
@@ -97,6 +99,6 @@ function TraceBar({ sheet }: { sheet: Thing }) {
 export function TraceStart({ space }: { space: ID }) {
   const s = useAppState(), [open, setOpen] = useState(false), sheets = thingsOf(s, space, 'sheet'), now = useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => on[space] ?? null, () => null)
   if (now && sheets.some(x => x.id === now)) return null
-  const fresh = () => { setOpen(false); lay(space, addThing('sheet', space, 'What if', { cards: {}, added: [] } satisfies SheetData, getAuth()?.user.id)) }
+  const fresh = () => { setOpen(false); lay(space, addThing('sheet', space, 'What if', { cards: {}, added: {} }, getAuth()?.user.id)) }
   return <span className="vmenu"><button className={'vb' + (sheets.length ? ' has' : '')} aria-expanded={open} title="Try a plan without changing anything" onClick={() => (sheets.length ? setOpen(!open) : fresh())}>Tracing paper{sheets.length > 0 && <b className="num">{sheets.length}</b>}</button>{open && <div className="pop vpop"><div className="pick list">{sheets.map(x => <button key={x.id} onClick={() => { setOpen(false); lay(space, x.id) }}>{x.name || 'A sheet'}<small>{Object.keys(dataOf(x).cards).length + dataOf(x).added.length}</small></button>)}<button onClick={fresh}><Icon n="plus" s={14} />A fresh sheet</button></div></div>}</span>
 }

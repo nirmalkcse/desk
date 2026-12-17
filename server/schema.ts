@@ -60,6 +60,22 @@ const STEPS: string[] = [
    CREATE INDEX files_space ON files(space_id)`,
   // 7. Requests from outside.
   `CREATE TABLE asks (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, card_id TEXT NOT NULL, at BIGINT NOT NULL)`,
+  // 8. Connected: card numbers, tokens for other tools, messages out, code and calendars in.
+  `ALTER TABLE spaces ADD COLUMN next_n INTEGER NOT NULL DEFAULT 0;
+   CREATE INDEX space_rows_id ON space_rows(id);
+   CREATE TABLE api_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL, scope TEXT NOT NULL, spaces TEXT, created BIGINT NOT NULL, used BIGINT, expires BIGINT);
+   CREATE INDEX api_keys_user ON api_keys(user_id);
+   CREATE TABLE hooks (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, events TEXT NOT NULL, by_id TEXT, created BIGINT NOT NULL, fails INTEGER NOT NULL DEFAULT 0, off_at BIGINT);
+   CREATE INDEX hooks_space ON hooks(space_id);
+   CREATE TABLE deliveries (id TEXT PRIMARY KEY, hook_id TEXT NOT NULL REFERENCES hooks(id) ON DELETE CASCADE, at BIGINT NOT NULL, next_at BIGINT NOT NULL, event TEXT NOT NULL, body TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, done BIGINT, status INTEGER, why TEXT);
+   CREATE INDEX deliveries_due ON deliveries(done, next_at);
+   CREATE INDEX deliveries_hook ON deliveries(hook_id, at);
+   CREATE TABLE gits (id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, secret TEXT NOT NULL, opened TEXT, merged TEXT, by_id TEXT, created BIGINT NOT NULL, heard BIGINT, repo TEXT);
+   CREATE INDEX gits_space ON gits(space_id);
+   CREATE TABLE feeds (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, space_id TEXT REFERENCES spaces(id) ON DELETE CASCADE, created BIGINT NOT NULL);
+   CREATE INDEX feeds_user ON feeds(user_id);
+   CREATE TABLE cals (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL, at BIGINT, why TEXT, body TEXT);
+   CREATE INDEX cals_user ON cals(user_id)`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

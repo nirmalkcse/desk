@@ -204,6 +204,20 @@ Nothing here shows until a space needs it: small spaces stay a board and a list.
   back on the table once, with why.
 - **For you**: only what someone meant you to see (handed over, mentioned, answered). Everything else stays where it is.
 
+## Joined to everything else
+
+Nothing to install, no accounts to open, no keys to buy. Details in [docs/api.md](docs/api.md).
+
+- **Moving in**: drop in a Jira, Asana, Linear or Trello export. Epics and projects become goals, blockers become waiting,
+  small sub-tasks become steps, and whatever Desk has no place for becomes a field, so nothing's left behind. You see what's coming first.
+- **When this, do that**: ready-made sentences with blanks ("When a card moves to *In review*, ask *Ben* for a yes"). They run on the server.
+- **GitHub and GitLab**: put `APO-12` in a branch or pull request and it's on the card; opening and merging move it.
+- **Slack, Teams, or anything else**: told in a sentence when work finishes or something's decided. Signed, and tried again for a day.
+- **Calendars**, both ways: your dates in Google, Outlook or Apple Calendar, and your day beside your work.
+- **An API**, and **AI helpers** (MCP) with your own access, or less. What a helper suggests is drawn on **tracing paper**; only a person presses it down.
+- **The meeting that can finish early**: invite people to questions. They answer beforehand, what's settled doesn't need the time,
+  and if nothing's left, call it off.
+
 ## What's in Phase 4: desktop, AI and integrations
 
 ### Desktop apps (Tauri 2, `src-tauri/`)

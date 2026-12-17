@@ -1,10 +1,18 @@
-// Server security checks, run against a live server: npx tsx server/security-check.ts
+// Server security checks: npm run check:security. Starts its own server with its own empty folder, so it can never touch real data.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import WebSocket from 'ws'
 import * as enc from 'lib0/encoding'
 import * as dec from 'lib0/decoding'
 import { DatabaseSync } from 'node:sqlite'
 
-const BASE = `http://localhost:${process.env.PORT ?? 8787}`
+const PORT = 8795, BASE = `http://localhost:${PORT}`, HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-security-'))
+if (await fetch(`${BASE}/healthz`).then(() => true, () => false)) { console.log(`Something is already running on ${PORT}`); process.exit(1) }
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DESK_|DATA_DIR|DB_PATH|DATABASE_URL)/.test(k))), server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...env, PORT: String(PORT), DESK_DATA: HOME }, stdio: 'ignore' })
+const tidy = () => { server.kill(); setTimeout(() => {}, 0); try { fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* the system clears it later */ } }; process.on('exit', tidy)
+for (let i = 0; i < 100 && !await fetch(`${BASE}/healthz`).then(r => r.ok, () => false); i++) await new Promise(r => setTimeout(r, 150))
 let failed = 0
 const ok = (name: string, v: boolean) => { console.log(`${v ? 'PASS' : 'FAIL'} ${name}`); if (!v) failed++ }
 const call = async (path: string, method = 'GET', body?: unknown, token?: string) => {
@@ -15,7 +23,7 @@ const run = Date.now().toString(36)
 const user = async (n: string) => (await call('auth/signup', 'POST', { name: n, email: `${n}+${run}@example.com`, password: 'long enough pw' })).body.token as string
 /** A live connection, as someone. `got` is everything the server says. */
 const live = async (token?: string) => {
-  const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/live`), got: any[] = []; let shut = false
+  const ws = new WebSocket(`ws://localhost:${PORT}/live`), got: any[] = []; let shut = false
   ws.on('message', d => got.push(JSON.parse(String(d)))); ws.on('close', () => { shut = true }); ws.on('error', () => {})
   await new Promise(r => { ws.on('open', r); ws.on('error', r) }); ws.send(JSON.stringify({ t: 'hi', token }))
   const until = async (f: (m: any) => boolean) => { for (let i = 0; i < 100 && !shut; i++) { const m = got.find(f); if (m) return m; await new Promise(r => setTimeout(r, 20)) } return got.find(f) ?? null }
@@ -33,7 +41,7 @@ ok('forged token: API refuses', (await call('me', 'GET', undefined, 'x'.repeat(3
   const none = await live(), forged = await live('x'.repeat(32)); await new Promise(r => setTimeout(r, 400))
   ok('live connection without a token is closed', none.shut() && !none.got.length); ok('and with a forged one', forged.shut() && !forged.got.length)
   const e = await live(stranger); await e.until(m => m.t === 'hi'); e.say({ t: 'open', space: id, seq: 0 }); ok('a stranger is told the space isn’t there', !!await e.until(m => m.t === 'gone') && !e.got.some(m => m.t === 'rows')); e.ws.close()
-  const old = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/space-${id}`); ok('the old way into spaces is shut', await new Promise(r => { old.on('open', () => r(false)); old.on('error', () => r(true)); old.on('unexpected-response', () => r(true)) }))
+  const old = new WebSocket(`ws://localhost:${PORT}/yjs/space-${id}`); ok('the old way into spaces is shut', await new Promise(r => { old.on('open', () => r(false)); old.on('error', () => r(true)); old.on('unexpected-response', () => r(true)) }))
 }
 const inv = (await call(`spaces/${id}/invites`, 'POST', { role: 'viewer' }, owner)).body.token
 ok('viewer joins by invite', (await call('invites/accept', 'POST', { token: inv }, viewer)).body?.role === 'viewer')
@@ -48,6 +56,18 @@ ok('an invalid invite is rejected', (await call('invites/accept', 'POST', { toke
   ok('a viewer’s edit is refused by the server, and they’re shown the truth', no?.t === 'no' && no.rows[0].data.title === 'Real' && !o.got.some(m => m.op === 'b')); o.ws.close(); v.ws.close()
 }
 
+{ // Other tools: a token is only ever its owner, and only as much of them as was allowed.
+  const raw = async (path: string, t: string, method = 'GET', body?: string, h: Record<string, string> = {}) => { const r = await fetch(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json', ...h }, body }); return { status: r.status, text: await r.text() } }
+  const ot = (await call('me/keys', 'POST', { name: 'o' }, owner)).body.token, st = (await call('me/keys', 'POST', { name: 's', write: true }, stranger)).body.token, vt = (await call('me/keys', 'POST', { name: 'v', write: true }, viewer)).body.token
+  ok('API: a stranger’s token can’t see the space or its cards', (await raw(`/api/v1/spaces/${id}`, st)).status === 404 && (await raw('/api/v1/cards/k', st)).status === 404); ok('API: a read-only token can’t write', (await raw('/api/v1/cards/k', ot, 'PATCH', '{"title":"x"}')).status === 403); ok('API: a viewer’s token can’t either', (await raw('/api/v1/cards/k', vt, 'PATCH', '{"title":"x"}')).status === 403)
+  ok('API: a token isn’t a sign-in', (await call('me', 'GET', undefined, ot)).status === 401); ok('API: sign-in tokens aren’t API tokens', (await raw('/api/v1/me', owner)).status === 401)
+  ok('AI helper: no token, no answer; not from other sites', (await raw('/mcp', 'x', 'POST', '{}')).status === 401 && (await raw('/mcp', ot, 'POST', '{}', { origin: 'https://evil.example' })).status === 403)
+  ok('AI helper: a stranger’s can’t read the space', /isn’t there/.test((await raw('/mcp', st, 'POST', JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'open_space', arguments: { space: id } } }))).text))
+  for (const url of ['http://127.0.0.1:1/', 'http://localhost:1/', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://2130706433/']) { const h = (await call(`spaces/${id}/hooks`, 'POST', { kind: 'json', url, events: ['card.created'] }, owner)).body.id, t = (await call(`spaces/${id}/hooks/${h}/test`, 'POST', {}, owner)).body; ok(`webhooks can’t reach inside: ${url}`, !t.ok && /private network/.test(t.why)); await call(`spaces/${id}/hooks/${h}`, 'DELETE', undefined, owner) }
+  ok('calendars can’t either', (await call('me/calendars', 'POST', { url: 'http://localhost:1/x.ics' }, owner)).status === 422); ok('a viewer can’t connect anything', (await call(`spaces/${id}/code`, 'POST', { kind: 'github' }, viewer)).status === 403)
+  const g = (await call(`spaces/${id}/code`, 'POST', { kind: 'github' }, owner)).body; ok('an unsigned message “from GitHub” is refused', (await raw(`/api/in/${g.id}`, 'x', 'POST', '{}', { 'x-github-event': 'push' })).status === 401)
+}
+
 const meOwner = (await call('me', 'GET', undefined, owner)).body.user.id
 ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`, 'DELETE', undefined, owner)).status === 409)
 
@@ -55,7 +75,7 @@ ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`,
 {
   const room = `sec${run}room`
   const join = (cid: number) => new Promise<{ ws: WebSocket; got: string[] }>(res => {
-    const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/${room}`), got: string[] = []
+    const ws = new WebSocket(`ws://localhost:${PORT}/yjs/${room}`), got: string[] = []
     ws.binaryType = 'arraybuffer'
     ws.on('message', (m: ArrayBuffer) => { const de = dec.createDecoder(new Uint8Array(m)); if (dec.readVarUint(de) === 2) { dec.readVarUint(de); got.push(`${dec.readVarUint(de)}:${dec.readVarString(de)}`) } })
     ws.on('open', () => {
@@ -88,9 +108,10 @@ ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`,
   ok(`an unknown email takes as long as a known one (${real.toFixed(0)} and ${none.toFixed(0)} ms)`, none > real * 0.4)
 }
 
-const db = new DatabaseSync(process.env.DB_PATH ?? 'data/desk.db', { readOnly: true })
+const db = new DatabaseSync(path.join(HOME, 'desk.db'), { readOnly: true })
 const pass = (db.prepare('SELECT pass FROM users LIMIT 1').get() as { pass: string }).pass
 ok('passwords stored as scrypt hashes', pass.startsWith('scrypt$') && !pass.includes('long enough pw'))
 ok('session tokens stored only as hashes', !db.prepare('SELECT 1 FROM sessions WHERE hash = ?').get(owner))
+db.close()
 console.log(failed ? `${failed} FAILED` : 'all security checks passed')
 process.exit(failed ? 1 : 0)

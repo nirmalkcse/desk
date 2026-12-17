@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, useAuth } from '../lib/auth'
 import { forget, refreshPost, SAYS, seen, usePost, type Notice } from '../lib/post'
-import { cardById, updateCard, undo, useAppState } from '../lib/store'
+import { cardById, getState, setPref, updateCard, undo, useAppState } from '../lib/store'
 import { formatDue } from '../lib/dates'
 import type { Card, ID } from '../lib/types'
 import { feel } from '../lib/feel'
@@ -17,7 +17,7 @@ import { setUI, toast } from './ui'
 
 function Line({ n }: { n: Notice }) {
   const s = useAppState(), c = cardById(s, n.card), sp = s.spaces.find(x => x.id === n.space), talk = n.kind === 'slip' || n.kind === 'knock', [back, setBack] = useState(false)
-  const open = () => { seen([n.id]); if (c) setUI({ card: c.id }); else if (n.space && sp) go(`s-${n.space}`) }
+  const open = () => { seen([n.id]); if (c) setUI({ card: c.id }); else if (n.space && sp) { if (['meet', 'ready', 'off'].includes(n.kind)) setPref('views', { ...getState().prefs.views, [n.space]: 'overview' }); go(`s-${n.space}`) } }
   return (
     <li className={'pl' + (n.seen ? '' : ' new') + (n.kind === 'knock' ? ' knock' : '')}>
       {n.by ? <Avatar u={n.by} size={30} /> : <span className="av" style={{ width: 30, height: 30 }} />}

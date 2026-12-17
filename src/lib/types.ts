@@ -16,6 +16,8 @@ export interface Space {
   mode?: 'simple' | 'team'
   /** Synced with other members through the Desk server. */
   shared?: boolean
+  /** Short name in front of card numbers, like APO in APO-12. Given by the server. */
+  key?: string
   /** Things this space keeps about each card, beyond the usual. */
   fields?: Field[]
 }
@@ -76,15 +78,20 @@ export interface Card {
   /** How it comes back once it's done: see repeat.ts. */
   repeat?: string | null
   files?: FileRef[]
+  /** Its number in a shared space, for APO-12. Given by the server, never changes. */
+  n?: number
+  /** Branches, pull requests and commits about it. */
+  links?: CodeLink[]
   approval?: Approval | null
   /** Who asked for it, if not whoever has it. */
   askedBy?: ID | null
 }
 export interface Approval { by: ID; ask: ID[]; ok: ID[]; no?: { by: ID; why: string } | null }
+export interface CodeLink { id: string; kind: 'pr' | 'branch' | 'commit'; title: string; url: string; state: string; by: string; at: number }
 export interface FileRef { id: ID; name: string; size: number; type: string }
 /** Everything else a space can hold. `data` depends on the type. */
 export interface Thing { id: ID; spaceId: ID | null; type: ThingType; name: string; order: number; createdAt: number; updatedAt: number; by?: ID | null; archivedAt?: number | null; data: Record<string, any> }
-export type ThingType = 'goal' | 'view' | 'doc' | 'decision' | 'form' | 'template' | 'sheet'
+export type ThingType = 'goal' | 'view' | 'doc' | 'decision' | 'form' | 'template' | 'sheet' | 'meet' | 'rule'
 export interface Handoff { from: ID; to: ID; at: number; note?: string; /** What they said they'll do. */ said?: string; /** Why that wasn't quite it. */ back?: string }
 
 export interface Sprint {

@@ -278,6 +278,7 @@ export function addSpace(name: string, preset?: Preset): ID {
   commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...columns] })
   return space.id
 }
+export const patchSpace = (id: ID, p: { key: string }) => commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, ...p } : x)) })
 export function updateSpace(id: ID, p: Partial<Pick<Space, 'name' | 'color' | 'kind'>>) {
   commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, ...p } : x)) }, `space:${id}`)
 }
@@ -545,23 +546,28 @@ export function setFields(spaceId: ID, fields: Field[]) { commit({ ...state, spa
 
 // ---------- import (Phase 4) ----------
 
-export interface ImportedCard { title: string; notes?: string; due?: string | null; column: number; labels?: number[]; checklist?: { text: string; done: boolean }[] }
+export interface ImportedCard { title: string; notes?: string; due?: string | null; column: number; labels?: number[]; checklist?: { text: string; done: boolean }[]; start?: string | null; priority?: number; points?: number | null; createdAt?: number | null; doneAt?: number | null; /** Its name where it came from, and the names of what it waits for. */ key?: string; waits?: string[]; /** Which of the plan's goals. */ goal?: number; fields?: Record<string, string> }
 
 /** Create a whole space from imported data, in one undoable step. */
-export function importSpace(name: string, columns: string[], doneIndex: number, cards: ImportedCard[]): ID {
+export function importSpace(name: string, columns: string[], doneIndex: number, cards: ImportedCard[], extra: { goals?: { name: string; why: string; due: string | null }[]; fields?: string[] } = {}): ID {
   const s = state, now = Date.now()
   const space: Space = { id: uid(), name: name.trim().slice(0, 60) || 'Imported', color: s.spaces.length % 8, order: (liveSpaces(s).at(-1)?.order ?? -1) + 1, createdAt: now, archivedAt: null }
+  const fields = (extra.fields ?? []).slice(0, 40).map(n => ({ id: uid().slice(0, 8), name: n.slice(0, 60), type: 'text' as const })), goals: Thing[] = (extra.goals ?? []).map((g, i) => ({ id: uid(), spaceId: space.id, type: 'goal', name: g.name.slice(0, 200), order: i, createdAt: now, updatedAt: now, data: { why: g.why.slice(0, 5000), due: g.due } }))
+  if (fields.length) space.fields = fields; if (cards.some(c => c.points != null)) space.mode = 'team'
   const cols: Column[] = columns.map((n, i) => ({ id: uid(), spaceId: space.id, name: n.slice(0, 40) || `Column ${i + 1}`, order: i, done: i === doneIndex }))
   const counts = cols.map(() => 0)
   const made = cards.map(c => {
     const col = cols[Math.min(Math.max(0, c.column), cols.length - 1)]
     return makeCard({
+      ...(c.start ? { start: c.start } : {}), ...(c.priority ? { priority: c.priority } : {}), ...(c.points != null ? { points: c.points } : {}), ...(c.goal != null && goals[c.goal] ? { goalId: goals[c.goal].id } : {}), ...(c.createdAt ? { createdAt: c.createdAt } : {}),
+      ...Object.fromEntries(Object.entries(c.fields ?? {}).flatMap(([n, v]) => { const f = fields.find(x => x.name === n.slice(0, 60)); return f ? [[`f:${f.id}`, v]] : [] })),
       title: c.title.slice(0, 500), notes: c.notes ?? '', due: c.due ?? null, labels: c.labels ?? [], spaceId: space.id, columnId: col.id,
-      order: counts[cols.indexOf(col)]++, doneAt: col.done ? now : null,
+      order: counts[cols.indexOf(col)]++, doneAt: col.done ? c.doneAt ?? now : null,
       checklist: (c.checklist ?? []).map(x => ({ id: uid(), text: x.text.slice(0, 300), done: x.done })),
     }, now)
   })
-  commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...cols], cards: [...s.cards, ...made], events: [...s.events, ...made.map(c => ({ id: uid(), at: now, kind: 'create' as const, cardId: c.id, text: 'Imported' }))] })
+  const named = new Map(cards.map((c, i) => [c.key, made[i].id])); cards.forEach((c, i) => { const w = [...new Set((c.waits ?? []).map(k => named.get(k)).filter((x): x is string => !!x && x !== made[i].id))].slice(0, 60); if (w.length) made[i].blockedBy = w })
+  commit({ ...s, things: [...s.things, ...goals], spaces: [...s.spaces, space], columns: [...s.columns, ...cols], cards: [...s.cards, ...made], events: [...s.events, ...made.map(c => ({ id: uid(), at: now, kind: 'create' as const, cardId: c.id, text: 'Imported' })), ...made.filter(c => c.doneAt).map(c => ({ id: uid(), at: c.doneAt!, kind: 'done' as const, cardId: c.id, text: '' }))].sort((a, b) => a.at - b.at) })
   return space.id
 }
 

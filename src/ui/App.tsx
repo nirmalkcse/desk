@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Safe } from './Safe'
 import { AskPage, FormPage } from './Forms'
+import { ConnectPage } from './Connect'
 import { InboxPage } from './Post'
 import { Timeline } from './Timeline'
 import { Overview } from './Overview'
@@ -181,6 +182,7 @@ export function App() {
           {route === 'inbox' && <InboxPage />}
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
+          {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}
           {route.startsWith('form-') && <FormPage id={route.slice(5)} />}
           {route.startsWith('ask-') && <AskPage token={route.slice(4)} />}
           {route.startsWith('org-') && <OrgPage key={route} id={route.slice(4)} />}

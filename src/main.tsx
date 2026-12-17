@@ -1,3 +1,4 @@
+import { startCalendars } from './lib/calendars'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist/wght.css'
@@ -19,7 +20,7 @@ watchForErrors()
 init().then(() => {
   initDesktop()
   syncUi.notice = m => toast(m, undefined, 7000)
-  startSync(); startPost()
+  startSync(); startPost(); startCalendars()
   loud.show = n => toast(`${n.by ?? 'Someone'} knocked: ${n.text}`, () => { location.hash = 'inbox' }, 15_000, 'Open')
   growDialogsFromTouch(document.getElementById('root')!)
   enableTilt()

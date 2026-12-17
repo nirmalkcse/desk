@@ -8,6 +8,7 @@ import { setUI, toast } from './ui'
 import { AccountForm, Colours, Security } from './signin'
 import { Face, RoomSetting } from './Post'
 import { go } from './route'
+import { Tools } from './Tools'
 
 export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
   return <span className={'av' + (ring ? ' ring' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }}>{initials(u.name)}</span>
@@ -26,6 +27,7 @@ export function AccountDialog() {
             <input className="input" value={name} aria-label="Your name" onChange={e => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== auth.user.name) updateMe({ name: name.trim() }).then(() => toast('Name updated')).catch(() => toast('Couldn’t update your name')) }} />
             <Colours value={auth.user.color} pick={color => void updateMe({ color }).catch(() => {})} />
             <RoomSetting />
+            <Tools />
             <Security />
             <button className="btn wide" onClick={() => { signOut(); close(); toast('Signed out') }}>Sign out</button>
           </div>
@@ -114,6 +116,7 @@ export function ShareDialog({ id }: { id: string }) {
             </ul>
             <div className="row-c" style={{ justifyContent: 'space-between', marginTop: 14 }}>
               <button className="btn ghost" onClick={() => { if (confirmLeave(sp.name)) leaveSpace(id).then(() => { close(); go('desk'); toast(`You left “${sp.name}”`) }).catch(fail) }}>Leave space</button>
+              <span className="grow" /><button className="btn ghost" onClick={() => { close(); go(`connect-${id}`) }}>Connections</button>
               <button className="btn" onClick={close}>Done</button>
             </div>
           </>

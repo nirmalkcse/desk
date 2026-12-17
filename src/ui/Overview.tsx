@@ -14,6 +14,7 @@ import { CardRow } from './cards'
 import { HoldButton, Icon, shake } from './bits'
 import { Decisions } from './Decisions'
 import { Forms } from './Forms'
+import { Meets } from './Meets'
 import { isBlocked } from './look'
 import { toast } from './ui'
 
@@ -49,6 +50,7 @@ export function Overview({ spaceId }: { spaceId: ID }) {
       <section className="sec"><h2>Goals{goals.length > 0 && <span className="c num">{goals.length}</span>}<button className="sec-act" onClick={() => setAdd(!add)}>Add a goal</button></h2>
         {add && <form className="org-bar" onSubmit={e => { e.preventDefault(); const i = e.currentTarget.elements[0] as HTMLInputElement, d = e.currentTarget.elements[1] as HTMLInputElement; if (!i.value.trim()) return shake(i); addThing('goal', spaceId, i.value.trim(), { due: d.value || null, why: '' }, getAuth()?.user.id); feel('success'); setAdd(false); toast('Goal added', undo) }}><input className="input" autoFocus placeholder="What are you trying to reach?" aria-label="Goal" maxLength={200} /><input className="input gdate" type="date" aria-label="By when" /><button className="btn primary">Add</button></form>}
         {goals.map(g => <Goal key={g.id} g={g} />)}{!goals.length && !add && <p className="sub">A goal gathers cards from across the board and tells you how it’s going.</p>}</section>
+      <Meets spaceId={spaceId} />
       <Decisions spaceId={spaceId} />
       <Forms spaceId={spaceId} />
     </div>

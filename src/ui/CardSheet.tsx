@@ -15,7 +15,7 @@ import { GivePick, HandSlip } from './Handover'
 import { CardFields } from './Fields'
 import { attach, CardFiles, useDrop } from './Files'
 import { CardDecisions, Decide } from './Decisions'
-import { GoalPick, RepeatPick, saysRepeat, WaitPick, Waits, WrittenIn } from './CardMore'
+import { Code, GoalPick, RepeatPick, saysRepeat, WaitPick, Waits, WrittenIn } from './CardMore'
 import { isBlocked } from './look'
 import { ApprovePick, ApproveSlip, awaiting } from './Approve'
 import { Breakdown, Sparkle } from './ai'
@@ -185,6 +185,7 @@ export function CardSheet({ id }: { id: string }) {
     ...(!c.blockedBy?.length && c.spaceId ? [['Waits for', () => setOpen('wait')]] as [string, () => void][] : []),
     ...(!c.goalId && c.spaceId && s.things.some(t => t.type === 'goal' && t.spaceId === c.spaceId) ? [['Goal', () => setOpen('goal')]] as [string, () => void][] : []),
     ...(shared && !c.approval ? [['Needs a yes from', () => setOpen('approve')]] as [string, () => void][] : []),
+    ...(shared && space?.key && c.n ? [['Copy its key', () => { void navigator.clipboard.writeText(`${space.key}-${c.n}`).then(() => toast(`Copied ${space.key}-${c.n}`)) }]] as [string, () => void][] : []),
     ...(c.spaceId ? [['Attach a file', () => { setOpen(null); pickFile.current?.click() }]] as [string, () => void][] : []),
     ...(c.spaceId ? [['Decision', () => { setExtra({ ...extra, decide: true }); setOpen(null) }]] as [string, () => void][] : []),
     ...(c.next == null && !c.doneAt ? [['Next line', () => { updateCard(c.id, { next: '' }); setOpen(null); setTimeout(() => document.querySelector<HTMLInputElement>('.lift-next input')?.focus(), 30) }]] as [string, () => void][] : []),
@@ -259,6 +260,7 @@ export function CardSheet({ id }: { id: string }) {
           <CardFields c={c} />
           <Waits c={c} />
           <CardFiles c={c} />
+          <Code c={c} />
           <WrittenIn c={c} />
           {showSteps && <Steps c={c} autoFocus={!!extra.steps && !c.checklist.length} />}
           {(c.notes || extra.notes) && (
@@ -271,7 +273,7 @@ export function CardSheet({ id }: { id: string }) {
 
           <div className="lift-foot">
             <button className="linkish quiet" aria-expanded={hist} onClick={() => setHist(!hist)}>
-              {events[0] ? line(events[0]) : `Created ${ago(c.createdAt)}`}{events.length > 1 ? (hist ? ' · less' : ` · ${events.length - 1} more`) : ''}
+              {space?.key && c.n ? `${space.key}-${c.n} · ` : ''}{events[0] ? line(events[0]) : `Created ${ago(c.createdAt)}`}{events.length > 1 ? (hist ? ' · less' : ` · ${events.length - 1} more`) : ''}
             </button>
             {hist && <ul className="hist">{events.slice(1).map(e => <li key={e.id}>{line(e)}</li>)}</ul>}
           </div>
