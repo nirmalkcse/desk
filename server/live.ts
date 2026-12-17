@@ -38,7 +38,7 @@ const rooms = new Map<string, Room>()
 export const settled: ((id: string, doc: Y.Doc) => void)[] = []
 /** A pass each connection is given, to prove it was let into the room when it asks to join a big call. Any of our servers can check it. */
 export const pass = { secret: crypto.randomBytes(32).toString('hex') }
-const passFor = (room: string, until: number) => `${until}.${crypto.createHmac('sha256', pass.secret).update(`${room}.${until}`).digest('base64url')}`
+export const passFor = (room: string, until: number) => `${until}.${crypto.createHmac('sha256', pass.secret).update(`${room}.${until}`).digest('base64url')}`
 export const inRoom = (key: unknown, room: string) => { const until = typeof key === 'string' ? Number(key.split('.')[0]) : 0; return until > Date.now() && until < Date.now() + 13 * 3600_000 && crypto.timingSafeEqual(crypto.createHash('sha256').update(String(key)).digest(), crypto.createHash('sha256').update(passFor(room, until)).digest()) }
 
 export { pack, unpack } from './docs'

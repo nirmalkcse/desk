@@ -37,6 +37,9 @@ import { mcp } from './mcp'
 import { v1 } from './v1'
 import './company'
 import { scim } from './scim'
+import './captions'
+import './plugins'
+import { admit, joinBlind, PRIVATE, startBlind } from './blind'
 import { metrics, startStatus, watch } from './status'
 import { startKeeping } from './keeping'
 import { RANK, roleIn } from './access'
@@ -49,7 +52,7 @@ const LK = config.livekit, started = Date.now()
 app.db = await openDb()
 app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf
 // Several servers may start at once on a new database: one at a time, so they don't trip over each other.
-await app.db.alone(async () => { await migrate(app.db); pass.secret = await app.db.secret('rooms'); await startDocs(); await startLive(); await hub.start(); await startSearch() })
+await app.db.alone(async () => { await migrate(app.db); pass.secret = await app.db.secret('rooms'); await startDocs(); await startLive(); await startBlind(); await hub.start(); await startSearch() })
 /** Which space a document is in. */
 const docSpace = async (id: string) => await app.db.get<{ space_id: string; data: string }>("SELECT space_id, data FROM space_rows WHERE kind = 'things' AND id = ? AND gone = 0", id)
 const docConns = new Map<WebSocket, { space: string; user: string }>()
@@ -84,7 +87,8 @@ const server = http.createServer(async (req, res) => {
       if (!ROOM_ID.test(String(b.room ?? '')) || !b.identity || String(b.identity).length > 64) return json(res, 400, { error: 'bad-request' })
       // Relays and big calls cost the server something, so they're only for people who are in the room right now.
       const here = inRoom(b.key, b.room)
-      if (!LK.url || !LK.key || !LK.secret) return json(res, 200, { mode: 'direct', iceServers: iceServers(here ? process.env : { STUN_URL: process.env.STUN_URL }) })
+      // Private rooms are only ever browser to browser: a relay server would hear them.
+      if (!LK.url || !LK.key || !LK.secret || b.direct === true || PRIVATE.test(String(b.room))) return json(res, 200, { mode: 'direct', iceServers: iceServers(here ? process.env : { STUN_URL: process.env.STUN_URL }) })
       if (!here) return json(res, 403, { error: 'not-in-room' })
       const at = new AccessToken(LK.key, LK.secret, { identity: String(b.identity), name: String(b.name ?? '').slice(0, 40), ttl: '2h' })
       at.addGrant({ room: b.room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true })
@@ -135,6 +139,12 @@ server.on('upgrade', (req, socket, head) => {
   if (!m || !ROOM_ID.test(m[1])) return socket.destroy()
   // Shared spaces moved to /live. An older tab is told so, and its copy stays safe until it's reloaded.
   if (m[1].startsWith('space-')) return no('426 Upgrade Required')
+  if (PRIVATE.test(m[1])) {
+    const proof = /desk\.proof\.([\w-]+)/.exec(String(req.headers['sec-websocket-protocol'] ?? ''))?.[1] ?? ''
+    if (tooMany(`priv:${clientIp(req)}`, 120)) return no('429 Too Many Requests')
+    void admit(m[1], proof).then(ok => (ok ? wss.handleUpgrade(req, socket, head, ws => joinBlind(ws, m[1])) : no('403 Forbidden'))).catch(() => no('500 Server Error')); return
+  }
+  if (m[1].startsWith('priv-')) return no('400 Bad Request')
   // Documents belong to a space, so they're for the people in it. The token comes in a header browsers let pages set.
   if (m[1].startsWith('doc-')) {
     void (async () => {
@@ -162,4 +172,5 @@ process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
 process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e))
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
 nightly(saveAll); digest(); startHooks(); startRules(); startKeeping(); startStatus(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
+if (process.env.SMTP_URL && !config.url) log('DESK_URL isn’t set, so links in emails point at localhost. Set it to the address people use.')
 server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

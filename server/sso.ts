@@ -60,6 +60,12 @@ open.get('auth/sso/:id/back', async a => {
     return go(`signed-${await ticket('in', 2, u.id, { via: p.name })}`)
   } catch (e) { log('sign-in with', a.params[0], (e as Error).message); return go('signin-failed-problem') }
 })
+/** The real owner of an address has arrived. Whoever made an account with it before, without ever proving it was theirs, loses every way in. */
+export async function reclaim(id: string) {
+  await app.db.run("UPDATE users SET pass = 'none', totp = NULL, codes = NULL WHERE id = ?", id)
+  for (const t of ['sessions', 'passkeys', 'identities', 'api_keys', 'feeds']) await app.db.run(`DELETE FROM ${t} WHERE user_id = ?`, id)
+  await app.db.run('DELETE FROM one_time WHERE user_id = ?', id); live.dropUser(id)
+}
 /** Who this is in Desk: someone we know, someone whose address matches, or someone new. Says why if it can't be. */
 export async function arrive(a: Pick<Ask, 'ip'>, via: string, subject: string, who: { email: string; checked: boolean; name: string }): Promise<User | string> {
   const get = (id: string) => app.db.get<User & { off_at: number | null }>('SELECT id, email, name, color, off_at FROM users WHERE id = ?', id)
@@ -70,9 +76,9 @@ export async function arrive(a: Pick<Ask, 'ip'>, via: string, subject: string, w
   if (had?.off_at) return 'off'
   if (had && !who.checked) return 'use-password'
   let id = had?.id as string | undefined
-  if (had && !had.verified) { await app.db.run("UPDATE users SET pass = 'none', totp = NULL, codes = NULL WHERE id = ?", had.id); await app.db.run('DELETE FROM sessions WHERE user_id = ?', had.id); await app.db.run('DELETE FROM passkeys WHERE user_id = ?', had.id); live.dropUser(had.id) }
+  if (had && !had.verified) await reclaim(had.id)
   if (!id) {
-    if (config.signup === 'invite' && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE email = ? AND expires > ?', who.email, Date.now()) && via.length < 12) return 'invite-only'
+    if (config.signup === 'invite' && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE email = ? AND expires > ?', who.email, Date.now()) && !via.startsWith('org-')) return 'invite-only'
     id = crypto.randomUUID(); await app.db.run("INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, 'none', ?)", id, who.email, who.name.trim().slice(0, 40) || who.email.split('@')[0], crypto.randomInt(8), Date.now())
   }
   if (who.checked) await app.db.run('UPDATE users SET verified = COALESCE(verified, ?) WHERE id = ?', Date.now(), id)

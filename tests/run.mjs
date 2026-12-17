@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 const want = process.argv.slice(2), all = fs.readdirSync('tests/browser').filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)), run = want.length ? want : all
-const PORT = process.env.TEST_PORT ?? '8796', home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-test-')), env = { ...process.env, PORT, DESK_DATA: home, DESK_AI: 'off', DESK_BACKUPS: '0', DESK: `http://localhost:${PORT}` }; delete env.DB_PATH; delete env.DATA_DIR; delete env.DATABASE_URL
+const PORT = process.env.TEST_PORT ?? '8796', home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-test-')), env = { ...process.env, PORT, DESK_DATA: home, DESK_AI: 'on', DESK_AI_URL: 'http://localhost:8797', DESK_AI_MODEL: 'test', DESK_CAPTIONS_URL: 'http://localhost:8797', DESK_BACKUPS: '0', DESK: `http://localhost:${PORT}` }; delete env.DB_PATH; delete env.DATA_DIR; delete env.DATABASE_URL
 // PG=1: the same tests on a real Postgres.
 const pg = process.env.PG ? await (await import('./pg.mts')).realPostgres(54331) : null; if (pg) env.DATABASE_URL = pg.url
 fs.mkdirSync('.shots', { recursive: true })

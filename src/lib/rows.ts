@@ -59,7 +59,7 @@ export const SPEC: Record<Kind, Record<string, Check>> = {
   },
   sprints: { id, spaceId: id, name: text(60), goal: text(500), start: day, end: day, status: text(10), closedAt: maybe(num), retro: maybe(text(5000)), committed: maybe(num), completed: maybe(num) },
   comments: { id, card: id, by: id, name: text(60), color: num, text: text(5000), at: num, edited: maybe(num) },
-  things: { id, spaceId: id, type: v => typeof v === 'string' && ['goal', 'view', 'doc', 'decision', 'form', 'template', 'sheet', 'meet', 'rule'].includes(v), name: text(200), order: num, createdAt: num, updatedAt: num, by: maybe(id), archivedAt: maybe(num), data: plain(200_000) },
+  things: { id, spaceId: id, type: v => typeof v === 'string' && ['goal', 'view', 'doc', 'decision', 'form', 'template', 'sheet', 'meet', 'rule', 'plugin'].includes(v), name: text(200), order: num, createdAt: num, updatedAt: num, by: maybe(id), archivedAt: maybe(num), data: plain(200_000) },
 }
 export const EVENTS = new Set(['create', 'move', 'done', 'reopen', 'archive', 'restore', 'rename', 'focus', 'assign', 'handoff', 'due', 'points'])
 

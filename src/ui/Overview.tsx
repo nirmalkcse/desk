@@ -15,6 +15,7 @@ import { HoldButton, Icon, shake } from './bits'
 import { Decisions } from './Decisions'
 import { Forms } from './Forms'
 import { Meets } from './Meets'
+import { Plugins } from './Plugins'
 import { isBlocked } from './look'
 import { toast } from './ui'
 
@@ -53,6 +54,7 @@ export function Overview({ spaceId }: { spaceId: ID }) {
       <Meets spaceId={spaceId} />
       <Decisions spaceId={spaceId} />
       <Forms spaceId={spaceId} />
+      {sp.shared && <Plugins spaceId={spaceId} />}
     </div>
   )
 }

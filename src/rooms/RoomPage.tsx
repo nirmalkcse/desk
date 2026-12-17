@@ -15,6 +15,8 @@ import { Whiteboard } from './Whiteboard'
 import { Glyph, PAGE_COLOR } from '../ui/Glyph'
 import { Recap, Sparkle } from '../ui/ai'
 import { links, reactionsFor, toggleReaction } from './chat'
+import { canSeal, isPrivate } from './sealed'
+import { Captions } from './CaptionLine'
 
 interface Res { id: string; url: string; title: string; by: string; name: string; at: number; votes: string[] }
 const noop = () => () => {}
@@ -197,6 +199,7 @@ function Notes({ text, ses, onMakeCard }: { text: Y.Text; ses: RoomSession; onMa
 
 export default function RoomPage({ id }: { id: string }) {
   const [me, setMe] = useState<Me | null>(() => { const m = getMe(); return m.name ? m : null })
+  if (isPrivate(id) && (!canSeal() || !/^priv-[a-z0-9]+\.[\w-]{43}$/.test(id))) return <Message title={canSeal() ? 'This link isn’t whole' : 'Private rooms need a secure address'}>{canSeal() ? 'The key is the part after the dot, and some of it is missing. Ask for the link again.' : 'Open Desk over https.'}</Message>
   if (!me) return <NameGate onDone={setMe} />
   return <Room id={id} me={me} />
 }
@@ -251,6 +254,7 @@ function Room({ id, me }: { id: string; me: Me }) {
       <div className="room-top">
         <Glyph kind="rooms" color={PAGE_COLOR.rooms} size={36} className="arrive live" />
         <input className="room-name" aria-label="Room name" value={name} size={Math.max(6, name.length)} onChange={e => set('name', e.target.value.slice(0, 60))} onBlur={e => { if (!e.target.value.trim()) set('name', 'Room') }} />
+        {isPrivate(id) && <span className="badge sealed" title="Locked in your browser. Only people with the whole link can read it; not even this server can. Lose the link and it can’t be opened again."><Icon n="keys" s={13} />Private</span>}
         {!solo && conn.status !== 'online' && <span className="sub" role="status" style={{ margin: 0 }}>Reconnecting…</span>}
         <span className="grow" />
         <button className="btn" onClick={async () => {
@@ -277,12 +281,13 @@ function Room({ id, me }: { id: string; me: Me }) {
       <div className="room-grid">
         <div className="room-main">
           {voice.roomId === id && <Stage />}
+          <Captions ses={ses} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div className="seg" role="tablist" aria-label="Room canvas">
             <button role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}><Icon n="note" s={15} />Notes</button>
             <button role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}><Icon n="board" s={15} />Whiteboard</button>
           </div>
-          {tab === 'notes' && <button className="btn ghost ai-btn" onClick={() => setRecap(true)} title="Sends this room's notes and chat to Claude"><Sparkle />Recap</button>}
+          {tab === 'notes' && !isPrivate(id) && <button className="btn ghost ai-btn" onClick={() => setRecap(true)} title="Sends this room's notes and chat to Claude"><Sparkle />Recap</button>}
           </div>
           {recap && <Recap notes={doc.getText('notes').toString()} chat={doc.getArray<Msg>('chat').toArray().slice(-80)} spaceId={getState().spaces.find(x => x.roomId === id && !x.archivedAt)?.id ?? null}
             onAppend={t => { const tx = doc.getText('notes'); tx.insert(tx.length, t) }} onClose={() => setRecap(false)} />}

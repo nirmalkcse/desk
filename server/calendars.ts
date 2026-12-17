@@ -39,7 +39,9 @@ const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 /** Pure: what's on, from a calendar file, with repeats written out. */
 export function happenings(file: string, from: number, to: number): Happening[] {
   const out: Happening[] = []
+  const stop = Date.now() + 3000
   for (const e of Object.values(ical.sync.parseICS(file))) {
+    if (Date.now() > stop) break // a calendar made to be slow gets this much and no more
     if (!e || (e as { type?: string }).type !== 'VEVENT' || out.length > 3000) continue
     const v = e as VEvent, word = (x: unknown) => String((x && typeof x === 'object' && 'val' in x ? (x as { val: unknown }).val : x) ?? '').slice(0, 300); if (v.status === 'CANCELLED' || !v.start) continue
     if (v.rrule && /FREQ=(SECONDLY|MINUTELY|HOURLY)/i.test(String(v.rrule))) continue // nobody meets every minute; somebody might try to make us count them

@@ -208,6 +208,19 @@ All of it free, for everyone. In an organisation's page:
 - **Rules**: two-step sign-in for all, only company sign-in, no outsiders, emptying the drawer after a while, and legal hold.
 - **The record** of who did what, and **Take everything**: one zip with every space, document, attachment and the record.
 
+## Private, and yours
+
+- **AI on your own machine, free.** Run [Ollama](https://ollama.com) (or LM Studio, llama.cpp, vLLM) on the server and Desk
+  finds it: nothing goes to anyone else. Or point `DESK_AI_URL` and `DESK_AI_MODEL` at any server that speaks OpenAI's chat
+  format, or set `ANTHROPIC_API_KEY` to use Claude. AI drafts standups, breaks cards into steps, recaps rooms, and **sketches
+  plans on tracing paper**. It never changes your work by itself.
+- **Captions** in calls, from a speech model you run yourself (whisper.cpp, faster-whisper): `DESK_CAPTIONS_URL`. Each person
+  turns them on for their own voice, and can keep what they said in the room's notes.
+- **Private rooms**, locked in the browser with a key only the link holds. The server keeps what it can't read. Calls in them
+  are always browser to browser. Lose the link and the room can't be opened again, by anyone.
+- **Plugins**: one HTML file each, run sealed off with no network and no way into the rest of Desk. They see the board and can
+  only suggest, on tracing paper. See [plugins/README.md](plugins/README.md) and the example in `plugins/`.
+
 ## Planning, writing and working together
 
 Nothing here shows until a space needs it: small spaces stay a board and a list.

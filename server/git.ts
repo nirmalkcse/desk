@@ -53,10 +53,10 @@ const inTurn = <T,>(space: string, f: () => Promise<T>) => { const p = (lines.ge
 
 const same = (a: string, b: string) => { const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest(); return crypto.timingSafeEqual(x, y) }
 open.post('in/:id', async a => {
-  slow(`in:${a.params[0]}`, 600); const g = await app.db.get('SELECT * FROM gits WHERE id = ?', a.params[0]); if (!g) return no(404, 'not-found')
+  slow(`in:${a.ip}`, 1200); const g = await app.db.get('SELECT * FROM gits WHERE id = ?', a.params[0]); if (!g) return no(404, 'not-found')
   const body = await readRaw(a.req, 5_000_000), h = a.req.headers, ok = g.kind === 'github' ? same(String(h['x-hub-signature-256'] ?? ''), 'sha256=' + crypto.createHmac('sha256', g.secret).update(body).digest('hex')) : same(String(h['x-gitlab-token'] ?? ''), g.secret); if (!ok) return no(401, 'bad-signature')
   let b: any; try { b = JSON.parse(String(h['content-type'] ?? '').includes('urlencoded') ? new URLSearchParams(body.toString('utf8')).get('payload') ?? '' : body.toString('utf8')) } catch { return no(400, 'bad-json') }
-  const repo = cut(b.repository?.full_name ?? b.project?.path_with_namespace, 120), event = String(h['x-github-event'] ?? ''), id = String(h['x-github-delivery'] ?? h['x-gitlab-event-uuid'] ?? crypto.randomUUID()).slice(0, 50)
+  const repo = cut(b.repository?.full_name ?? b.project?.path_with_namespace, 120), event = String(h['x-github-event'] ?? ''), id = crypto.createHash('sha256').update(body).digest('hex').slice(0, 40) // from what was signed, so sending an old message again does nothing
   await app.db.run('UPDATE gits SET heard = ?, repo = COALESCE(?, repo) WHERE id = ?', Date.now(), repo || null, g.id)
   return inTurn(g.space_id, async () => {
     const x = await around(g.space_id); if (!x.key) return { cards: 0 }

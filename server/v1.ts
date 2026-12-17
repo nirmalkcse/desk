@@ -48,7 +48,9 @@ export const around = async (space: string) => { const cols = (await rows(space,
 export const byNumber = async (space: string, n: number) => (await app.db.all<{ data: string }>("SELECT data FROM space_rows WHERE space_id = ? AND kind = 'cards' AND gone = 0 AND data LIKE ?", space, `%"n":${n}%`)).map(r => JSON.parse(r.data) as Record<string, any>).find(c => c.n === n) ?? null
 export async function cardOf(k: Key, id: string, least: Role = 'viewer') {
   const m = /^([A-Za-z][A-Za-z0-9]{0,7})-(\d{1,7})$/.exec(id)
-  if (!m) { const r = await app.db.get<{ space_id: string; data: string }>("SELECT space_id, data FROM space_rows WHERE id = ? AND kind = 'cards' AND gone = 0", id); if (!r) return no(404, 'not-found'); await allowed(k, r.space_id, least); return { space: r.space_id, card: JSON.parse(r.data) as Record<string, any> } }
+  if (!m) { // An id is only sure to be one of a kind inside a space: take the one this person can open.
+    for (const r of await app.db.all<{ space_id: string; data: string }>("SELECT space_id, data FROM space_rows WHERE id = ? AND kind = 'cards' AND gone = 0 LIMIT 20", id)) if ((!k.spaces || k.spaces.includes(r.space_id)) && await roleIn(r.space_id, k.user.id)) { await allowed(k, r.space_id, least); return { space: r.space_id, card: JSON.parse(r.data) as Record<string, any> } }
+    return no(404, 'not-found') }
   // A key means something only among the spaces this person can open.
   for (const s of await spacesOf(k.user.id)) { if (k.spaces && !k.spaces.includes(s.id)) continue; const meta = (await rows(s.id, 'space'))[0]; if (meta?.key !== m[1].toUpperCase()) continue; const card = await byNumber(s.id, Number(m[2])); if (card) { await allowed(k, s.id, least); return { space: s.id, card } } }
   return no(404, 'not-found')

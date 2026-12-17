@@ -54,23 +54,23 @@ after.push((space, by, changes) => void (async () => {
 })().catch(e => log('hooks', (e as Error).message)))
 
 const WAITS = [0, 10, 60, 600, 3600, 6 * 3600, 18 * 3600].map(s => s * 1000)
-let busy = false
-/** Deliver what's due. One server at a time takes each message, so nobody hears twice. */
-export async function work() {
-  if (busy) return
-  busy = true
-  try {
-    for (;;) {
-      const now = Date.now(), d = await app.db.get('SELECT d.*, h.url, h.secret, h.kind, h.fails FROM deliveries d JOIN hooks h ON h.id = d.hook_id WHERE d.done IS NULL AND d.next_at <= ? AND h.off_at IS NULL ORDER BY d.next_at LIMIT 1', now); if (!d) break
-      if (!await app.db.run('UPDATE deliveries SET next_at = ?, tries = tries + 1 WHERE id = ? AND next_at = ? AND done IS NULL', now + 60_000, d.id, d.next_at)) continue
+const AT_ONCE = 8, EACH = 2, going = new Map<string, number>(); let crew = 0
+/** Deliver what's due, several at once and at most two to any one place, so a slow one holds nobody else up. Several servers share the work: each message is taken by one. */
+export async function work() { const all = []; while (crew < AT_ONCE) { crew++; all.push(one().finally(() => { crew-- })) } await Promise.all(all) }
+async function one() {
+  for (;;) {
+    const now = Date.now(), full = [...going].filter(([, n]) => n >= EACH).map(([h]) => h), d = await app.db.get(`SELECT d.*, h.url, h.secret, h.kind, h.fails FROM deliveries d JOIN hooks h ON h.id = d.hook_id WHERE d.done IS NULL AND d.next_at <= ? AND h.off_at IS NULL ${full.length ? `AND d.hook_id NOT IN (${full.map(() => '?').join(',')})` : ''} ORDER BY d.next_at LIMIT 1`, now, ...full); if (!d) return
+    if (!await app.db.run('UPDATE deliveries SET next_at = ?, tries = tries + 1 WHERE id = ? AND next_at = ? AND done IS NULL', now + 60_000, d.id, d.next_at)) continue
+    going.set(d.hook_id, (going.get(d.hook_id) ?? 0) + 1)
+    try {
       let status = 0, why = ''
       try { const r = await outside(d.url, { method: 'POST', body: d.body, headers: { 'content-type': 'application/json', ...(d.kind === 'json' ? { 'desk-event': d.event, 'desk-delivery': d.id, 'desk-signature': sign(d.secret, Math.floor(now / 1000), d.body) } : {}) }, max: 100_000 }); status = r.status; if (status >= 300) why = r.text.slice(0, 200) } catch (e) { why = (e as Error).message.slice(0, 200) }
       const good = status >= 200 && status < 300, tries = d.tries + 1, over = !good && tries >= WAITS.length
       await app.db.run('UPDATE deliveries SET done = ?, status = ?, why = ?, next_at = ? WHERE id = ?', good || over ? Date.now() : null, status, why, Date.now() + (WAITS[tries] ?? 0), d.id)
       if (good) { if (d.fails) await app.db.run('UPDATE hooks SET fails = 0 WHERE id = ?', d.hook_id) }
       else if (over) await app.db.run('UPDATE hooks SET fails = fails + 1, off_at = CASE WHEN fails >= 9 THEN ? ELSE off_at END WHERE id = ?', Date.now(), d.hook_id) // ten messages nobody took in a day each: stop trying
-    }
-  } finally { busy = false }
+    } finally { const n = (going.get(d.hook_id) ?? 1) - 1; if (n) going.set(d.hook_id, n); else going.delete(d.hook_id) }
+  }
 }
 export function startHooks() { setInterval(() => void work().catch(() => {}), 15_000).unref(); setInterval(() => void app.db.run('DELETE FROM deliveries WHERE at < ?', Date.now() - 14 * 86400_000).catch(() => {}), 3600_000).unref() }
 

@@ -14,6 +14,7 @@ import { duckMusic } from './player'
 import { DIRECT_MAX, Mesh, relayed, type Health, type Link, type Tracks } from './link'
 import { closeRoom, openRoom, type Peer, type RoomSession } from './session'
 import type { Me } from './me'
+import { isPrivate, openId } from './sealed'
 
 export type CallState = 'off' | 'joining' | 'on'
 export interface Person extends Peer { isMe: boolean; tracks: Tracks; health: Health; talking: boolean }
@@ -82,6 +83,7 @@ class Call {
   private bump = () => { this.v++; this.subs.forEach(f => f()) }
 
   get roomId() { return this.session?.id ?? null }
+  get micTrack() { return this.mine.mic ?? null }
   get cid() { return this.session?.conn.doc.clientID ?? -1 }
   static canShare = () => !!navigator.mediaDevices?.getDisplayMedia
 
@@ -102,7 +104,7 @@ class Call {
     if (how === 'alone') return stop('Can’t reach the Desk server, so there’s no one to call yet.')
     this.sid = uid()
     try {
-      const r = await fetch(apiUrl('api/call'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: roomId, identity: `${me.id}:${this.cid}`, name: me.name, key: s.conn.key }) })
+      const r = await fetch(apiUrl('api/call'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ room: openId(roomId), direct: isPrivate(roomId) || undefined, identity: `${me.id}:${this.cid}`, name: me.name, key: s.conn.key }) })
       if (!r.ok) throw new Error(`call ${r.status}`)
       const c = await r.json() as { mode: 'livekit'; url: string; token: string } | { mode: 'direct'; iceServers: RTCIceServer[] }
       if (run !== this.run) return 'failed'

@@ -41,7 +41,7 @@ const rowOf = (r: any): Row => ({ k: r.kind, id: r.id, data: r.gone ? null : JSO
 const eventOf = (r: any): SentEvent => ({ id: r.id, at: r.at, kind: r.kind, cardId: r.card_id, text: r.text, ...(r.by_id ? { by: r.by_id } : {}) })
 
 /** Apply changes to a space as someone (or as Desk itself, with `by` null). Everything or nothing. */
-export async function apply(space: string, by: User | null, op: string, raw: unknown[], events: unknown[] = [], trusted = false): Promise<{ seq: number; changes: Applied[]; events: SentEvent[] } | null> {
+export async function apply(space: string, by: User | null, op: string, raw: unknown[], events: unknown[] = [], trusted = false, role: Role = 'editor'): Promise<{ seq: number; changes: Applied[]; events: SentEvent[] } | null> {
   const wanted = (raw as unknown[]).slice(0, MAX_CHANGES).map(c => clean(c, space)).filter((c): c is Change => !!c), now = Date.now()
   return app.db.tx(async q => {
     if (op && !await q.run('INSERT INTO space_ops (space_id, id, at) VALUES (?, ?, ?) ON CONFLICT (space_id, id) DO NOTHING', space, op, now)) return null // had this one already
@@ -60,7 +60,10 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
       }
       // Nobody can say yes, or answer, for someone else.
       if (by && !trusted && c.set) {
-        const ap = c.set.approval as { ok: string[]; no?: { by: string } | null } | null | undefined, had = was?.approval as typeof ap; if (ap) c.set.approval = { ...ap, ok: ap.ok.filter(x => x === by.id || had?.ok.includes(x)), no: ap.no && ap.no.by !== by.id && JSON.stringify(ap.no) !== JSON.stringify(had?.no) ? had?.no ?? null : ap.no ?? null }
+        const ap = c.set.approval as { ask: string[]; ok: string[]; no?: { by: string } | null } | null | undefined, had = was?.approval as typeof ap; if (ap) c.set.approval = { ...ap, ok: ap.ok.filter(x => (x === by.id && [...ap.ask, ...(had?.ask ?? [])].includes(x)) || had?.ok.includes(x)), no: ap.no && ap.no.by !== by.id && JSON.stringify(ap.no) !== JSON.stringify(had?.no) ? had?.no ?? null : ap.no ?? null }
+        if (role === 'commenter' && 'approval' in c.set) { // their own yes or no, on something already asked of them; nothing else about it
+          const now = c.set.approval as typeof ap, mine = !!now && !!had?.ask.includes(by.id); if (!mine) delete c.set.approval; else c.set.approval = { ...had, ok: now!.ok.includes(by.id) ? [...new Set([...had!.ok, by.id])] : had!.ok.filter(x => x !== by.id), no: now!.no?.by === by.id ? now!.no : had!.no?.by === by.id ? null : had!.no ?? null }
+        }
         for (const f of Object.keys(c.set)) if (f.startsWith('d:said/') && !f.endsWith(`:${by.id}`) && c.set[f] !== null) delete c.set[f]
         if (!Object.keys(c.set).length) continue
       }
@@ -69,6 +72,8 @@ export async function apply(space: string, by: User | null, op: string, raw: unk
       // Editing something that's just been deleted doesn't bring half of it back. Putting all of it back (undo) does.
       // Whoever was editing is told it's gone, so it doesn't linger on their screen.
       if (!was && c.k !== 'space' && c.k !== 'comments' && !(c.set && 'id' in c.set)) { done.push({ k: c.k, id: c.id, gone: true, was: null, now: null }); continue }
+      // A document's live room goes by its id alone, so an id used in one space can't be used in another.
+      if (c.k === 'things' && !was && await q.get("SELECT 1 AS x FROM space_rows WHERE id = ? AND kind = 'things' AND space_id <> ? LIMIT 1", c.id, space)) continue
       if (c.k === 'cards' && c.set) {
         // Every card has a number, given once. One that's put back keeps the one it had.
         const n = c.set.n; delete c.set.n
@@ -105,10 +110,10 @@ async function numberOld() {
   })
 }
 /** Apply, then tell everyone here and on the other servers. What every part of the server that changes a card should call. */
-export async function change(space: string, by: User | null, op: string, raw: unknown[], events: unknown[] = []) {
+export async function change(space: string, by: User | null, op: string, raw: unknown[], events: unknown[] = [], role: Role = 'editor') {
   const s = spaceOf(space)
   return inLine(s, async () => {
-    const r = await apply(space, by, op, raw, events)
+    const r = await apply(space, by, op, raw, events, false, role)
     if (!r) return null
     let told = true
     if (s.conns.size) {
@@ -203,7 +208,9 @@ async function hear(c: Conn, m: any) {
       // Put back what they tried to change, so they see the truth.
       return say(c, { t: 'no', space: m.space, op: m.op, why: 'view-only', rows: await truth(m.space, m.changes) })
     }
-    const r = await change(m.space, c.user, m.op, m.changes, Array.isArray(m.events) ? m.events : [])
+    // Plugins are code, so only an owner puts one in or changes it. Others may only let it remember things.
+    if (role !== 'owner' && m.changes.some((x: Change) => x?.k === 'things' && x.set && (x.set.type === 'plugin' || Object.keys(x.set).some(f => /^d:(code|can)/.test(f)) || 'data' in x.set))) { for (const x of m.changes as Change[]) if (x?.k === 'things' && x.set && (x.set.type === 'plugin' || 'data' in x.set || 'd:code' in x.set || 'd:can' in x.set) && (x.set.type === 'plugin' || (await app.db.get('SELECT data FROM space_rows WHERE space_id = ? AND kind = ? AND id = ?', m.space, 'things', String(x.id)))?.data.includes('"type":"plugin"'))) return say(c, { t: 'no', space: m.space, op: m.op, why: 'view-only', rows: await truth(m.space, m.changes) }) }
+    const r = await change(m.space, c.user, m.op, m.changes, Array.isArray(m.events) ? m.events : [], role)
     if (!r?.told) say(c, { t: 'ack', space: m.space, op: m.op, rows: await truth(m.space, m.changes) })
   }
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card } from '../lib/types'
-import { AI_MESSAGE, AiFail, ai, askInput, standupInput, weeklyInput, ASK_LIMIT } from '../lib/ai'
+import { AI_MESSAGE, AiFail, ai, aiName, aiWho, askInput, standupInput, weeklyInput, ASK_LIMIT } from '../lib/ai'
 import { addCard, cardById, getState, undo, updateCard, uid, useAppState } from '../lib/store'
 import { Icon } from './bits'
 import { setUI, toast, useUI } from './ui'
 
 export const Sparkle = () => null
+if (typeof window !== 'undefined') setTimeout(() => void aiWho(), 3000)
 
 function useAi<T>() {
   const [st, setSt] = useState<{ busy: boolean; data: T | null; err: string | null }>({ busy: false, data: null, err: null })
@@ -17,7 +18,7 @@ function useAi<T>() {
   return { ...st, run, reset: () => setSt({ busy: false, data: null, err: null }) }
 }
 
-const Thinking = () => <div className="ai-load" aria-live="polite"><i /><i /><i /><span>Claude is drafting…</span></div>
+const Thinking = () => <div className="ai-load" aria-live="polite"><i /><i /><i /><span>Drafting…</span></div>
 const copyText = async (t: string) => { try { await navigator.clipboard.writeText(t); toast('Copied') } catch { toast('Couldn’t copy') } }
 const List = ({ title, items }: { title: string; items: string[] }) => items.length ? <><h4>{title}</h4><ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul></> : null
 
@@ -30,7 +31,7 @@ export function Breakdown({ c, auto = false, onDone }: { c: Card; auto?: boolean
   const startedAuto = useRef(false)
   useEffect(() => { if (auto && !startedAuto.current) { startedAuto.current = true; go() } }, [auto]) // eslint-disable-line
   const reset = () => { a.reset(); onDone?.() }
-  if (!a.busy && !a.data && !a.err) return <button className="btn ghost ai-btn" onClick={go} title="Sends this card's title and notes to Claude"><Sparkle />Break into steps</button>
+  if (!a.busy && !a.data && !a.err) return <button className="btn ghost ai-btn" onClick={go} title="Sends this card's title and notes to AI"><Sparkle />Break into steps</button>
   return (
     <div className="ai-card">
       {a.busy && <Thinking />}
@@ -48,7 +49,7 @@ export function Breakdown({ c, auto = false, onDone }: { c: Card; auto?: boolean
         </>
       )}
       {a.err && <button className="btn ghost" onClick={go}>Try again</button>}
-      <p className="ai-note">Shares title and notes with Claude</p>
+      <p className="ai-note">Shares title and notes with {aiName()}</p>
     </div>
   )
 }

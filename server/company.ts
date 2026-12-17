@@ -10,7 +10,7 @@ import dns from 'node:dns/promises'
 import { SAML, ValidateInResponseTo, type CacheProvider } from '@node-saml/node-saml'
 import { app, del, get, no, open, post, Reply, type Ask, type User } from './api'
 import { audit, auditPerson } from './audit'
-import { appUrl, live, redeem, secret, sha, slow, ticket } from './auth'
+import { appUrl, redeem, secret, sha, signOutFully, slow, ticket } from './auth'
 import { log, readRaw } from './http'
 import { needOrg, recheck } from './orgs'
 import { outside } from './outside'
@@ -122,4 +122,4 @@ open.get('auth/saml/:id/in', async a => {
 post('orgs/:id/scim', async a => { await needOrg(a, 'owner'); const t = `scim_${secret(30)}`, id = a.params[0]; await app.db.run('DELETE FROM scim_tokens WHERE org_id = ?', id); await app.db.run('INSERT INTO scim_tokens (org_id, hash, created) VALUES (?, ?, ?)', id, sha(t), Date.now()); await audit(a, id, 'company.directory-on', id); return new Reply(201, { token: t }) })
 del('orgs/:id/scim', async a => { await needOrg(a, 'owner'); await app.db.run('DELETE FROM scim_tokens WHERE org_id = ?', a.params[0]); await audit(a, a.params[0], 'company.directory-off', a.params[0]) })
 /** Closed: signed out everywhere at once, and can't come back until opened again. What they made stays. */
-export async function setOff(user: string, off: boolean) { await app.db.run('UPDATE users SET off_at = ? WHERE id = ?', off ? Date.now() : null, user); if (off) { await app.db.run('DELETE FROM sessions WHERE user_id = ?', user); live.dropUser(user) } }
+export async function setOff(user: string, off: boolean) { await app.db.run('UPDATE users SET off_at = ? WHERE id = ?', off ? Date.now() : null, user); if (off) { await signOutFully(user) } }

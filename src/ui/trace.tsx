@@ -4,7 +4,8 @@
  * shared space others can look at the same sheet and draw on it too. It's also the only place anything
  * automatic may suggest a plan: AI draws here, people press it down.
  */
-import { createContext, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { AI_MESSAGE, AiFail, ai, aiName, aiWho, planInput } from '../lib/ai'
 import { addThing, cardById, colsOf, deleteThing, getState, pressDown, thingById, thingsOf, uid, undo, updateThing, useAppState } from '../lib/store'
 import { getAuth } from '../lib/auth'
 import { formatDue } from '../lib/dates'
@@ -98,7 +99,18 @@ function TraceBar({ sheet }: { sheet: Thing }) {
 /** In the bar above a board: start a sheet, or pick up one that's lying about. */
 export function TraceStart({ space }: { space: ID }) {
   const s = useAppState(), [open, setOpen] = useState(false), sheets = thingsOf(s, space, 'sheet'), now = useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => on[space] ?? null, () => null)
-  if (now && sheets.some(x => x.id === now)) return null
+  const [ask, setAsk] = useState(false), [want, setWant] = useState(''), [busy, setBusy] = useState(false), [can, setCan] = useState(false); useEffect(() => { void aiWho().then(w => setCan(!!w)) }, [])
+  const draw = async () => {
+    setBusy(true)
+    try {
+      const r = await ai<{ why: string; changes: { id: string; column: string; due: string; priority: string }[]; added: { title: string; column: string }[] }>('plan', planInput(s, space, want.trim() || 'A calmer plan: spread what’s due, most important first.')), st = getState(), cols = colsOf(st, space), col = (n: string) => cols.find(c => c.name.toLowerCase() === n?.trim().toLowerCase()), cards: Record<ID, Set> = {}, added: Card[] = []
+      for (const x of r.changes.slice(0, 40)) { const c = cardById(st, x.id), p: Set = {}; if (!c || c.spaceId !== space) continue; const to = col(x.column), pr = ['none', 'low', 'medium', 'high', 'urgent'].indexOf(x.priority); if (to && to.id !== c.columnId) p.columnId = to.id; if (/^\d{4}-\d\d-\d\d$/.test(x.due ?? '') && x.due !== c.due) p.due = x.due; if (pr >= 0 && pr !== (c.priority ?? 0)) p.priority = pr; if (Object.keys(p).length) cards[c.id] = p }
+      for (const [i, x] of r.added.slice(0, 8).entries()) { const now = Date.now() + i; added.push({ id: uid(), spaceId: space, columnId: (col(x.column) ?? cols.find(c => !c.done))?.id ?? null, title: x.title.slice(0, 200), notes: '', due: null, time: null, labels: [], checklist: [], order: now, createdAt: now, updatedAt: now, doneAt: null, archivedAt: null }) }
+      if (!Object.keys(cards).length && !added.length) toast(r.why || 'Nothing it would change'); else { lay(space, addThing('sheet', space, want.trim().slice(0, 60) || 'A calmer plan', { cards, added: byId(added), why: r.why.slice(0, 600), from: 'AI' }, getAuth()?.user.id)); setAsk(false); setOpen(false); setWant('') }
+    } catch (e) { toast(e instanceof AiFail ? AI_MESSAGE[e.code] : AI_MESSAGE.failed) }
+    setBusy(false)
+  }
   const fresh = () => { setOpen(false); lay(space, addThing('sheet', space, 'What if', { cards: {}, added: {} }, getAuth()?.user.id)) }
-  return <span className="vmenu"><button className={'vb' + (sheets.length ? ' has' : '')} aria-expanded={open} title="Try a plan without changing anything" onClick={() => (sheets.length ? setOpen(!open) : fresh())}>Tracing paper{sheets.length > 0 && <b className="num">{sheets.length}</b>}</button>{open && <div className="pop vpop"><div className="pick list">{sheets.map(x => <button key={x.id} onClick={() => { setOpen(false); lay(space, x.id) }}>{x.name || 'A sheet'}<small>{Object.keys(dataOf(x).cards).length + dataOf(x).added.length}</small></button>)}<button onClick={fresh}><Icon n="plus" s={14} />A fresh sheet</button></div></div>}</span>
+  if (now && sheets.some(x => x.id === now)) return null
+  return <span className="vmenu"><button className={'vb' + (sheets.length ? ' has' : '')} aria-expanded={open} title="Try a plan without changing anything" onClick={() => (sheets.length || can ? setOpen(!open) : fresh())}>Tracing paper{sheets.length > 0 && <b className="num">{sheets.length}</b>}</button>{open && <div className="pop vpop"><div className="pick list">{sheets.map(x => <button key={x.id} onClick={() => { setOpen(false); lay(space, x.id) }}>{x.name || 'A sheet'}<small>{Object.keys(dataOf(x).cards).length + dataOf(x).added.length}</small></button>)}<button onClick={fresh}><Icon n="plus" s={14} />A fresh sheet</button>{can && !ask && <button onClick={() => setAsk(true)}>Have AI sketch a plan…</button>}</div>{ask && <form className="askplan" onSubmit={e => { e.preventDefault(); void draw() }}><input className="input" autoFocus placeholder="What should it do?" aria-label="What the plan should do" value={want} maxLength={300} onChange={e => setWant(e.target.value)} /><button className="btn primary" disabled={busy}>{busy ? 'Sketching…' : 'Sketch it'}</button><p className="ai-note">Shares this board’s open cards with {aiName()}. It only draws; you decide.</p></form>}</div>}</span>
 }

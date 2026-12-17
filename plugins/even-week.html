@@ -1,0 +1,18 @@
+<title>Even out the week</title>
+<!-- A Desk plugin: one HTML file. See plugins/README.md -->
+<p id="says"></p><div id="bars"></div><button id="go" hidden>Show me on tracing paper</button>
+<style>#bars{display:flex;justify-content:space-between;max-width:360px;align-items:end;gap:8px;height:90px;margin:8px 0 14px}#bars div{flex:1;max-width:56px;text-align:center;font-size:12px;color:var(--muted)}#bars i{display:block;border-radius:6px 6px 2px 2px;background:var(--lake);min-height:2px;margin-bottom:4px}p{margin:0;color:var(--muted)}</style>
+<script>
+const $ = id => document.getElementById(id), key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+desk.board(b => {
+  // The next five working days, and what's due on each.
+  const days = []; for (let d = new Date(); days.length < 5; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) days.push({ day: key(d), name: d.toLocaleDateString(undefined, { weekday: 'short' }), cards: [] })
+  for (const c of b.cards) if (!c.done) days.find(d => d.day === c.due)?.cards.push(c)
+  const most = Math.max(1, ...days.map(d => d.cards.length)), all = days.reduce((n, d) => n + d.cards.length, 0)
+  $('bars').replaceChildren(...days.map(d => { const x = document.createElement('div'), i = document.createElement('i'); i.style.height = `${(d.cards.length / most) * 60}px`; x.append(i, `${d.name} ${d.cards.length || ''}`); return x }))
+  // Move the least urgent from the fullest day to the emptiest later one, until no day has two more than another.
+  const changes = new Map(); for (let n = 0; n < 50; n++) { const full = days.reduce((a, d) => (d.cards.length > a.cards.length ? d : a)), to = days.slice(days.indexOf(full) + 1).reduce((a, d) => (!a || d.cards.length < a.cards.length ? d : a), null); if (!to || full.cards.length - to.cards.length < 2) break; full.cards.sort((x, y) => y.priority - x.priority); const c = full.cards.pop(); to.cards.push(c); changes.set(c.id, { id: c.id, due: to.day }) }
+  $('says').textContent = !all ? 'Nothing is due this week.' : changes.size ? `${changes.size} ${changes.size === 1 ? 'thing' : 'things'} could move to make the week even.` : 'The week is already even.'
+  $('go').hidden = !changes.size; $('go').onclick = () => desk.sketch({ name: 'An even week', why: 'Spreads what’s due over the next five working days. The most urgent things stay where they are.', changes: [...changes.values()] })
+})
+</script>

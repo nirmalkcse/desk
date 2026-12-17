@@ -100,6 +100,9 @@ const STEPS: string[] = [
    CREATE INDEX held_space ON held(space_id)`,
   // 10. How Desk has been doing.
   `CREATE TABLE pulse (day TEXT PRIMARY KEY, first BIGINT NOT NULL, minute BIGINT NOT NULL, up INTEGER NOT NULL, slow INTEGER NOT NULL)`,
+  // 11. Private rooms: boxes this server can't open.
+  `CREATE TABLE blind_rooms (id TEXT PRIMARY KEY, proof TEXT NOT NULL, at BIGINT NOT NULL, last BIGINT NOT NULL DEFAULT 0);
+   CREATE TABLE blind_log (room TEXT NOT NULL REFERENCES blind_rooms(id) ON DELETE CASCADE, seq BIGINT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (room, seq))`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

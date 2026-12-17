@@ -7,7 +7,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { once } from 'node:events'
 import { app, no, open, post } from './api'
-import { settingsOf } from './access'
+import { orgRole, settingsOf } from './access'
 import { audit } from './audit'
 import { redeem, ticket } from './auth'
 import { config } from './config'
@@ -60,7 +60,7 @@ export class Zip {
 post('orgs/:id/export', async a => { await needOrg(a, 'owner'); await audit(a, a.params[0], 'organisation.exported', a.params[0]); return { path: `take/${await ticket('export', 10, a.me.id, { org: a.params[0] })}` } })
 open.get('take/:ticket', async a => {
   const t = await redeem<{ org: string }>('export', a.params[0]); if (!t) return no(404, 'not-found')
-  const id = t.data.org, o = await app.db.get('SELECT id, name, created, settings FROM orgs WHERE id = ?', id); if (!o) return no(404, 'not-found'); const J = (v: unknown) => JSON.stringify(v, null, 1), day = new Date().toISOString().slice(0, 10)
+  const id = t.data.org; if (await orgRole(id, t.user!) !== 'owner') return no(404, 'not-found'); const o = await app.db.get('SELECT id, name, created, settings FROM orgs WHERE id = ?', id); if (!o) return no(404, 'not-found'); const J = (v: unknown) => JSON.stringify(v, null, 1), day = new Date().toISOString().slice(0, 10)
   a.res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="desk-${day}.zip"` })
   try {
     const z = new Zip(a.res)

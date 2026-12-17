@@ -2,7 +2,7 @@
 import crypto from 'node:crypto'
 import { app, del, get, no, patch, post, Reply, type Ask } from './api'
 import { audit } from './audit'
-import { appUrl, live, secret, sha, slow, ticket } from './auth'
+import { appUrl, secret, signOutFully, sha, slow, ticket } from './auth'
 import { ORG_RANK, orgRole, orgsOf, safeEnough, settingsOf, type OrgRole, type Settings } from './access'
 import { canMail, mail } from './mail'
 import { changed } from './spaces'
@@ -136,13 +136,16 @@ post('orgs/:id/people/:user/reset-link', async a => {
   const mine = await needOrg(a, 'admin'), [id, user] = a.params, theirs = await orgRole(id, user)
   if (!theirs || ORG_RANK[theirs] >= ORG_RANK[mine]) return no(403, 'forbidden')
   if ((await app.db.all('SELECT org_id FROM org_members WHERE user_id = ?', user)).length > 1) no(403, 'in-other-organisations')
+  // The link opens the whole account. Fine if the organisation owns the address, or there's nothing in it but the organisation's.
+  const u = await app.db.get('SELECT email FROM users WHERE id = ?', user), own = await app.db.get('SELECT 1 AS x FROM org_domains WHERE domain = ? AND org_id = ? AND verified IS NOT NULL', String(u!.email).split('@').at(-1)!, id)
+  if (!own && await app.db.get('SELECT 1 AS x FROM members m JOIN spaces s ON s.id = m.space_id WHERE m.user_id = ? AND (s.org_id IS NULL OR s.org_id <> ?) LIMIT 1', user, id)) no(403, 'has-own-spaces')
   await audit(a, id, 'people.reset-link', user)
   return { link: `${appUrl(a)}/#reset-${await ticket('reset', 60 * 24, user)}`, hours: 24 }
 })
 post('orgs/:id/people/:user/sign-out', async a => {
   const mine = await needOrg(a, 'admin'), [id, user] = a.params, theirs = await orgRole(id, user)
   if (!theirs || ORG_RANK[theirs] > ORG_RANK[mine]) return no(403, 'forbidden')
-  await app.db.run('DELETE FROM sessions WHERE user_id = ?', user); live.dropUser(user); await audit(a, id, 'people.signed-out', user)
+  await signOutFully(user); await audit(a, id, 'people.signed-out', user)
   return { ok: true }
 })
 

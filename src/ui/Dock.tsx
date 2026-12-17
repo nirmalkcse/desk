@@ -5,6 +5,7 @@
  * Type and Enter adds to the current place; a few letters search everything. While you focus,
  * the dock's own bottom edge fills up as the progress bar.
  */
+import { canSeal, newPrivateId } from '../rooms/sealed'
 import { OrgMenu } from './org'
 import { myOrgs } from '../lib/sync'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -167,6 +168,7 @@ export function Dock({ route }: { route: string }) {
                   {s.rooms.slice(0, 8).map(r => <a key={r.id} className="rise-row" href={`#room-${r.id}`}><Icon n="sound" s={16} /><span className="nm">{r.name}</span></a>)}
                   {!s.rooms.length && <p className="hint">Voice, timer, notes, whiteboard</p>}
                   <button className="rise-row strong" onClick={() => { const id = newRoomId(); rememberRoom(id, 'New room'); go(`room-${id}`) }}><Icon n="plus" s={16} />New room</button>
+                  {canSeal() && <button className="rise-row" title="Only people with its link can read it. Not even this server can" onClick={() => { const id = newPrivateId(); rememberRoom(id, 'Private room'); go(`room-${id}`) }}><Icon n="keys" s={16} />New private room</button>}
                 </div>
               )}
             </span>

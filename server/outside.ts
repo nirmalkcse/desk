@@ -20,12 +20,14 @@ export async function outside(url: string, o: { method?: string; headers?: Recor
   const host = u.hostname.replace(/^\[|\]$/g, ''), found = net.isIP(host) ? [{ address: host, family: net.isIP(host) }] : await dns.lookup(host, { all: true })
   if (!allow && (!found.length || found.some(f => isPrivate(f.address)))) throw new Error('that address is inside a private network')
   const to = found[0], lib = u.protocol === 'https:' ? https : http
+  let end: NodeJS.Timeout | undefined
   const r = await new Promise<{ status: number; text: string; go?: string }>((ok, no) => {
     const q = lib.request(u, { method: o.method ?? 'GET', headers: { 'user-agent': 'Desk', ...o.headers, ...(o.body != null ? { 'content-length': String(Buffer.byteLength(o.body)) } : {}) }, timeout: o.ms ?? 8000, lookup: (_h, opt, cb) => ((opt as { all?: boolean }).all ? (cb as any)(null, [to]) : cb(null, to.address, to.family)) }, s => {
       let n = 0; const parts: Buffer[] = []; s.on('data', c => { n += c.length; if (n > (o.max ?? 2_000_000)) { q.destroy(new Error('the answer is too long')); return } parts.push(c) }); s.on('end', () => ok({ status: s.statusCode ?? 0, text: Buffer.concat(parts).toString('utf8'), go: s.statusCode && s.statusCode >= 300 && s.statusCode < 400 ? s.headers.location : undefined })); s.on('error', no)
     })
+    end = setTimeout(() => q.destroy(new Error('it took too long')), (o.ms ?? 8000) * 1.5) // the whole of it, however slowly it trickles
     q.on('timeout', () => q.destroy(new Error('no answer in time'))); q.on('error', no); q.end(o.body)
-  })
+  }).finally(() => clearTimeout(end))
   if (r.go && (o.method ?? 'GET') === 'GET' && hops < 3) return outside(new URL(r.go, u).href, o, hops + 1)
   return r
 }

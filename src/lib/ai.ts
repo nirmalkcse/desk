@@ -9,14 +9,14 @@ export class AiFail extends Error { constructor(public code: AiCode) { super(cod
 export const AI_MESSAGE: Record<AiCode, string> = {
   'ai-off': 'AI isn’t set up on this server',
   'sign-in': 'Sign in to use AI',
-  declined: 'Claude declined. Try rephrasing.',
+  declined: 'It declined. Try rephrasing.',
   'too-large': 'Too long. Try something shorter.',
   busy: 'Busy. Try again soon.',
   failed: 'Something went wrong',
   offline: 'Server unreachable',
 }
 
-export async function ai<T>(task: 'breakdown' | 'recap' | 'standup' | 'weekly' | 'ask', input: unknown): Promise<T> {
+export async function ai<T>(task: 'breakdown' | 'recap' | 'standup' | 'weekly' | 'ask' | 'plan', input: unknown): Promise<T> {
   let r: Response
   try {
     r = await fetch(apiUrl('api/ai'), { method: 'POST', headers: { 'content-type': 'application/json', ...(getAuth() ? { authorization: `Bearer ${getAuth()!.token}` } : {}) }, body: JSON.stringify({ task, input }) })
@@ -25,6 +25,11 @@ export async function ai<T>(task: 'breakdown' | 'recap' | 'standup' | 'weekly' |
   if (!r.ok || !body) throw new AiFail(body?.error ?? (r.status === 404 || !body ? 'offline' : 'failed'))
   return body.result as T
 }
+
+let who: 'own' | 'claude' | false | null = null
+/** Whose model answers here: one on this server's own machine, or Claude. Said wherever AI is offered. */
+export async function aiWho() { who ??= await fetch(apiUrl('api/can')).then(r => r.json(), () => null).then((c: { ai?: 'own' | 'claude' | false } | null) => c?.ai ?? false); return who }
+export const aiName = () => (who === 'own' ? 'this server’s own model' : 'Claude')
 
 // ---------- what each feature sends (only the minimum it needs) ----------
 
@@ -53,6 +58,12 @@ export function weeklyInput(s: State) {
   const next = open.filter(c => c.due && c.due >= today && c.due <= addDays(today, 10)).map(c => `${c.title} (due ${formatDue(c.due!)})`)
   const rest = open.filter(c => !c.due).slice(0, 30).map(c => `${c.title} (${spaceName(s, c)})`)
   return `Finished this week:\n${done.join('\n') || 'Nothing logged'}\n\nFocus time this week: ${focus} minutes\n\nOverdue:\n${late.join('\n') || 'None'}\n\nDue in the next 10 days:\n${next.join('\n') || 'None'}\n\nOther open cards:\n${rest.join('\n') || 'None'}`
+}
+
+/** A board, for a plan: what's open, and nothing else. */
+export function planInput(s: State, space: string, want: string) {
+  const cols = s.columns.filter(c => c.spaceId === space).sort((a, b) => a.order - b.order), open = live(s).filter(c => c.spaceId === space && !c.doneAt).sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9')).slice(0, 200)
+  return `What I want: ${want}\n\nColumns: ${JSON.stringify(cols.map(c => c.name))}\n\nOpen cards (JSON):\n${JSON.stringify(open.map(c => ({ id: c.id, title: c.title, column: colName(s, c), due: c.due, priority: ['none', 'low', 'medium', 'high', 'urgent'][c.priority ?? 0], ...(c.points ? { points: c.points } : {}), ...(c.blockedBy?.length ? { waitsFor: c.blockedBy } : {}) })))}`
 }
 
 export const ASK_LIMIT = 400

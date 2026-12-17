@@ -22,6 +22,7 @@ const until = async (user: string) => { const f = await app.db.get<{ ends: numbe
 /** Put something in someone's inbox. Waits for their break unless it knocks. Says whether it's waiting. */
 export async function notice(to: string, kind: NoticeKind, n: { by?: User | null; space?: string | null; card?: string | null; text?: string; ref?: string }): Promise<'now' | 'break'> {
   if (n.by && n.by.id === to) return 'now'
+  if (n.space && !await roleIn(n.space, to)) return 'now' // only people who can open it hear about it, whoever was named
   const at = Date.now(), wait = kind === 'knock' ? 0 : await until(to), id = at.toString(36).padStart(9, '0') + crypto.randomBytes(5).toString('hex')
   // One line per card and kind until it's been seen, so a burst of changes isn't a burst of noise.
   if (n.card && kind !== 'slip' && kind !== 'knock') await app.db.run('DELETE FROM notices WHERE user_id = ? AND card_id = ? AND kind = ? AND seen IS NULL AND by_id = ?', to, n.card, kind, n.by?.id ?? '')

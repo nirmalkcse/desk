@@ -10,6 +10,7 @@ import { sha } from './auth'
 import { ownerOf, setOff } from './company'
 import { bearer, clientIp, HttpError, log, readBody, tooMany, type Req, type Res } from './http'
 import { recheck, removePerson } from './orgs'
+import { reclaim } from './sso'
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User', GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group', LIST = 'urn:ietf:params:scim:api:messages:2.0:ListResponse', ERR = 'urn:ietf:params:scim:api:messages:2.0:Error'
 const bad = (status: number, why: string, type?: string): never => { throw Object.assign(new HttpError(status, why), { scim: type }) }
@@ -33,7 +34,7 @@ export function changesIn(b: any): { op: string; path: string; value: any }[] {
 
 async function change(org: string, p: Person, w: { email?: string; name?: string; active?: boolean; ext?: string | null }, ip: string) {
   if (await ownerOf(p.email) !== org) bad(403, 'That address isn’t at a domain this organisation has proved it owns')
-  if (w.email && w.email !== p.email) { if (await ownerOf(w.email) !== org) bad(400, 'That address isn’t at a proved domain', 'invalidValue'); if (await app.db.get('SELECT 1 AS x FROM users WHERE email = ?', w.email)) bad(409, 'That address is taken', 'uniqueness'); await app.db.run('UPDATE users SET email = ? WHERE id = ?', w.email, p.id) }
+  if (w.email && w.email !== p.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(w.email)) bad(400, 'userName must be an email address', 'invalidValue'); if (await ownerOf(w.email) !== org) bad(400, 'That address isn’t at a proved domain', 'invalidValue'); if (await app.db.get('SELECT 1 AS x FROM users WHERE email = ?', w.email)) bad(409, 'That address is taken', 'uniqueness'); await app.db.run('UPDATE users SET email = ? WHERE id = ?', w.email, p.id) }
   if (w.name && w.name !== p.name) await app.db.run('UPDATE users SET name = ? WHERE id = ?', w.name, p.id)
   if (w.ext !== undefined) await app.db.run('INSERT INTO scim_ids (org_id, user_id, external) VALUES (?, ?, ?) ON CONFLICT (org_id, user_id) DO UPDATE SET external = excluded.external', org, p.id, w.ext ?? '')
   if (w.active !== undefined && w.active === p.off) {
@@ -69,8 +70,9 @@ export async function scim(req: Req, res: Res, url: URL): Promise<boolean> {
       if (m === 'GET' && !id) { const f = q('filter'), x = f ? filterOf(f) : null; if (f && !x) bad(400, 'That filter isn’t supported', 'invalidFilter'); const all = x ? ['username', 'emails.value', 'emails[type eq "work"].value'].includes(x[0]) ? await people(org, 'AND u.email = ?', x[1].toLowerCase()) : x[0] === 'externalid' ? await people(org, 'AND s.external = ?', x[1]) : x[0] === 'id' ? await people(org, 'AND u.id = ?', x[1]) : bad(400, 'That filter isn’t supported', 'invalidFilter') : await people(org); const p = page(all); return list(p, p.some.map(u => shown(u, base))) }
       if (m === 'POST' && !id) {
         const b = await readBody(req), email = mailFrom(b), name = nameFrom(b) || email.split('@')[0]; if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) bad(400, 'userName must be an email address', 'invalidValue'); if (await ownerOf(email) !== org) bad(400, 'That address isn’t at a domain this organisation has proved it owns', 'invalidValue')
-        let u = await app.db.get('SELECT id FROM users WHERE email = ?', email); if (u && await app.db.get('SELECT 1 AS x FROM org_members WHERE org_id = ? AND user_id = ?', org, u.id)) bad(409, 'They’re already here', 'uniqueness')
+        let u = await app.db.get('SELECT id, verified FROM users WHERE email = ?', email); if (u && await app.db.get('SELECT 1 AS x FROM org_members WHERE org_id = ? AND user_id = ?', org, u.id)) bad(409, 'They’re already here', 'uniqueness')
         if (!u) { u = { id: crypto.randomUUID() }; await app.db.run("INSERT INTO users (id, email, name, color, pass, created, verified) VALUES (?, ?, ?, ?, 'none', ?, ?)", u.id, email, name, crypto.randomInt(8), Date.now(), Date.now()) }
+        else if (!u.verified) { await reclaim(u.id); await app.db.run('UPDATE users SET verified = ?, name = ? WHERE id = ?', Date.now(), name, u.id) }
         await app.db.run("INSERT INTO org_members (org_id, user_id, role, joined) VALUES (?, ?, 'member', ?)", org, u.id, Date.now()); await audit({ ip, me: null }, org, 'people.joined', u.id, { via: 'directory' })
         return send(201, shown(await change(org, await one(org, u.id), { ext: b.externalId ? String(b.externalId).slice(0, 200) : undefined, active: 'active' in b ? yes(b.active) : undefined }, ip), base))
       }

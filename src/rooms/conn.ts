@@ -22,11 +22,11 @@ export class RoomConn {
   offset = 0
   /** Proves to the server that we're really in here, when asking to join a call. New with each connection. */
   key = ''
-  private ws: WebSocket | null = null
+  protected ws: WebSocket | null = null
   private subs = new Set<() => void>()
   private v = 0
-  private failures = 0
-  private closed = false
+  protected failures = 0
+  protected closed = false
   private retry: ReturnType<typeof setTimeout> | undefined
   /** Called whenever the connection drops (e.g. access to a shared space changed). */
   onClose: (() => void) | null = null
@@ -49,7 +49,7 @@ export class RoomConn {
 
   start() {
     if (this.closed) return
-    this.connect(); this.clock()
+    void this.connect(); void this.clock()
     // No answer in a few seconds (no server, or a sandbox that never connects): carry on alone.
     this.wait = setTimeout(() => { if (!this.synced) { this.alone = true; this.status = 'offline'; this.bump() } }, 4000)
   }
@@ -86,7 +86,7 @@ export class RoomConn {
     } catch { /* keep local clock */ }
   }
 
-  private connect() {
+  protected connect(): void | Promise<void> {
     if (this.closed) return
     const url = wsUrl(`yjs/${this.id}`)
     let ws: WebSocket
@@ -119,7 +119,9 @@ export class RoomConn {
         try { this.onSignal?.(from, JSON.parse(dec.readVarString(d))) } catch { /* not for this version */ }
       }
     }
-    ws.onclose = () => {
+    ws.onclose = () => this.dropped()
+  }
+  protected dropped() {
       this.ws = null; this.key = ''
       // Say so before people vanish from the list, so a call in progress knows it's our connection, not them leaving.
       if (this.status === 'online') this.status = 'connecting'
@@ -127,19 +129,20 @@ export class RoomConn {
       // Others should stop seeing us right away; we re-announce on reconnect.
       aw.removeAwarenessStates(this.awareness, [...this.awareness.getStates().keys()].filter(k => k !== this.doc.clientID), this)
       this.fail()
-    }
   }
 
-  private fail() {
+  protected fail() {
     if (this.closed) return
     this.failures++
     this.status = (this.failures >= 3 || this.alone) && !this.synced ? 'offline' : 'connecting'
     this.bump()
     // Everyone loses a restarting server at the same moment; coming back at different ones is kinder to it.
-    this.retry = setTimeout(() => this.connect(), Math.min(15000, 400 * 2 ** this.failures) * (0.5 + Math.random()))
+    this.retry = setTimeout(() => void this.connect(), Math.min(15000, 400 * 2 ** this.failures) * (0.5 + Math.random()))
   }
 
+  /** Private rooms send their own way, locked. */
   private send(type: number, write: (e: enc.Encoder) => void) {
+    if (this.constructor !== RoomConn) return
     if (this.ws?.readyState !== WebSocket.OPEN) return
     const e = enc.createEncoder()
     enc.writeVarUint(e, type)

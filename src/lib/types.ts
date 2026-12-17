@@ -91,7 +91,7 @@ export interface CodeLink { id: string; kind: 'pr' | 'branch' | 'commit'; title:
 export interface FileRef { id: ID; name: string; size: number; type: string }
 /** Everything else a space can hold. `data` depends on the type. */
 export interface Thing { id: ID; spaceId: ID | null; type: ThingType; name: string; order: number; createdAt: number; updatedAt: number; by?: ID | null; archivedAt?: number | null; data: Record<string, any> }
-export type ThingType = 'goal' | 'view' | 'doc' | 'decision' | 'form' | 'template' | 'sheet' | 'meet' | 'rule'
+export type ThingType = 'goal' | 'view' | 'doc' | 'decision' | 'form' | 'template' | 'sheet' | 'meet' | 'rule' | 'plugin'
 export interface Handoff { from: ID; to: ID; at: number; note?: string; /** What they said they'll do. */ said?: string; /** Why that wasn't quite it. */ back?: string }
 
 export interface Sprint {

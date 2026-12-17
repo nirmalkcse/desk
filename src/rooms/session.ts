@@ -5,6 +5,7 @@
  */
 import type * as Y from 'yjs'
 import { RoomConn } from './conn'
+import { isPrivate, SealedConn } from './sealed'
 import type { Me } from './me'
 import { getState, logFocus } from '../lib/store'
 import { notify } from '../lib/desktop'
@@ -19,7 +20,7 @@ export interface InCall { sid: string; mic: boolean; cam: boolean; screen: boole
 export interface Point { on: number; x: number; y: number; ink?: { id: number; p: number[] } | null }
 export interface Peer {
   cid: number; user: Me; goal?: string; away?: boolean; knocking?: boolean; react?: { e: string; t: number }; coffee?: number
-  call?: InCall | null; hand?: number | null; point?: Point | null; typing?: number; note?: unknown
+  call?: InCall | null; hand?: number | null; point?: Point | null; typing?: number; note?: unknown; cap?: { text: string; at: number } | null
 }
 export interface SharedTimer { mode: 'focus' | 'break'; endAt: number | null; left: number; focusMin: number; breakMin: number; round: number }
 
@@ -39,7 +40,7 @@ export class RoomSession {
   private busy = false
 
   constructor(public id: string) {
-    this.conn = new RoomConn(id, null, false)
+    this.conn = isPrivate(id) ? new SealedConn(id) : new RoomConn(id, null, false)
     void this.conn.restore(`room:${id}`).then(() => this.conn.start())
     this.conn.subscribe(() => this.settle())
     this.conn.doc.getArray<Msg>('chat').observe(e => {

@@ -5,6 +5,7 @@
  * a live miniature of that place, with a field to add to it, so you can look in without leaving.
  * Wide screens only; on phones the dock's fan does this job.
  */
+import { canSeal, newPrivateId } from '../rooms/sealed'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Space } from '../lib/types'
 import { addSpace, cardsIn, cardsOf, colsOf, countOf, dueBetween, finishedBetween, inDrawer, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'
@@ -129,6 +130,7 @@ function PeekBody({ k, close }: { k: string; close: () => void }) {
     <div className="pk-list">
       {s.rooms.slice(0, 5).map(r => <a key={r.id} className="pk-link" href={`#room-${r.id}`} onClick={close}><Icon n="sound" s={15} /><span>{r.name}</span></a>)}
       <button className="pk-link strong" onClick={() => { const id = newRoomId(); rememberRoom(id, 'Study room'); close(); go(`room-${id}`) }}><Icon n="plus" s={15} /><span>New room</span></button>
+      {canSeal() && <button className="pk-link" title="Only people with its link can read it. Not even this server can" onClick={() => { const id = newPrivateId(); rememberRoom(id, 'Private room'); close(); go(`room-${id}`) }}><Icon n="keys" s={15} /><span>New private room</span></button>}
     </div>
   </>
   if (k === 'drawer') {

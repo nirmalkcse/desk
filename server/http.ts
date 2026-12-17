@@ -35,6 +35,7 @@ const hits = new Map<string, number[]>()
 export function tooMany(key: string, max: number, ms = 60_000) {
   const now = Date.now(), list = (hits.get(key) ?? []).filter(t => now - t < ms)
   if (list.length >= max) { hits.set(key, list); return true }
+  if (hits.size > 200_000 && !hits.has(key)) for (const k of hits.keys()) { hits.delete(k); if (hits.size <= 150_000) break } // the oldest go first
   list.push(now); hits.set(key, list); return false
 }
 // Forget keys nobody has used for an hour, so the list can't grow for ever.
@@ -43,7 +44,7 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.le
 const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
   "img-src 'self' data: blob: https:", "media-src 'self' data: blob:", "connect-src 'self' ws: wss: https:", "worker-src 'self' blob:",
-  'frame-src https://www.youtube-nocookie.com https://open.spotify.com', "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'",
+  "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'",
 ].join('; ')
 /** What browsers are told about every answer: no foreign scripts, no framing, no guessing of types. */
 export function safety(req: Req, res: Res) {

@@ -71,6 +71,8 @@ export async function redeem<T = any>(kind: string, t: unknown): Promise<{ user:
 }
 /** Look at a ticket without using it up. */
 const peek = async (kind: string, t: unknown) => app.db.get('SELECT user_id, data FROM one_time WHERE hash = ? AND kind = ? AND expires > ?', sha(String(t ?? '')), kind, Date.now())
+/** For links that are emailed: never from the request, because whoever is asking writes that. */
+export const ownUrl = () => config.url || `http://localhost:${config.port}`
 export const appUrl = (a: Pick<Ask, 'req'>) => config.url || `${config.proxies && a.req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${a.req.headers.host ?? 'localhost'}`
 
 // ---------- two-step codes (RFC 6238, what every authenticator app speaks) ----------
@@ -109,7 +111,7 @@ open.post('auth/signup', async a => {
   if (await app.db.get('SELECT 1 AS x FROM users WHERE email = ?', email)) no(409, 'email-taken')
   const u: User = { id: crypto.randomUUID(), email, name, color: Number.isInteger(b.color) && b.color >= 0 && b.color < 8 ? b.color : 5 }
   await app.db.run('INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, ?, ?)', u.id, u.email, u.name, u.color, await hashPass(pass), Date.now())
-  if (canMail()) void ticket('verify', 60 * 24 * 3, u.id).then(t => mail(email, 'Confirm your email for Desk', [`Hello ${name},`, 'Please confirm this is your address, so you can get back in if you forget your password.'], { label: 'Confirm', href: `${appUrl(a)}/#verify-${t}` }))
+  if (canMail()) void ticket('verify', 60 * 24 * 3, u.id).then(t => mail(email, 'Confirm your email for Desk', [`Hello ${name},`, 'Please confirm this is your address, so you can get back in if you forget your password.'], { label: 'Confirm', href: `${ownUrl()}/#verify-${t}` }))
   return new Reply(201, await welcome(u, await newSession(u.id, a, 'password')))
 })
 open.post('auth/login', async a => {
@@ -143,13 +145,14 @@ open.post('auth/forgot', async a => {
   const email = String((await a.body()).email ?? '').trim().toLowerCase(), u = await app.db.get<User>('SELECT id, name, email, color FROM users WHERE email = ?', email)
   if (!canMail()) return no(503, 'no-mail')
   // Said the same way whether or not there's an account.
-  if (u) void ticket('reset', 45, u.id).then(t => mail(u.email, 'Choose a new Desk password', [`Hello ${u.name},`, 'Someone, hopefully you, asked to choose a new password. The link works once, for 45 minutes. If it wasn’t you, ignore this and nothing changes.'], { label: 'Choose a password', href: `${appUrl(a)}/#reset-${t}` }))
+  if (u) void ticket('reset', 45, u.id).then(t => mail(u.email, 'Choose a new Desk password', [`Hello ${u.name},`, 'Someone, hopefully you, asked to choose a new password. The link works once, for 45 minutes. If it wasn’t you, ignore this and nothing changes.'], { label: 'Choose a password', href: `${ownUrl()}/#reset-${t}` }))
 })
 open.post('auth/reset', async a => {
   slow(`reset:${a.ip}`, 10)
   const b = await a.body(), pass = goodPass(b.password), t = await redeem('reset', b.token); if (!t?.user) return no(404, 'link-used')
   await app.db.run('UPDATE users SET pass = ?, verified = COALESCE(verified, ?) WHERE id = ?', await hashPass(pass), Date.now(), t.user)
-  await app.db.run('DELETE FROM sessions WHERE user_id = ?', t.user); live.dropUser(t.user)
+  // A reset is for when something may have gone wrong, so tokens and calendar addresses go too.
+  await signOutFully(t.user)
   const u = await app.db.get<User & { totp: string | null }>('SELECT id, email, name, color, totp FROM users WHERE id = ?', t.user)
   await auditPerson({ ip: a.ip, me: u! }, 'password.reset')
   return u!.totp ? { need: 'code', ticket: await ticket('second', 10, u!.id) } : welcome(u!, await newSession(u!.id, a, 'reset'))
@@ -168,6 +171,8 @@ patch('me', async a => {
   await app.db.run('UPDATE users SET name = ?, color = ? WHERE id = ?', name, color, a.me.id)
   return { user: publicUser({ ...a.me, name, color }) }
 })
+/** Every way in but the password itself: sessions, tokens for other tools, calendar addresses. */
+export async function signOutFully(user: string) { for (const t of ['sessions', 'api_keys', 'feeds']) await app.db.run(`DELETE FROM ${t} WHERE user_id = ?`, user); live.dropUser(user) }
 /** Before anything that could take an account over: prove it's still you. */
 async function prove(a: Ask, b: any) {
   slow(`prove:${a.me.id}`, 8)
