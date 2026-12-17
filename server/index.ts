@@ -10,20 +10,30 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocketServer } from 'ws'
 import { AccessToken } from 'livekit-server-sdk'
 import { config } from './config'
 import { bearer, clientIp, HttpError, json, log, readBody, safety, tooMany } from './http'
 import { AiError, runAi, type Task } from './ai'
-import { accountRoutes, healthy, hooks, roleIn, userFor } from './accounts'
-import { inRoom, join, liveStats, readOnly, ROOM_ID, saveAll } from './live'
+import { app, handle } from './api'
+import { openDb } from './db'
+import { migrate } from './schema'
+import { belongs, userFor } from './auth'
+import { orgsOf, spacesOf } from './access'
+import './spaces'
+import './orgs'
+import './sso'
+import * as hub from './hub'
+import { inRoom, join, liveStats, ROOM_ID, saveAll } from './live'
 import { nightly } from './backup'
 import { iceServers } from './ice'
 
 const LK = config.livekit, started = Date.now()
-/** Who is on each shared-space connection, so access changes can take effect immediately. */
-const spaceConns = new Map<WebSocket, { space: string; user: string }>()
-hooks.memberChanged = (space, user) => spaceConns.forEach((v, ws) => { if (v.space === space && v.user === user) ws.close(4003, 'access changed') })
+app.db = await openDb(); await migrate(app.db)
+app.userFor = userFor; belongs.spaces = spacesOf; belongs.orgs = orgsOf
+await hub.start()
+/** Can we still read the database? */
+const healthy = async () => { try { return !!await app.db.get('SELECT 1 AS ok') } catch { return false } }
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' }
 // The desktop app runs from its own origin; allow it (and any listed in DESK_ORIGINS) to call the API.
@@ -41,9 +51,9 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('vary', 'origin')
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
     }
-    if (url.pathname === '/healthz') return closing || !healthy() ? json(res, 503, { ok: false }) : json(res, 200, { ok: true, up: Math.round((Date.now() - started) / 1000), ...liveStats() })
+    if (url.pathname === '/healthz') return closing || !await healthy() ? json(res, 503, { ok: false }) : json(res, 200, { ok: true, up: Math.round((Date.now() - started) / 1000), ...liveStats(), ...hub.stats() })
     if (url.pathname === '/api/time') return json(res, 200, { now: Date.now() })
-    if (await accountRoutes(req, res, url, () => readBody(req))) return
+    if (await handle(req, res, url)) return
     if (url.pathname === '/api/call' && req.method === 'POST') {
       const b = await readBody(req)
       if (!ROOM_ID.test(String(b.room ?? '')) || !b.identity || String(b.identity).length > 64) return json(res, 400, { error: 'bad-request' })
@@ -56,7 +66,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { mode: 'livekit', url: LK.url, token: await at.toJwt() })
     }
     if (url.pathname === '/api/ai' && req.method === 'POST') {
-      const me = userFor(bearer(req))
+      const me = await userFor(bearer(req))
       if (!me && !config.aiOpen) return json(res, 401, { error: 'sign-in' })
       if (tooMany(`ai:${me?.id ?? clientIp(req)}`, Number(process.env.DESK_AI_PER_HOUR ?? 40), 3600_000)) return json(res, 429, { error: 'busy' })
       const b = await readBody(req)
@@ -94,19 +104,13 @@ server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy())
   const m = /^\/yjs\/([^/?]+)/.exec(req.url ?? ''), no = (why: string) => { socket.write(`HTTP/1.1 ${why}\r\n\r\n`); socket.destroy() }
   if (closing) return no('503 Service Unavailable')
+  // A page on some other site can't open a connection here with your browser.
+  const from = req.headers.origin; if (from && !ORIGINS.has(from) && (() => { try { return new URL(from).host !== req.headers.host } catch { return true } })() && !config.proxies && !/^https?:\/\/localhost(:|$)/.test(from)) return no('403 Forbidden')
+  if ((req.url ?? '').split('?')[0] === '/live') return hub.upgrade(req, socket, head)
   if (!m || !ROOM_ID.test(m[1])) return socket.destroy()
-  // Shared spaces need a signed-in member; rooms stay open to anyone with the link.
-  let viewer = false, who: { space: string; user: string } | null = null
-  if (m[1].startsWith('space-')) {
-    const user = userFor(new URL(req.url ?? '', 'http://x').searchParams.get('token')), role = user ? roleIn(m[1].slice(6), user.id) : null
-    if (!role) return no('403 Forbidden')
-    viewer = role === 'viewer'; who = { space: m[1].slice(6), user: user!.id }
-  }
-  wss.handleUpgrade(req, socket, head, ws => {
-    if (viewer) readOnly.add(ws)
-    if (who) { spaceConns.set(ws, who); ws.on('close', () => spaceConns.delete(ws)) }
-    join(ws, m[1])
-  })
+  // Shared spaces moved to /live. An older tab is told so, and its copy stays safe until it's reloaded.
+  if (m[1].startsWith('space-')) return no('426 Upgrade Required')
+  wss.handleUpgrade(req, socket, head, ws => join(ws, m[1]))
 })
 
 /** Stop kindly: take no one new, save everything, then ask people to reconnect at slightly different moments. */
@@ -116,8 +120,8 @@ async function shutdown() {
   setTimeout(() => process.exit(1), 10_000).unref()
   server.close()
   try { await saveAll() } catch (e) { log('could not save everything', (e as Error).message) }
-  wss.clients.forEach(c => c.close(1012, 'restarting'))
-  await new Promise(r => setTimeout(r, 200)); await saveAll().catch(() => {})
+  wss.clients.forEach(c => c.close(1012, 'restarting')); hub.goodbye()
+  await new Promise(r => setTimeout(r, 200)); await saveAll().catch(() => {}); await app.db.close().catch(() => {})
   process.exit(0)
 }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)

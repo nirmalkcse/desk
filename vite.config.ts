@@ -24,6 +24,6 @@ export default defineConfig({
   // Plain CSS only: an inline config stops Vite picking up a postcss.config.* from a parent folder.
   css: { postcss: {} },
   build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },
-  server: { proxy: { '/api': 'http://localhost:8787', '/yjs': { target: 'ws://localhost:8787', ws: true } } },
+  server: { proxy: { '/api': 'http://localhost:8787', '/yjs': { target: 'ws://localhost:8787', ws: true }, '/live': { target: 'ws://localhost:8787', ws: true } } },
   test: { environment: 'node' },
 })

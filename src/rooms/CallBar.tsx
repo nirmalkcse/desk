@@ -52,18 +52,14 @@ function useCallNotices() {
   useEffect(() => {
     for (const sp of liveSpaces(s)) {
       const sy = sp.shared && sp.roomId ? syncOf(sp.id) : undefined
-      if (!sy || sy.conn.status !== 'online') continue
+      if (!sy?.ready || sy.status !== 'online') continue
       const who = callersIn(sp.id), had = seen.current.get(sp.id)
       seen.current.set(sp.id, who.length > 0)
       if (had === false && who.length && call.roomId !== sp.roomId) toast(`${who[0].name} started a call in ${sp.name}`, () => void startCall(sp.roomId!, sp.name), 12_000, 'Join')
     }
   })
 }
-const callersIn = (spaceId: string): Me[] => {
-  const sy = syncOf(spaceId), by = new Map<string, Me>()
-  sy?.conn.awareness.getStates().forEach((st, cid) => { if (cid !== sy.conn.doc.clientID && st?.call && st.user) by.set(st.user.id, st.user) })
-  return [...by.values()]
-}
+const callersIn = (spaceId: string): Me[] => syncOf(spaceId)?.calling() ?? []
 
 /** In a shared space's header: start a call, or see who's talking and join them. */
 export function SpaceCall({ id }: { id: string }) {

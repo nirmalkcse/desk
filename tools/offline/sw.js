@@ -12,7 +12,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()))
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url)
-  if (r.method !== 'GET' || u.origin !== location.origin || /\/(api|yjs|files|healthz)(\/|$)/.test(u.pathname)) return
+  if (r.method !== 'GET' || u.origin !== location.origin || /\/(api|yjs|live|files|healthz)(\/|$)/.test(u.pathname)) return
   if (r.mode === 'navigate') {
     e.respondWith((async () => {
       const here = () => caches.match('./')

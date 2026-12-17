@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { apiUrl } from './server'
 
 export interface Account { id: string; name: string; color: number; email: string }
-export interface SpaceRef { id: string; name: string; role: 'owner' | 'editor' | 'viewer' }
+export interface SpaceRef { id: string; name: string; role: 'owner' | 'editor' | 'viewer'; org?: string | null }
+export interface OrgRef { id: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest'; /** Something to do before its spaces open. */ needs?: 'two-step' }
 interface Auth { token: string; user: Account }
 
 const KEY = 'desk:auth'
@@ -56,5 +57,6 @@ export async function signIn(email: string, password: string) {
   const r = await api<Session>('auth/login', 'POST', { email, password }); set({ token: r.token, user: r.user }); return r.spaces
 }
 export async function signOut() { try { await api('auth/logout', 'POST') } catch { /* already gone */ } set(null) }
-export async function refreshMe() { const r = await api<{ user: Account; spaces: SpaceRef[] }>('me'); if (auth) set({ ...auth, user: r.user }); return r.spaces }
+export interface Me { user: Account; spaces: SpaceRef[]; orgs: OrgRef[]; verified: boolean; twoStep: boolean; hasPassword: boolean }
+export async function refreshMe() { const r = await api<Me>('me'); if (auth && JSON.stringify(auth.user) !== JSON.stringify(r.user)) set({ ...auth, user: r.user }); return r }
 export async function updateMe(p: { name?: string; color?: number }) { const r = await api<{ user: Account }>('me', 'PATCH', p); if (auth) set({ ...auth, user: r.user }) }

@@ -28,14 +28,21 @@ const open = async (room: string, token = '') => {
   await new Promise(r => { ws.on('open', r); ws.on('error', r) }); say(e => sync.writeSyncStep1(e, doc)); await wait(250); return { doc, ws }
 }
 
+/** Open the space the new way and collect everything in it. */
+const live = (token: string) => new Promise<{ rows: any[] }>(r => { const rows: any[] = [], ws = new WebSocket(`ws://localhost:${PORT}/live`); ws.on('open', () => ws.send(JSON.stringify({ t: 'hi', token }))); ws.on('message', d => { const m = JSON.parse(String(d)); if (m.t === 'hi') ws.send(JSON.stringify({ t: 'open', space: 'crashspace', seq: 0 })); if (m.t === 'rows') rows.push(...m.rows); if (m.ready) { ws.terminate(); r({ rows }) } }) })
 let server = await start()
 const me = (await call('auth/signup', { name: 'Ada', email: 'ada@example.com', password: 'long enough pw' })).body
 ok('sign up', !!me.token); await call('spaces', { id: 'crashspace', name: 'Work' }, me.token)
+{ // A shared space as older versions kept it: one document.
+  const d = new Y.Doc(), put = (t: string, id: string, v: object) => { const m = new Y.Map(); for (const [k, x] of Object.entries(v)) m.set(k, x); d.getMap(t).set(id, m) }
+  d.getMap('space').set('name', 'Work'); put('columns', 'col', { id: 'col', spaceId: 'crashspace', name: 'To do', order: 0, done: false }); for (let i = 0; i < 300; i++) put('cards', 'c' + i, { id: 'c' + i, spaceId: 'crashspace', columnId: 'col', title: 'Card ' + i, order: i, labels: [], checklist: [] }); d.getMap('comments').set('m', { id: 'm', card: 'c7', by: me.user.id, name: 'Ada', color: 1, text: 'Hi', at: 5 })
+  fs.writeFileSync(path.join(home, 'rooms', 'space-crashspace.bin'), Y.encodeStateAsUpdate(d))
+}
 // Type without a pause for seven seconds, then pull the plug.
-const a = await open('space-crashspace', me.token); let n = 0
+const a = await open('rcrashroom'); let n = 0
 for (const t = Date.now(); Date.now() - t < 7000;) { a.doc.getArray('lines').push([++n]); await wait(40) }
 await end(server, 'SIGKILL'); a.ws.terminate(); server = await start()
-const b = await open('space-crashspace', me.token), kept = b.doc.getArray('lines').length
+const b = await open('rcrashroom'), kept = b.doc.getArray('lines').length
 ok('killed mid-typing: at most a second is lost', n - kept <= 25, `${kept} of ${n} changes kept`)
 ok('accounts survive', (await call('me', undefined, me.token)).status === 200)
 b.doc.getMap('x').set('late', 'yes'); await wait(60); await end(server, 'SIGTERM'); b.ws.terminate()
@@ -47,6 +54,7 @@ server = await start()
 const thief = (await call('auth/signup', { name: 'Eve', email: 'eve@example.com', password: 'long enough pw' })).body
 ok('with the database lost, nobody can claim what was saved', (await call('spaces', { id: 'crashspace', name: 'Mine now' }, thief.token)).status === 409)
 await end(server, 'SIGKILL'); ok('the backup can be restored', await tool('restore', name) === 0); server = await start()
-ok('and everyone is back', (await call('me', undefined, me.token)).body?.spaces?.[0]?.id === 'crashspace'); const c = await open('space-crashspace', me.token); ok('with their work', c.doc.getArray('lines').length >= kept - 1); c.ws.terminate()
+ok('and everyone is back', (await call('me', undefined, me.token)).body?.spaces?.[0]?.id === 'crashspace'); const c = await open('rcrashroom'); ok('with their work', c.doc.getArray('lines').length >= kept - 1); c.ws.terminate()
+const back = await live(me.token); ok('a space from an older version was moved over, whole', back.rows.filter((r: any) => r.k === 'cards').length === 300 && back.rows.find((r: any) => r.id === 'c7')?.data.title === 'Card 7' && back.rows.some((r: any) => r.k === 'comments'))
 await end(server, 'SIGKILL'); await wait(300); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 })
 console.log(failed ? `${failed} FAILED` : 'all crash checks passed'); process.exit(failed ? 1 : 0)

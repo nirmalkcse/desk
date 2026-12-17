@@ -171,7 +171,7 @@ export function SpacePresence({ id }: { id: string }) {
   const sy = syncOf(id)
   if (!sy) return null
   const others = sy.viewers()
-  const st = sy.conn.status
+  const st = sy.status
   return (
     <span className="presence">
       {others.slice(0, 4).map(u => <Avatar key={u.id} u={u} ring />)}

@@ -104,3 +104,9 @@ export async function kvDel(key: string): Promise<void> {
   if (!db) return
   try { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(key); await finish(tx) } catch { /* it'll be ignored */ }
 }
+/** Everything kept under names that start the same way, in order. */
+export async function kvAll<T>(prefix: string): Promise<[string, T][]> {
+  const db = await open()
+  if (!db) return []
+  try { const st = db.transaction(STORE).objectStore(STORE), r = range(prefix), [k, v] = await Promise.all([ask(st.getAllKeys(r)), ask(st.getAll(r))]); return k.map((x, i) => [String(x), v[i] as T]) } catch { return [] }
+}

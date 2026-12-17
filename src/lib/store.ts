@@ -169,6 +169,14 @@ export function redo(): boolean {
 
 /** Changes that arrived from other people: applied, saved and shown, but never undone by our ⌘Z. */
 export function applyRemote(next: State) { setState(next, 'remote') }
+/** The same, given just what changed, so nothing else is looked at. */
+export function applyDelta(d: Partial<Delta>, source: Source, events: LogEvent[] = []) {
+  const full: Delta = { spaces: d.spaces ?? [], columns: d.columns ?? [], cards: d.cards ?? [], sprints: d.sprints ?? [] }
+  if (!events.length && TABLES.every(t => !full[t].length)) return
+  const step = stepOf(full), next = step ? applyPatch(state, step.after) : { ...state }
+  if (events.length) { const last = state.events.at(-1)?.at ?? 0, all = [...state.events, ...events]; next.events = events.every((e, i) => e.at >= (events[i - 1]?.at ?? last)) ? all : all.sort((a, b) => a.at - b.at) }
+  setState(next, source, full)
+}
 
 // ---------- persistence and other tabs ----------
 

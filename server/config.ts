@@ -2,6 +2,15 @@
 import path from 'node:path'
 
 const on = (v: string | undefined) => /^(1|on|true|yes)$/i.test(v ?? '')
+export interface Oidc { id: string; name: string; issuer: string; client: string; secret: string }
+/** Pure: Google and Microsoft need only an id and a secret; anyone else who speaks OpenID Connect needs an address too. */
+export function oidcFromEnv(e: Record<string, string | undefined>): Oidc[] {
+  const out: Oidc[] = []
+  if (e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET) out.push({ id: 'google', name: 'Google', issuer: 'https://accounts.google.com', client: e.GOOGLE_CLIENT_ID, secret: e.GOOGLE_CLIENT_SECRET })
+  if (e.MICROSOFT_CLIENT_ID && e.MICROSOFT_CLIENT_SECRET) out.push({ id: 'microsoft', name: 'Microsoft', issuer: `https://login.microsoftonline.com/${e.MICROSOFT_TENANT ?? 'common'}/v2.0`, client: e.MICROSOFT_CLIENT_ID, secret: e.MICROSOFT_CLIENT_SECRET })
+  if (e.OIDC_ISSUER && e.OIDC_CLIENT_ID && e.OIDC_CLIENT_SECRET) out.push({ id: 'company', name: e.OIDC_NAME ?? 'your company', issuer: e.OIDC_ISSUER.replace(/\/$/, ''), client: e.OIDC_CLIENT_ID, secret: e.OIDC_CLIENT_SECRET })
+  return out
+}
 /** Everything Desk keeps lives under here. Back this folder up and you've backed up Desk. */
 const HOME = path.resolve(process.env.DESK_DATA ?? (process.env.DATA_DIR ? path.dirname(process.env.DATA_DIR) : 'data'))
 
@@ -18,6 +27,10 @@ export const config = {
   proxies: Number(process.env.DESK_PROXIES ?? 0),
   /** The address people use, e.g. https://desk.example.com. Used in links and to insist on HTTPS. */
   url: (process.env.DESK_URL ?? '').replace(/\/$/, ''),
+  /** Who may create an account: anyone ('open'), or only people with an invitation ('invite'). */
+  signup: (process.env.DESK_SIGNUP === 'invite' ? 'invite' : 'open') as 'open' | 'invite',
+  /** Other places people can sign in with. See sso.ts. */
+  oidc: oidcFromEnv(process.env),
   aiOpen: on(process.env.DESK_AI_OPEN),
   livekit: { url: process.env.LIVEKIT_URL ?? '', key: process.env.LIVEKIT_API_KEY ?? '', secret: process.env.LIVEKIT_API_SECRET ?? '' },
   origins: (process.env.DESK_ORIGINS ?? '').split(',').filter(Boolean),

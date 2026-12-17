@@ -4,7 +4,7 @@ import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
 import { toggleDone, undo, getState, cardsIn } from '../lib/store'
 import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
-import { commentsIn, membersOf, syncOf, useSync } from '../lib/sync'
+import { membersOf, syncOf, useSync } from '../lib/sync'
 import { initials } from '../rooms/me'
 
 export function Due({ c }: { c: Card }) {
@@ -45,7 +45,7 @@ function CardLive({ c }: { c: Card }) {
   useSync()
   const sy = c.spaceId ? syncOf(c.spaceId) : undefined
   if (!sy) return null
-  const who = sy.on(c.id), n = commentsIn(sy.conn.doc, c.id).length
+  const who = sy.on(c.id), n = sy.talk(c.id).length
   return (
     <>
       {n > 0 && <span className="card-talk num" title={`${n} ${n === 1 ? 'comment' : 'comments'}`}><Icon n="chat" s={13} />{n}</span>}

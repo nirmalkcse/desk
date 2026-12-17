@@ -1,0 +1,65 @@
+/*
+ * How the database has grown, one step at a time. Steps run once, in order, and are never edited
+ * afterwards: a change is always a new step. Both SQLite and Postgres run the same text.
+ */
+import type { Db } from './db'
+
+const STEPS: string[] = [
+  // 1. Accounts and shared spaces, as they were before there were steps.
+  `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, color INTEGER NOT NULL DEFAULT 5, pass TEXT NOT NULL, created BIGINT NOT NULL);
+   CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, seen BIGINT NOT NULL);
+   CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+   CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, created BIGINT NOT NULL);
+   CREATE TABLE IF NOT EXISTS members (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('owner','editor','viewer')), joined BIGINT NOT NULL, PRIMARY KEY (space_id, user_id));
+   CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
+   CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('editor','viewer')), created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, expires BIGINT NOT NULL)`,
+  // 2. Organisations, teams, who may do what, and a record of it.
+  `CREATE TABLE orgs (id TEXT PRIMARY KEY, name TEXT NOT NULL, created BIGINT NOT NULL, settings TEXT NOT NULL DEFAULT '{}');
+   CREATE TABLE org_members (org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('owner','admin','member','guest')), joined BIGINT NOT NULL, PRIMARY KEY (org_id, user_id));
+   CREATE INDEX org_members_user ON org_members(user_id);
+   CREATE TABLE org_invites (hash TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('admin','member','guest')), email TEXT, created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, expires BIGINT NOT NULL);
+   CREATE TABLE teams (id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, name TEXT NOT NULL, color INTEGER NOT NULL DEFAULT 5, created BIGINT NOT NULL);
+   CREATE INDEX teams_org ON teams(org_id);
+   CREATE TABLE team_members (team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (team_id, user_id));
+   CREATE INDEX team_members_user ON team_members(user_id);
+   ALTER TABLE spaces ADD COLUMN org_id TEXT REFERENCES orgs(id) ON DELETE SET NULL;
+   ALTER TABLE spaces ADD COLUMN org_role TEXT;
+   CREATE INDEX spaces_org ON spaces(org_id);
+   CREATE TABLE space_teams (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('owner','editor','viewer')), PRIMARY KEY (space_id, team_id));
+   CREATE INDEX space_teams_team ON space_teams(team_id);
+   CREATE TABLE audit (id TEXT PRIMARY KEY, org_id TEXT, at BIGINT NOT NULL, actor TEXT, actor_name TEXT, action TEXT NOT NULL, target TEXT, detail TEXT NOT NULL DEFAULT '{}', ip TEXT);
+   CREATE INDEX audit_org ON audit(org_id, at)`,
+  // 3. What's in a shared space, row by row, numbered in the order the server accepted it.
+  `ALTER TABLE spaces ADD COLUMN seq BIGINT NOT NULL DEFAULT 0;
+   CREATE TABLE space_rows (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, kind TEXT NOT NULL, id TEXT NOT NULL, seq BIGINT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, PRIMARY KEY (space_id, kind, id));
+   CREATE INDEX space_rows_seq ON space_rows(space_id, seq);
+   CREATE TABLE space_events (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, id TEXT NOT NULL, seq BIGINT NOT NULL, at BIGINT NOT NULL, kind TEXT NOT NULL, card_id TEXT, text TEXT NOT NULL, by_id TEXT, PRIMARY KEY (space_id, id));
+   CREATE INDEX space_events_seq ON space_events(space_id, seq);
+   CREATE INDEX space_events_card ON space_events(space_id, card_id);
+   CREATE TABLE space_ops (space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, id TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (space_id, id))`,
+  // 4. Safer ways in: two-step codes, passkeys, other companies' sign-in, links by email.
+  `ALTER TABLE users ADD COLUMN verified BIGINT;
+   ALTER TABLE users ADD COLUMN totp TEXT;
+   ALTER TABLE users ADD COLUMN codes TEXT;
+   ALTER TABLE users ADD COLUMN off_at BIGINT;
+   ALTER TABLE sessions ADD COLUMN device TEXT;
+   ALTER TABLE sessions ADD COLUMN ip TEXT;
+   ALTER TABLE sessions ADD COLUMN via TEXT;
+   CREATE TABLE passkeys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, counter BIGINT NOT NULL, transports TEXT, name TEXT NOT NULL, created BIGINT NOT NULL, used BIGINT);
+   CREATE INDEX passkeys_user ON passkeys(user_id);
+   CREATE TABLE identities (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created BIGINT NOT NULL, PRIMARY KEY (provider, subject));
+   CREATE INDEX identities_user ON identities(user_id);
+   CREATE TABLE one_time (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT, data TEXT NOT NULL DEFAULT '{}', expires BIGINT NOT NULL)`,
+]
+
+/** Bring the database up to date. Safe to run every time, and by several servers at once. */
+export async function migrate(db: Db, steps = STEPS) {
+  await db.script('CREATE TABLE IF NOT EXISTS desk_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  await db.run("INSERT INTO desk_meta (key, value) VALUES ('step', '0') ON CONFLICT (key) DO NOTHING")
+  for (let n = 1; n <= steps.length; n++) await db.tx(async q => {
+    const at = await q.get<{ value: string }>(`SELECT value FROM desk_meta WHERE key = 'step'${db.kind === 'postgres' ? ' FOR UPDATE' : ''}`)
+    if (Number(at!.value) >= n) return
+    for (const s of steps[n - 1].split(/;\s*(?:\n|$)/)) if (s.trim()) await q.run(s)
+    await q.run("UPDATE desk_meta SET value = ? WHERE key = 'step'", String(n))
+  })
+}

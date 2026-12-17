@@ -156,8 +156,7 @@ class Call {
   }
   private announce(roomId: string, on: boolean) {
     for (const sp of liveSpaces(getState())) if (sp.roomId === roomId) {
-      const a = syncOf(sp.id)?.conn.awareness
-      if (a?.getLocalState() && !!a.getLocalState()!.call !== on) a.setLocalStateField('call', on)
+      syncOf(sp.id)?.inCall(on)
     }
   }
 

@@ -12,7 +12,7 @@ import { Check, Icon, LABEL_NAMES, ago, lab, useAutoGrow } from './bits'
 import { closeCard, setUI, toast, useUI } from './ui'
 import { POINTS, PRIORITY } from './agile'
 import { Breakdown, Sparkle } from './ai'
-import { commentsIn, loadMembers, membersOf, removeComment, roleOf, syncOf, useSync, writeComment } from '../lib/sync'
+import { loadMembers, membersOf, roleOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
 
@@ -258,7 +258,7 @@ function Talk({ card, spaceId }: { card: string; spaceId: string }) {
   const sy = syncOf(spaceId), me = getAuth()?.user
   const [v, setV] = useState('')
   if (!sy || !me) return null
-  const doc = sy.conn.doc, list = commentsIn(doc, card), canWrite = roleOf(spaceId) !== 'viewer'
+  const list = sy.talk(card), canWrite = roleOf(spaceId) !== 'viewer'
   if (!list.length && !canWrite) return null
   return (
     <section className="talk" aria-label="Comments">
@@ -268,12 +268,12 @@ function Talk({ card, spaceId }: { card: string; spaceId: string }) {
           <div key={m.id} className={'talk-m' + (same ? ' same' : '')}>
             {same ? <span /> : <span className="av" style={{ background: lab(m.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(m.name)}</span>}
             <div>{!same && <b>{m.name}<small>{ago(m.at)}</small></b>}<p>{m.text}</p></div>
-            {m.by === me.id && <button className="icon" aria-label="Delete comment" onClick={() => { removeComment(doc, m.id); toast('Comment deleted', () => writeComment(doc, card, me, m.text, m.at)) }}><Icon n="x" s={13} /></button>}
+            {m.by === me.id && <button className="icon" aria-label="Delete comment" onClick={() => { sy.removeComment(m.id); toast('Comment deleted', () => sy.comment(card, m.text)) }}><Icon n="x" s={13} /></button>}
           </div>
         )
       })}
       {canWrite && (
-        <form className="talk-m" onSubmit={e => { e.preventDefault(); writeComment(doc, card, me, v); setV('') }}>
+        <form className="talk-m" onSubmit={e => { e.preventDefault(); sy.comment(card, v); setV('') }}>
           <span className="av" style={{ background: lab(me.color), width: 24, height: 24, fontSize: 9.5 }}>{initials(me.name)}</span>
           <input value={v} onChange={e => setV(e.target.value)} placeholder="Comment" aria-label="Write a comment" />
         </form>

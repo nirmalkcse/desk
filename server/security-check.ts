@@ -1,7 +1,5 @@
 // Server security checks, run against a live server: npx tsx server/security-check.ts
 import WebSocket from 'ws'
-import * as Y from 'yjs'
-import * as sync from 'y-protocols/sync'
 import * as enc from 'lib0/encoding'
 import * as dec from 'lib0/decoding'
 import { DatabaseSync } from 'node:sqlite'
@@ -15,10 +13,14 @@ const call = async (path: string, method = 'GET', body?: unknown, token?: string
 }
 const run = Date.now().toString(36)
 const user = async (n: string) => (await call('auth/signup', 'POST', { name: n, email: `${n}+${run}@example.com`, password: 'long enough pw' })).body.token as string
-const wsOpen = (id: string, token?: string) => new Promise<WebSocket | null>(res => {
-  const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/space-${id}${token ? `?token=${token}` : ''}`)
-  ws.on('open', () => res(ws)); ws.on('error', () => res(null)); ws.on('unexpected-response', () => res(null))
-})
+/** A live connection, as someone. `got` is everything the server says. */
+const live = async (token?: string) => {
+  const ws = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/live`), got: any[] = []; let shut = false
+  ws.on('message', d => got.push(JSON.parse(String(d)))); ws.on('close', () => { shut = true }); ws.on('error', () => {})
+  await new Promise(r => { ws.on('open', r); ws.on('error', r) }); ws.send(JSON.stringify({ t: 'hi', token }))
+  const until = async (f: (m: any) => boolean) => { for (let i = 0; i < 100 && !shut; i++) { const m = got.find(f); if (m) return m; await new Promise(r => setTimeout(r, 20)) } return got.find(f) ?? null }
+  return { ws, until, got, say: (m: object) => ws.send(JSON.stringify(m)), shut: () => shut }
+}
 
 const owner = await user('owner'), stranger = await user('stranger'), viewer = await user('viewer')
 const id = `sec${run}`.slice(0, 20)
@@ -27,35 +29,24 @@ ok('a stranger cannot read members (404, not 403)', (await call(`spaces/${id}/me
 ok('a stranger cannot claim the same space id', (await call('spaces', 'POST', { id, name: 'Mine now' }, stranger)).status === 409)
 ok('no token: API refuses', (await call('me')).status === 401)
 ok('forged token: API refuses', (await call('me', 'GET', undefined, 'x'.repeat(32))).status === 401)
-ok('WebSocket without token is refused', (await wsOpen(id)) === null)
-ok('WebSocket with a stranger token is refused', (await wsOpen(id, stranger)) === null)
+{
+  const none = await live(), forged = await live('x'.repeat(32)); await new Promise(r => setTimeout(r, 400))
+  ok('live connection without a token is closed', none.shut() && !none.got.length); ok('and with a forged one', forged.shut() && !forged.got.length)
+  const e = await live(stranger); await e.until(m => m.t === 'hi'); e.say({ t: 'open', space: id, seq: 0 }); ok('a stranger is told the space isn’t there', !!await e.until(m => m.t === 'gone') && !e.got.some(m => m.t === 'rows')); e.ws.close()
+  const old = new WebSocket(`ws://localhost:${process.env.PORT ?? 8787}/yjs/space-${id}`); ok('the old way into spaces is shut', await new Promise(r => { old.on('open', () => r(false)); old.on('error', () => r(true)); old.on('unexpected-response', () => r(true)) }))
+}
 const inv = (await call(`spaces/${id}/invites`, 'POST', { role: 'viewer' }, owner)).body.token
 ok('viewer joins by invite', (await call('invites/accept', 'POST', { token: inv }, viewer)).body?.role === 'viewer')
 ok('a viewer cannot create invites', (await call(`spaces/${id}/invites`, 'POST', { role: 'viewer' }, viewer)).status === 403)
 ok('a viewer cannot change roles', (await call(`spaces/${id}/members/${(await call('me', 'GET', undefined, viewer)).body.user.id}`, 'PATCH', { role: 'owner' }, viewer)).status === 403)
 ok('an invalid invite is rejected', (await call('invites/accept', 'POST', { token: 'nope' }, stranger)).status === 404)
 
-// Positive control: the owner writes a name, so we know reading works.
 {
-  const ow = await wsOpen(id, owner)
-  const od = new Y.Doc(); od.getMap('space').set('name', 'Real name')
-  const oe = enc.createEncoder(); enc.writeVarUint(oe, 0); sync.writeUpdate(oe, Y.encodeStateAsUpdate(od))
-  ow!.send(enc.toUint8Array(oe)); await new Promise(r => setTimeout(r, 300)); ow!.close()
+  const o = await live(owner), v = await live(viewer); for (const c of [o, v]) { await c.until(m => m.t === 'hi'); c.say({ t: 'open', space: id, seq: 0 }); await c.until(m => m.ready) }
+  o.say({ t: 'push', space: id, op: 'a', changes: [{ k: 'cards', id: 'k', set: { id: 'k', spaceId: id, title: 'Real' } }] }); ok('viewer may read along', (await v.until(m => m.op === 'a'))?.changes[0].set.title === 'Real')
+  v.say({ t: 'push', space: id, op: 'b', changes: [{ k: 'cards', id: 'k', set: { title: 'Hacked' } }] }); const no = await v.until(m => m.op === 'b')
+  ok('a viewer’s edit is refused by the server, and they’re shown the truth', no?.t === 'no' && no.rows[0].data.title === 'Real' && !o.got.some(m => m.op === 'b')); o.ws.close(); v.ws.close()
 }
-// A viewer sends a real Yjs edit straight over the socket: the server must drop it.
-const ws = await wsOpen(id, viewer)
-ok('viewer may connect (read)', ws !== null)
-const d = new Y.Doc(); d.getMap('space').set('hacked', 'yes')
-const e = enc.createEncoder(); enc.writeVarUint(e, 0); sync.writeUpdate(e, Y.encodeStateAsUpdate(d))
-ws!.send(enc.toUint8Array(e)); await new Promise(r => setTimeout(r, 400)); ws!.close()
-const ows = await wsOpen(id, owner)
-const got = await new Promise<string | undefined>(res => {
-  const doc = new Y.Doc(); ows!.binaryType = 'arraybuffer'
-  ows!.on('message', (m: ArrayBuffer) => { const u8 = new Uint8Array(m); if (u8[0] !== 0) return; try { const de = dec.createDecoder(u8); dec.readVarUint(de); const enc2 = enc.createEncoder(); sync.readSyncMessage(de, enc2, doc, null) } catch { /* ignore */ } })
-  const q = enc.createEncoder(); enc.writeVarUint(q, 0); sync.writeSyncStep1(q, doc); ows!.send(enc.toUint8Array(q))
-  setTimeout(() => { const m = doc.getMap('space'); res(`${m.get('name')}|${m.get('hacked') ?? 'absent'}`); ows!.close() }, 500)
-})
-ok(`viewer edit was dropped by the server (${got})`, got === 'Real name|absent')
 
 const meOwner = (await call('me', 'GET', undefined, owner)).body.user.id
 ok('the last owner cannot leave', (await call(`spaces/${id}/members/${meOwner}`, 'DELETE', undefined, owner)).status === 409)

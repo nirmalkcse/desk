@@ -15,7 +15,7 @@ export const listBackups = () => (fs.existsSync(config.backups) ? fs.readdirSync
 export function backup(now = new Date()): string {
   const name = stamp(now), tmp = path.join(config.backups, `.${name}`), to = path.join(config.backups, name)
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(path.join(tmp, 'rooms'), { recursive: true })
-  if (fs.existsSync(config.db)) {
+  if (fs.existsSync(config.db) && !process.env.DATABASE_URL) { // Postgres has its own tools for this: see the README
     const db = new DatabaseSync(config.db)
     try { db.exec(`VACUUM INTO '${path.join(tmp, 'desk.db').replace(/'/g, "''")}'`) } finally { db.close() }
     const copy = new DatabaseSync(path.join(tmp, 'desk.db'), { readOnly: true })
