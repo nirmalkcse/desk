@@ -57,83 +57,159 @@ OPERA = lambda: ir("Scala Milan Opera Hall", 2.0, hp=220, lp=5000)
 CHESS = (0.0, 0.893, 1.976)     # three warm wooden contacts
 DICE = (0.122, 2.354)
 
-def tap(r, k):
-    """A choice made: a tiny wooden key press (a chess piece seated, a faint button tick over it)."""
-    if k % 4 == 3: body = clip("DICE", DICE[k // 4 % 2], 0.06, hp=240, lp=2600, ear=-4, cents=round(U(r, -60, 0) - 100), soft=(1.2, 1300, 14))
-    else: body = clip("CHESS", CHESS[k % 3], 0.06, hp=230, lp=2400, ear=-4, cents=round(U(r, -40, 40) - 120), soft=(1.1, 1200, 14), fout=0.03)
-    tick = clip("BUTTON", 0.0, 0.05, hp=900, lp=5200, ear=-6, cents=round(U(r, -30, 30)), soft=(0.7, 2500, 14), fout=0.02)
-    n = int(0.12 * SR)
-    dry = place_at(n, [(body, -30 + U(r, -0.8, 0.8), 0.006, "peak"), (tick, -39 + U(r, -1, 1), 0.006 + U(r, -0.0015, 0), "peak")])
-    return dict(dry=dry, room=SALON, wet=-16, peak=-30)
+# Every interface sound is built the same way, the way a premium mechanical key or a well-made door is:
+#   body    the object's size and warmth (150-800 Hz): the same real hit, lowered, with a whisper of analogue
+#           saturation for richness (odd harmonics, the way tape thickens a sound)
+#   detail  the contact itself, kept open to 9 kHz so its grain is clearly heard, arriving a hair after the body's
+#           start (a cushioned attack: felt first, then the crisp edge)
+#   weight  a very low recorded thump (40-160 Hz) under it, felt more than heard: what makes a sound plush
+#   room    a real wooden salon close around it, and far behind it the faintest bloom of a hall, so it has depth
+def sat(x, drive=2.0, mix=0.3):
+    """Parallel soft saturation: rounder and richer, never distorted (the dry signal stays underneath)."""
+    p = float(np.abs(x).max()) or 1.0; y = np.tanh(drive * x / p) / np.tanh(drive) * p
+    return ((1 - mix) * x + mix * y).astype(np.float32)
 
-def success(r, k):
-    """It worked: a soft wooden seat, and a small porcelain cup answers it, a little higher."""
-    seat = clip("CHESS", CHESS[(k + 1) % 3], 0.10, hp=110, lp=1600, ear=-4, cents=round(-250 + U(r, -30, 30)), soft=(1.5, 900, 14), fout=0.05)
-    cup = clip("CUP", (0.0, 1.646)[k % 2], 0.32, hp=420, lp=4400, ear=-9, cents=round(-450 + U(r, -25, 25)), soft=(1.4, 2200, 12), fout=0.14)
-    n = int(0.5 * SR)
-    dry = place_at(n, [(seat, -31 + U(r, -0.7, 0.7), 0.008, "peak"), (cup, -29 + U(r, -0.7, 0.7), 0.008 + 0.042 + U(r, -0.004, 0.004), "peak")])
-    return dict(dry=dry, room=SALON, wet=-11, peak=-26)
+def body(name, ss, cents, lp=1500, hp=110, dur=0.12, soft=2.2, drive=2.0, path=None):
+    return sat(clip(name, ss, dur, hp=hp, lp=lp, ear=-2, warm=2.0, cents=cents, soft=(soft, 900, None), fout=dur * 0.45, path=path), drive)
+
+def detail(name, ss, cents, hp=1100, lp=9000, dur=0.06, soft=0.9, from_onset=True):
+    return clip(name, ss, dur, hp=hp, lp=lp, ear=-2.5, air=18000, warm=0, cents=cents, soft=(soft, 5000, 14), fout=dur * 0.5, from_onset=from_onset)
+
+def weight(k, cents=-600, lp=160, dur=0.16):
+    return clip("BOX", (0.022, 0.309)[k % 2], dur, hp=38, lp=lp, ear=0, warm=0, cents=cents, soft=(3.0, 300, None), fout=dur * 0.5, damp=(20, 45))
+
+PUMP = (0.209, 1.360, 2.036, 3.353)   # a dispenser pump's small, crisp plastic clicks: the finest top detail
+
+def tap(r, k):
+    """A choice made: a small wooden key, pressed. Warm body, a clear crisp edge, a soft felt weight under it."""
+    hit, c = CHESS[k % 3], round(U(r, -40, 40))
+    if k % 4 == 3: hit_src, hit = "DICE", DICE[k // 4 % 2]
+    else: hit_src = "CHESS"
+    n = int(0.16 * SR); t = 0.008
+    dry = place_at(n, [(body(hit_src, hit, c - 520, lp=1500), -28 + U(r, -0.6, 0.6), t, "peak"),
+                       (detail(hit_src, hit, c - 80), -23.5 + U(r, -0.8, 0.8), t + 0.0007, "peak"),
+                       (detail("BUTTON", 0.0, round(U(r, -30, 30)), hp=1600, dur=0.04), -31 + U(r, -1, 1), t + 0.001, "peak"),
+                       (detail("PUMP", PUMP[k % len(PUMP)], round(U(r, -40, 40)) - 200, hp=2500, lp=10000, dur=0.03, soft=0.6), -32 + U(r, -1, 1), t + 0.0012, "peak"),
+                       (weight(k), -31, t + 0.002, "peak")])
+    return dict(dry=dry, room=SALON, wet=-13, bloom=-30, lufs=-39, peak=-24)
+
+TUNE = ("F#5", "A5", "C6")
+def ting(x, note, vel=4):
+    """A real click given voice by a real piano string: the click convolved with the string's own sustain (the
+    hammer's strike left out), so it rings with a true, soft pitch. ProveniX's 'tuned ting'."""
+    s = clip("", 0.12, 0.9, hp=200, lp=7000, ear=-3, warm=0, fin=0.01, fout=0.4, from_onset=True, path=PIANO(note, vel))
+    s = s / (np.sqrt((s ** 2).sum()) + 1e-9); y = fconv(x[:int(0.03 * SR)], s)
+    return fade(y, 0.002, 0.25)
+
+def success_porcelain(r, k):
+    """It worked (Porcelain): a soft wooden seat, then a small porcelain cup answers, its ring carrying a true note."""
+    c = round(U(r, -30, 30)); hit = CHESS[(k + 1) % 3]
+    cup = clip("CUP", (0.0, 1.646)[k % 2], 0.4, hp=380, lp=8000, ear=-4, air=18000, warm=0.5, cents=round(-450 + U(r, -25, 25)), soft=(1.6, 3500, 12), fout=0.18)
+    n = int(0.9 * SR); t = 0.008; t2 = t + 0.048 + U(r, -0.004, 0.004)
+    dry = place_at(n, [(body("CHESS", hit, c - 420, lp=1700), -26, t, "peak"), (detail("CHESS", hit, c - 100), -26, t + 0.0007, "peak"), (weight(k, -700), -32, t + 0.002, "peak"),
+                       (cup, -25 + U(r, -0.5, 0.5), t2, "peak"), (ting(cup, TUNE[k % 3]), -31, t2 + 0.002, "peak")])
+    return dict(dry=dry, room=SALON, wet=-11, bloom=-24, lufs=-34, peak=-20)
+
+def piano_note(note, vel, cents, hold=0.42, lp=7000):
+    """One real piano note, played softly, its dampers coming down after `hold` seconds (a felt piano's short,
+    intimate note: the hammer's felt and the wood are heard, the sustain doesn't hang)."""
+    x = clip("", 0, hold + 0.5, hp=110, lp=lp, ear=-3, warm=1.5, cents=cents, soft=(2.5, 1800, None), fin=0.002, fout=0.001, path=PIANO(note, vel))
+    g = np.ones(len(x), np.float32); i0 = int(hold * SR); t = np.arange(len(x) - i0) / SR
+    g[i0:] = np.exp(-t / 0.11); return fade(x * g, 0.001, 0.05)
+
+def success_piano(r, k):
+    """It worked (Felt piano): two soft notes rising a fifth, close and warm, the key's own wooden thock under the
+    first. The pleasant 'done' of a felt piano, played gently, never a jingle."""
+    v = (6, 7, 6, 7, 5, 6)[k % 6]; gap = 0.085 + U(r, -0.008, 0.008)
+    lo = piano_note("F#5", v, 100 + round(U(r, -4, 4)))          # G5
+    hi = piano_note("D#6", max(4, v - 1), -100 + round(U(r, -4, 4)), hold=0.5)  # D6, the fifth above
+    thock = body("CHESS", CHESS[k % 3], -900, lp=700, hp=70, dur=0.08, soft=3.0)
+    n = int(1.4 * SR); t = 0.008
+    dry = place_at(n, [(lo, -24 + U(r, -0.5, 0.5), t, "peak"), (hi, -25 + U(r, -0.5, 0.5), t + gap, "peak"), (thock, -36, t, "peak"), (weight(k, -800), -35, t + 0.002, "peak")])
+    return dict(dry=dry, room=SALON, wet=-10, bloom=-19, lufs=-34, peak=-20)
+
+def success_crystal(r, k):
+    """It worked (Crystal): a fingertip on a fine glass, and the glass rings out a clear, soft note."""
+    c = round(U(r, -20, 20))
+    glass = clip("GLASS", 0.0, 0.35, hp=600, lp=8500, ear=-5, air=18000, warm=0, cents=-700 + c, soft=(1.4, 4000, 12), fout=0.15)
+    n = int(1.2 * SR); t = 0.008
+    dry = place_at(n, [(glass, -26, t, "peak"), (ting(glass, ("A5", "C6", "A5")[k % 3], 5), -24, t + 0.001, "peak"),
+                       (body("CHESS", CHESS[k % 3], -800, lp=800, hp=90, dur=0.06, soft=2.5), -37, t, "peak")])
+    return dict(dry=dry, room=SALON, wet=-10, bloom=-18, lufs=-34.5, peak=-20)
 
 def drop(r, k):
-    """Something lands: a card laid on a wooden desk (a breath of air, the paper's slap, the desk's body)."""
-    air = clip("PAGE", (1.505, 0.101)[k % 2], 0.09, hp=500, lp=5500, ear=-6, cents=round(-200 + U(r, -40, 40)), fin=0.03, fout=0.04, from_onset=False)
-    slap = clip("PAGE", 1.196, 0.05, hp=600, lp=5000, ear=-6, cents=round(-300 + U(r, -40, 40)), soft=(0.8, 2500, 12), fout=0.025)
-    desk = clip("CHESS", CHESS[k % 3], 0.09, hp=90, lp=1300, ear=-3, cents=round(-480 + U(r, -40, 40)), soft=(1.6, 800, None), fout=0.05)
-    box = clip("BOX", (0.022, 0.309)[k % 2], 0.16, hp=55, lp=700, ear=0, cents=round(-350 + U(r, -40, 40)), soft=(2.0, 500, None), fout=0.08)
-    n = int(0.3 * SR); t = 0.07
-    dry = place_at(n, [(texture(air, -48), None, t - 0.07, "start"), (slap, -38, t + 0.001, "peak"), (desk, -30 + U(r, -0.7, 0.7), t, "peak"), (box, -31 + U(r, -0.7, 0.7), t + 0.002, "peak")])
-    return dict(dry=dry, room=SALON, wet=-14, peak=-27)
+    """Something lands: a card laid on a wooden desk. The air it pushes, the paper's slap, the desk answering."""
+    c = round(U(r, -40, 40)); hit = CHESS[k % 3]
+    air = clip("PAGE", (1.505, 0.101)[k % 2], 0.10, hp=400, lp=9000, ear=-4, air=18000, warm=0, cents=c - 200, fin=0.05, fout=0.04, from_onset=False)
+    slap = detail("PAGE", 1.196, c - 250, hp=500, lp=9000, dur=0.05, soft=0.8)
+    n = int(0.36 * SR); t = 0.08
+    dry = place_at(n, [(texture(air, -42), None, t - 0.075, "start"), (slap, -30 + U(r, -0.6, 0.6), t + 0.0008, "peak"),
+                       (body("CHESS", hit, c - 500, lp=1400), -27, t, "peak"), (body("BOX", (0.022, 0.309)[k % 2], c - 350, lp=900, hp=60, dur=0.16), -28, t + 0.002, "peak"),
+                       (weight(k, -650), -30, t + 0.003, "peak")])
+    return dict(dry=dry, room=SALON, wet=-12, bloom=-28, lufs=-37, peak=-21)
 
 def stick(r, k):
-    """A paper note pressed flat: a dry crackle of paper and the soft weight of a palm."""
-    paper = clip("CRUMPLE", (0.4, 1.3, 2.25, 0.8)[k % 4], 0.05, hp=700, lp=5000, ear=-7, cents=round(-200 + U(r, -40, 40)), soft=(1.0, 2500, 12), fout=0.02)
-    palm = clip("BOX", (0.022, 0.309)[k % 2], 0.14, hp=50, lp=480, ear=0, cents=round(-550 + U(r, -40, 40)), soft=(2.5, 400, None), fout=0.07)
-    n = int(0.25 * SR)
-    dry = place_at(n, [(paper, -35 + U(r, -1, 1), 0.006, "peak"), (palm, -29 + U(r, -0.7, 0.7), 0.009, "peak")])
-    return dict(dry=dry, room=SALON, wet=-15, peak=-28)
+    """A paper note pressed flat: the paper's dry crackle, clearly, and the soft weight of a palm."""
+    c = round(U(r, -40, 40))
+    paper = detail("CRUMPLE", (0.4, 1.3, 2.25, 0.8)[k % 4], c - 150, hp=700, lp=9500, dur=0.06, soft=1.0)
+    n = int(0.28 * SR); t = 0.008
+    dry = place_at(n, [(paper, -25.5 + U(r, -0.8, 0.8), t, "peak"), (body("BOX", (0.022, 0.309)[k % 2], c - 520, lp=900, hp=60, dur=0.15, soft=2.8), -25, t + 0.003, "peak"),
+                       (body("CHESS", CHESS[k % 3], c - 700, lp=1200, dur=0.08), -32, t + 0.003, "peak"), (weight(k, -700), -30, t + 0.004, "peak")])
+    return dict(dry=dry, room=SALON, wet=-13, bloom=-30, lufs=-38, peak=-22)
 
 def peel(r, k):
-    """A paper note lifted away: the slow crackle of the adhesive letting go, rising, then the corner's release."""
-    crack = clip("CRUMPLE", (0.10, 1.25, 2.20, 0.55)[k % 4], 0.22, hp=900, lp=6500, ear=-6, cents=round(-150 + U(r, -40, 40)), fin=0.12, fout=0.04, from_onset=False)
-    rel = clip("BUTTON", 0.165, 0.09, hp=200, lp=2600, ear=-4, soft=(1.5, 900, None), fout=0.04)
-    n = int(0.36 * SR)
-    dry = place_at(n, [(texture(crack, -40 + U(r, -1, 1)), None, 0.004, "start"), (rel, -42, 0.21, "peak")])
-    return dict(dry=dry, room=SALON, wet=-14, peak=-32)
+    """A paper note lifted away: the adhesive's fine crackle rising, the paper's body, the corner's soft release."""
+    c = round(U(r, -40, 40)); ss = (0.10, 1.25, 2.20, 0.55)[k % 4]
+    crack = clip("CRUMPLE", ss, 0.24, hp=700, lp=10000, ear=-3, air=18000, warm=0, cents=c - 150, fin=0.13, fout=0.04, from_onset=False)
+    paperbody = clip("CRUMPLE", ss, 0.24, hp=120, lp=1100, ear=0, warm=2, cents=c - 900, fin=0.13, fout=0.05, from_onset=False)
+    rel = clip("BUTTON", 0.165, 0.09, hp=150, lp=5000, ear=-3, soft=(1.5, 1500, None), fout=0.04)
+    n = int(0.4 * SR)
+    dry = place_at(n, [(texture(crack, -35 + U(r, -0.8, 0.8)), None, 0.004, "start"), (texture(sat(paperbody), -34), None, 0.004, "start"), (rel, -33, 0.23, "peak"),
+                       (weight(k, -500, lp=200, dur=0.1), -36, 0.23, "peak")])
+    return dict(dry=dry, room=SALON, wet=-12, bloom=-30, lufs=-39, peak=-25)
 
 MARKER = ((1.322, 0.33), (4.279, 0.25), (10.030, 0.36), (0.193, 0.25), (6.470, 0.29))
 def pen(r, k):
-    """A line written: one short stroke of a felt-tip pen on paper."""
-    ss, d = MARKER[k % len(MARKER)]
-    s = clip("MARKER", ss - 0.01, d + 0.02, hp=450, lp=4400, ear=-8, cents=round(-300 + U(r, -40, 40)), fin=0.02, fout=0.06, from_onset=False)
-    return dict(dry=place_at(int((d + 0.08) * SR), [(texture(s, -43 + U(r, -1, 1)), None, 0.004, "start")]), room=SALON, wet=-16, peak=-33)
+    """A line written: one felt-tip stroke on paper, its grain clear, and the paper's soft body on the desk under it."""
+    ss, d = MARKER[k % len(MARKER)]; c = round(U(r, -40, 40))
+    grain = clip("MARKER", ss - 0.01, d + 0.02, hp=380, lp=6000, ear=-6, air=18000, warm=0, cents=c - 250, fin=0.02, fout=0.06, from_onset=False)
+    paper = clip("MARKER", ss - 0.01, d + 0.02, hp=110, lp=900, ear=0, warm=2, cents=c - 900, fin=0.03, fout=0.07, from_onset=False)
+    n = int((d + 0.1) * SR)
+    dry = place_at(n, [(texture(grain, -38.5 + U(r, -0.8, 0.8)), None, 0.004, "start"), (texture(sat(paper, 2.4, 0.4), -34), None, 0.004, "start")])
+    return dict(dry=dry, room=SALON, wet=-13, bloom=-30, lufs=-40, peak=-26)
 
 def heavy(r, k):
-    """Something with weight: two heavy wooden blocks meet, and the floor feels it."""
-    box = clip("BOX", (0.022, 0.309)[k % 2], 0.22, hp=45, lp=1500, ear=0, cents=round(-400 + U(r, -40, 40)), soft=(1.5, 700, None), fout=0.12)
-    wood = clip("CHESS", CHESS[k % 3], 0.07, hp=600, lp=4300, ear=-5, cents=round(U(r, -40, 40)), soft=(0.9, 2200, 16), fout=0.03)
+    """Something with weight: two heavy wooden blocks meet, their grain audible, and the floor feels it."""
+    c = round(U(r, -40, 40)); hit = CHESS[k % 3]
     mass = clip("PIPE", (2.25, 7.687, 12.403)[k % 3], 0.6, hp=32, lp=150, ear=0, warm=0, fout=0.2)
     rumble = clip("RAILS", 0.25 + 1.1 * k, 1.2, hp=28, lp=110, ear=0, warm=0, fin=0.01, fout=0.5, from_onset=False, damp=(30, 260))
-    n = int(1.1 * SR)
-    dry = place_at(n, [(box, -21, 0.012, "peak"), (wood, -25, 0.010, "peak"), (mass, -28, 0.018, "peak"), (texture(rumble, -50), None, 0.016, "start")])
-    return dict(dry=dry, room=SALON, wet=-10, peak=-21)
+    n = int(1.1 * SR); t = 0.012
+    dry = place_at(n, [(body("BOX", (0.022, 0.309)[k % 2], c - 380, lp=3000, hp=45, dur=0.24, drive=2.4), -19, t, "peak"),
+                       (body("CHESS", hit, c - 600, lp=1500, dur=0.1), -24, t, "peak"), (detail("CHESS", hit, c - 150, dur=0.07), -17, t + 0.0008, "peak"),
+                       (mass, -24, t + 0.006, "peak"), (texture(rumble, -44), None, t + 0.004, "start")])
+    return dict(dry=dry, room=SALON, wet=-9, bloom=-22, lufs=-33, peak=-17)
 
 def warn(r, k):
     """Look again: two muted knocks on felt-covered wood, the second a touch softer. Never a buzzer."""
-    a = clip("BOX", (0.022, 0.309)[k % 2], 0.12, hp=90, lp=1000, ear=0, cents=round(-650 + U(r, -30, 30)), soft=(2.0, 500, None), fout=0.06)
-    b = clip("BOX", (0.309, 0.022)[k % 2], 0.12, hp=90, lp=950, ear=0, cents=round(-710 + U(r, -30, 30)), soft=(2.2, 450, None), fout=0.06)
-    w = clip("CHESS", CHESS[k % 3], 0.05, hp=300, lp=1800, ear=-4, cents=-300, soft=(1.5, 900, None), fout=0.03)
-    n = int(0.36 * SR); gap = 0.115 + U(r, -0.006, 0.006)
-    dry = place_at(n, [(a, -28, 0.01, "peak"), (w, -33, 0.01, "peak"), (b, -30, 0.01 + gap, "peak"), (w, -35, 0.01 + gap, "peak")])
-    return dict(dry=dry, room=SALON, wet=-14, peak=-28)
+    out = []; gap = 0.118 + U(r, -0.006, 0.006)
+    for i, t in enumerate((0.01, 0.01 + gap)):
+        c = round(U(r, -30, 30)) - 60 * i
+        out += [(body("BOX", (0.022, 0.309)[(k + i) % 2], c - 620, lp=2000, hp=80, dur=0.13, soft=2.4, drive=2.2), -24 - 2 * i, t, "peak"),
+                (detail("CHESS", CHESS[(k + i) % 3], c - 350, hp=900, lp=9000, dur=0.05, soft=1.4), -21 - 2 * i, t + 0.001, "peak"),
+                (weight(k + i, -700), -31 - 2 * i, t + 0.002, "peak")]
+    return dict(dry=place_at(int(0.4 * SR), out), room=SALON, wet=-12, bloom=-30, lufs=-37, peak=-22)
 
 def lamp(up):
     def f(r, k): return _lamp(r, k, up)
-    f.__doc__ = "The lamp switched " + ("on: a real switch clicked up, a touch brighter." if up else "off: the same switch clicked down, a touch darker."); return f
+    f.__doc__ = "The lamp switched " + ("on: a real switch clicked up, bright and clear, its housing warm under it." if up else "off: the same switch clicked down, a touch darker and heavier."); return f
 
 def _lamp(r, k, up):
-    sw = clip("LEVER", 0.191, 0.2, hp=130, lp=4400 if up else 3600, ear=-5, cents=round((80 if up else -180) + U(r, -25, 25)), soft=(1.5, 2200, 14), fout=0.1)
-    n = int(0.3 * SR)
-    return dict(dry=place_at(n, [(sw, -27 + U(r, -0.5, 0.5), 0.01, "peak")]), room=SALON, wet=-14, peak=-27)
+    c = round((60 if up else -200) + U(r, -25, 25))
+    sw = clip("LEVER", 0.191, 0.2, hp=140, lp=9000 if up else 7000, ear=-3, air=18000, warm=0, cents=c, soft=(1.2, 3500, 14), fout=0.1)
+    housing = body("LEVER", 0.191, c - 700, lp=900, hp=90, dur=0.18)
+    n = int(0.32 * SR); t = 0.01
+    dry = place_at(n, [(sw, -22 + U(r, -0.5, 0.5), t + 0.0006, "peak"), (housing, -27, t, "peak"), (weight(k, -500 if up else -750), -31 if up else -29, t + 0.002, "peak")])
+    return dict(dry=dry, room=SALON, wet=-12, bloom=-28, lufs=-36, peak=-21)
 
 def chime_piano(r, k):
     """Time's up: one soft piano note, let ring with the pedal down, and the octave below it barely touched."""
@@ -199,11 +275,12 @@ def knock_door(r, k):
 
 # group, takes, recipe, where it is heard from by default (azimuth, degrees; negative = left)
 CUES = {
-    "tap": ("ui", 8, tap, 0), "success": ("ui", 6, success, 0), "drop": ("ui", 6, drop, 0), "stick": ("ui", 5, stick, 0),
+    "tap": ("ui", 8, tap, 0), "success": ("ui", 6, success_piano, 0), "drop": ("ui", 6, drop, 0), "stick": ("ui", 5, stick, 0),
     "peel": ("ui", 4, peel, 0), "pen": ("ui", 5, pen, 0), "heavy": ("ui", 4, heavy, 0), "warn": ("ui", 4, warn, 0),
     "lamp-on": ("ui", 2, lamp(True), 0), "lamp-off": ("ui", 2, lamp(False), 0), "chime": ("ui", 2, chime_piano, 0),
     "knock-drop": ("knock", 4, knock_tap("drop"), 0),
     # the alternatives you can choose instead (loaded only when chosen or listened to)
+    "success-crystal": ("more", 4, success_crystal, 0), "success-porcelain": ("more", 4, success_porcelain, 0),
     "chime-bell": ("more", 1, chime_bell, 0), "chime-porcelain": ("more", 1, chime_porcelain, 0),
     "knock-porcelain": ("more", 3, knock_tap("porcelain"), 0), "knock-brass": ("more", 3, knock_tap("brass"), 0),
     "knock-door": ("knock", 4, knock_door, -25),
@@ -212,13 +289,27 @@ CUES = {
 # ------------------------------------------------------------------------------------------------ render
 def render_take(f, seed, k):
     r = np.random.default_rng(seed); spec = f(r, k)
-    dry = finish_dc(spec["dry"]); room = convolve_room(dry * undb(spec["wet"]), spec["room"](), pre_ms=8)
+    dry = finish_dc(spec["dry"])
+    if "bloom" in spec: dry = polish(dry)
+    room = convolve_room(dry * undb(spec["wet"]), spec["room"](), pre_ms=6)
+    if "bloom" in spec:
+        far = convolve_room(dry * undb(spec["bloom"]), BLOOM(), pre_ms=22)
+        n = max(room.shape[1], far.shape[1]); both = np.zeros((2, n), np.float32); both[:, :room.shape[1]] += room; both[:, :far.shape[1]] += far; room = both
     room = fade(room, 0, 0.12)
     # level: the combined sound (direct at the centre of the head + room) peaks at the cue's target
     n = max(len(dry), room.shape[1]); comb = np.zeros((2, n), np.float32)
     comb[:, :len(dry)] += HR.binaural(dry, 0)[:, :len(dry)]; comb[:, :room.shape[1]] += room
     g = undb(spec["peak"] - db(np.abs(comb).max()))
+    if "lufs" in spec:   # level by loudness as heard (a tonal ring and a short tick of equal peak are not equally loud)
+        g = undb(spec["lufs"] + r.uniform(-0.6, 0.6) - momentary_max(comb)); g = min(g, undb(-14 - db(np.abs(comb).max())))  # a hand never presses twice the same
     return (dry * g).astype(np.float32), (room * g).astype(np.float32)
+
+BLOOM = lambda: ir("Scala Milan Opera Hall", 1.8, hp=450, lp=6500)
+
+def polish(x):
+    """The final touch on an interface sound: a little low-mid warmth, the ear's sensitive band eased, a soft lift of
+    air above 9 kHz (so detail is heard without any edge), nothing above 17 kHz."""
+    return spec_apply(x, H_chain(H_bell(240, 1.2, 1.2), H_bell(3300, -1.8, 1.4), H_shelf(9500, 2.0, 1.0), H_lp(17000, 1)))
 
 def finish_dc(x):
     """DC block and a 1 ms fade-in so a take can never start on a click."""

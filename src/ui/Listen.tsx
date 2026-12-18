@@ -4,7 +4,7 @@
  * the sound from either side of the screen.
  */
 import { useEffect, useRef, useState } from 'react'
-import { CHIMES, chimeNow, setChime, type Chime } from '../lib/feel'
+import { CHIMES, chimeNow, DONES, doneCue, doneNow, setChime, setDone, type Chime, type Done } from '../lib/feel'
 import { ring, setTone, tap, TONES, toneNow, type ToneId } from '../lib/knock-sound'
 import { meter, play, prepare, wake } from '../lib/sound'
 import * as amb from '../rooms/ambience'
@@ -12,7 +12,6 @@ import { Group, SpatialPick } from './profile'
 
 const UI: [cue: string, name: string, when: string][] = [
   ['tap', 'A choice', 'Most buttons and picks: a small wooden key'],
-  ['success', 'It worked', 'Saved, sent, done: a wooden seat, and a porcelain cup answers'],
   ['drop', 'Something lands', 'A card dropped on a board: laid on a wooden desk'],
   ['stick', 'A note pressed', 'A sticky note put down: paper, and a palm'],
   ['peel', 'A note lifted', 'A sticky note picked up: the adhesive letting go'],
@@ -79,7 +78,7 @@ function Meter() {
 }
 
 export function ListenPage() {
-  const [chime, setC] = useState<Chime>(chimeNow), [tone, setT] = useState<ToneId>(toneNow), [place, setPlace] = useState<amb.Sound>('off')
+  const [done, setD] = useState<Done>(doneNow), [chime, setC] = useState<Chime>(chimeNow), [tone, setT] = useState<ToneId>(toneNow), [place, setPlace] = useState<amb.Sound>('off')
   useEffect(() => { prepare('ui'); prepare('knock'); prepare('more'); return () => amb.play('off') }, [])
   const hear = (cue: string, az?: number) => { wake(); play(cue, az === undefined ? {} : { az }) }
   return (
@@ -98,6 +97,15 @@ export function ListenPage() {
               <button className="btn sm ghost" disabled={cue === 'tap'} title={cue === 'tap' ? 'It was silent before' : undefined} onClick={() => BEFORE[cue]?.()}>Before</button>
             </div>
           </div>))}
+      </Group>
+      <Group title="It worked" note="Saved, sent, done: the sound you hear most after a press.">
+        <div className="p-row p-tones" role="radiogroup" aria-label="It worked"><span>When something works<small>Choose one</small></span>
+          <div className="tones">{(Object.keys(DONES) as Done[]).map(k => (
+            <div key={k} className={'tone' + (done === k ? ' on' : '')}>
+              <button role="radio" aria-checked={done === k} className="tone-pick" onClick={() => { setD(k); setDone(k); hear(doneCue(k)) }}><b>{DONES[k].name}</b><small>{DONES[k].says}</small></button>
+              <span className="ls-btns"><button className="btn sm" onClick={() => hear(doneCue(k), -20)}>Left</button><button className="btn sm" onClick={() => hear(doneCue(k), 20)}>Right</button></span>
+            </div>))}</div></div>
+        <div className="p-row ls-row"><span>Before<small>Two quick triangle tones</small></span><div className="ls-btns"><button className="btn sm ghost" onClick={() => BEFORE.success()}>Before</button></div></div>
       </Group>
       <Group title="When time is up">
         <div className="p-row p-tones" role="radiogroup" aria-label="When time is up"><span>The kitchen timer’s ding<small>Choose one; it plays when a focus block ends</small></span>

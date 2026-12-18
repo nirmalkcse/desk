@@ -23,7 +23,7 @@ function flacInfo(file: string) {
 
 describe('interface sounds and knocks', () => {
   it('has every sound the app plays', () => {
-    const wanted = ['tap', 'success', 'drop', 'stick', 'peel', 'pen', 'heavy', 'warn', 'lamp-on', 'lamp-off', 'chime', 'chime-bell', 'chime-porcelain',
+    const wanted = ['tap', 'success', 'success-crystal', 'success-porcelain', 'drop', 'stick', 'peel', 'pen', 'heavy', 'warn', 'lamp-on', 'lamp-off', 'chime', 'chime-bell', 'chime-porcelain',
       'knock-drop', 'knock-porcelain', 'knock-brass', 'knock-door']
     for (const c of wanted) expect(sounds.cues[c], c).toBeTruthy()
   })

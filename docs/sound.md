@@ -11,9 +11,16 @@ beeps, filtered hiss, a modal "foley" engine): they were tidy but they never sou
 - **Comfortable, never sudden.** Every sound gets the comfort curve: a broad dip on the ear's most sensitive band
   (2 to 5 kHz, where fatigue lives), a gentle roll-off above 14 kHz, a touch of low-mid warmth. Attacks are softened
   by a millisecond or two (a fingertip, not a fingernail). Room beds have sudden peaks tamed by a look-ahead dip.
-- **Weight only where it matters.** A hierarchy, quietest first: tap (−30 dBFS peak), pen and peel (−33, −32),
-  stick, warn and lamp (−28), drop (−27), success (−26), the chime (−22), heavy (−21), knocks (−20, −19).
-  The low rumble is kept for the one heavy moment, felt more than heard.
+- **Rich, in four layers.** Every interface sound is built like a premium key or a well-made door: a *body* (the
+  object's size and warmth, the real hit lowered, a whisper of analogue saturation for richness), a *detail* (the
+  contact itself, open to 9 kHz so its grain is heard, arriving a hair after the body: felt first, then the edge),
+  a *weight* (a very low recorded thump, felt more than heard: what makes it plush) and a *room* (a wooden salon
+  close around it, the faintest bloom of a hall far behind, for depth). A final polish adds low-mid warmth and a
+  soft lift of air above 9 kHz.
+- **Levelled by loudness, as heard.** A tonal ring and a short tick of the same peak are not equally loud, so every
+  interface sound is set by its EBU R128 momentary loudness, quietest first: pen (−40 LUFS), tap and peel (−39),
+  stick (−38), drop and warn (−37), lamp (−36), "it worked" (−34), heavy (−33); knocks (−34); the timer's ding
+  (−29). Takes vary by ±0.6 dB, as a hand does.
 - **Never the same twice.** Each sound has several takes (different source hits, a few cents of pitch, a dB of level,
   layer timing). A press never repeats the take before it. Fast repeats get softer (−2 dB a press, at most −6), the
   way a hand does; a double fire within 30 ms is one sound.
@@ -29,8 +36,8 @@ beeps, filtered hiss, a modal "foley" engine): they were tidy but they never sou
 
 | Moment | What you hear | Made from |
 |---|---|---|
-| tap (a choice) | a small wooden key | a chess piece seated on a board, a faint button tick over it; dice for variety |
-| success | a wooden seat, and a porcelain cup answers, higher | chess piece, a ceramic cup in a sink |
+| tap (a choice) | a small wooden key | a chess piece seated on a board (body lowered, edge open), a button tick and a pump click for the crisp top, a felt weight; dice for variety |
+| it worked (choose) | Felt piano: two soft notes rising a fifth, dampers down; Crystal: a fine glass touched, ringing a true note; Porcelain: a wooden seat, a cup answers | Salamander Grand Piano and a chess piece's thock; a glass and a piano string's resonance; a chess piece and a ceramic cup |
 | drop | a card laid on a wooden desk | a page's air and slap, a chess piece low, a cardboard box's body |
 | stick / peel | a paper note pressed; lifted | paper crumple, a cardboard body as a palm; the crackle rising, a button's release |
 | pen | one felt-tip stroke | a marker writing cursive, softened and lowered |

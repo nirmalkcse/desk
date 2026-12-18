@@ -20,8 +20,8 @@ const PATTERN: Record<Class, number | number[]> = { selection: 8, light: 12, med
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
 
 /*
- * Sound: real recordings from Desk's world (src/lib/sound.ts), not synthesised. A wooden key for a choice, a porcelain
- * cup answering a wooden seat for "it worked", a card laid on a desk, a paper note pressed and peeled, a felt-tip
+ * Sound: real recordings from Desk's world (src/lib/sound.ts), not synthesised. A wooden key for a choice, two soft
+ * felt-piano notes for "it worked" (or a fine glass, or a porcelain cup), a card laid on a desk, a paper note pressed and peeled, a felt-tip
  * stroke, two blocks meeting, two muted knocks on felt for "look again", the lamp's switch, a piano note when time's up.
  */
 const CUE: Record<Feel, string> = { tap: 'tap', success: 'success', drop: 'drop', warn: 'warn', heavy: 'heavy', chime: 'chime', peel: 'peel', stick: 'stick', pen: 'pen', lamp: 'lamp-on' }
@@ -35,8 +35,19 @@ export const chimeNow = (): Chime => { try { const c = localStorage.getItem('des
 export const setChime = (c: Chime) => { try { localStorage.setItem('desk:chime', c) } catch { /* private */ } }
 export const chimeCue = (c = chimeNow()) => c === 'piano' ? 'chime' : `chime-${c}`
 
+/** "It worked": three ways to hear it. */
+export type Done = 'piano' | 'crystal' | 'porcelain'
+export const DONES: Record<Done, { name: string; says: string }> = {
+  piano: { name: 'Felt piano', says: 'Two soft notes, rising' },
+  crystal: { name: 'Crystal', says: 'A fine glass, touched' },
+  porcelain: { name: 'Porcelain', says: 'A wooden seat, a cup answers' },
+}
+export const doneNow = (): Done => { try { const c = localStorage.getItem('desk:done'); return c === 'crystal' || c === 'porcelain' ? c : 'piano' } catch { return 'piano' } }
+export const setDone = (c: Done) => { try { localStorage.setItem('desk:done', c) } catch { /* private */ } if (c !== 'piano') prepare('more') }
+export const doneCue = (c = doneNow()) => c === 'piano' ? 'success' : `success-${c}`
+
 /** Loads the interface sounds ahead of their first use (when Sound is turned on, or on the first touch if it is). */
-export function readySound() { prepare('ui'); if (chimeNow() !== 'piano') prepare('more') }
+export function readySound() { prepare('ui'); if (chimeNow() !== 'piano' || doneNow() !== 'piano') prepare('more') }
 
 export interface FeelOpts {
   /** Where it happened, so it's heard from there. Default: the last press. */
@@ -52,7 +63,7 @@ export function feel(kind: Feel, o: FeelOpts = {}) {
     } catch { /* blocked */ }
   }
   if (getState().prefs.sound) {
-    const cue = kind === 'lamp' ? (o.on === false ? 'lamp-off' : 'lamp-on') : kind === 'chime' ? chimeCue() : CUE[kind]
+    const cue = kind === 'lamp' ? (o.on === false ? 'lamp-off' : 'lamp-on') : kind === 'chime' ? chimeCue() : kind === 'success' ? doneCue() : CUE[kind]
     play(cue, { at: o.at })
   }
 }

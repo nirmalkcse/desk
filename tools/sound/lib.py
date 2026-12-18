@@ -299,3 +299,12 @@ def rt60(h):
     e = mono(h) ** 2; s = np.cumsum(e[::-1])[::-1]; s = 10 * np.log10(s / s[0] + 1e-30)
     i5 = int(np.argmax(s < -5)); i25 = int(np.argmax(s < -25))
     return float(3 * (i25 - i5) / SR) if i25 > i5 else 0.0
+
+def momentary_max(x):
+    """Loudness as the ear hears a short sound: the loudest 400 ms (EBU R128 momentary, K-weighted), in LUFS."""
+    x = np.atleast_2d(np.asarray(x, np.float32))
+    k = spec_apply(x, H_chain(H_hp(38, 2), H_shelf(1500, 4.0, 1.0)))
+    w = int(0.4 * SR); ms = (k.astype(np.float64) ** 2).sum(0)
+    if len(ms) < w: ms = np.pad(ms, (0, w - len(ms)))
+    c = np.cumsum(np.concatenate([[0], ms])); m = (c[w:] - c[:-w]) / w
+    return float(-0.691 + 10 * np.log10(m.max() + 1e-20))

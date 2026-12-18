@@ -5,17 +5,17 @@
   "ui": {
    "dry": "ui-dry.flac",
    "room": "ui-room.flac",
-   "seconds": 52.984
+   "seconds": 58.607
   },
   "knock": {
    "dry": "knock-dry.flac",
    "room": "knock-room.flac",
-   "seconds": 7.731
+   "seconds": 7.714
   },
   "more": {
    "dry": "more-dry.flac",
    "room": "more-room.flac",
-   "seconds": 12.754
+   "seconds": 22.148
   }
  },
  "cues": {
@@ -25,220 +25,220 @@
    "takes": [
     [
      0.0,
-     0.786563
+     0.868896
     ],
     [
-     0.836562,
-     0.865646
+     0.918896,
+     0.875375
     ],
     [
-     1.752208,
-     0.592333
+     1.844271,
+     0.775875
     ],
     [
-     2.394542,
-     0.603125
+     2.670146,
+     0.871146
     ],
     [
-     3.047667,
-     0.865333
+     3.591292,
+     0.870583
     ],
     [
-     3.963,
-     0.59225
+     4.511875,
+     0.867229
     ],
     [
-     4.60525,
-     0.787937
+     5.429104,
+     0.864812
     ],
     [
-     5.443187,
-     0.675958
+     6.343917,
+     0.869917
     ]
    ],
-   "says": "A choice made: a tiny wooden key press (a chess piece seated, a faint button tick over it)."
+   "says": "A choice made: a small wooden key, pressed. Warm body, a clear crisp edge, a soft felt weight under it."
   },
   "success": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     6.169146,
-     1.232979
+     7.263833,
+     1.214375
     ],
     [
-     7.452125,
-     1.250875
+     8.528208,
+     1.209354
     ],
     [
-     8.753,
-     1.231604
+     9.787562,
+     1.193167
     ],
     [
-     10.034604,
-     1.177854
+     11.030729,
+     1.148167
     ],
     [
-     11.262458,
-     1.236375
+     12.228896,
+     1.19275
     ],
     [
-     12.548833,
-     1.247917
+     13.471646,
+     1.196167
     ]
    ],
-   "says": "It worked: a soft wooden seat, and a small porcelain cup answers it, a little higher."
+   "says": "It worked (Felt piano): two soft notes rising a fifth, close and warm, the key's own wooden thock under the"
   },
   "drop": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     13.84675,
-     1.000875
+     14.717813,
+     1.132333
     ],
     [
-     14.897625,
-     1.011062
+     15.900146,
+     1.145
     ],
     [
-     15.958687,
-     0.931042
+     17.095146,
+     1.140104
     ],
     [
-     16.939729,
-     0.990875
+     18.28525,
+     1.148021
     ],
     [
-     17.980604,
-     0.975292
+     19.483271,
+     1.134104
     ],
     [
-     19.005896,
-     0.988833
+     20.667375,
+     1.145854
     ]
    ],
-   "says": "Something lands: a card laid on a wooden desk (a breath of air, the paper's slap, the desk's body)."
+   "says": "Something lands: a card laid on a wooden desk. The air it pushes, the paper's slap, the desk answering."
   },
   "stick": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     20.044729,
-     0.967125
+     21.863229,
+     1.046958
     ],
     [
-     21.061854,
-     0.937896
+     22.960187,
+     0.918333
     ],
     [
-     22.04975,
-     0.964542
+     23.928521,
+     1.058708
     ],
     [
-     23.064292,
-     0.918063
+     25.037229,
+     0.962854
     ],
     [
-     24.032354,
-     0.966979
+     26.050083,
+     1.047688
     ]
    ],
-   "says": "A paper note pressed flat: a dry crackle of paper and the soft weight of a palm."
+   "says": "A paper note pressed flat: the paper's dry crackle, clearly, and the soft weight of a palm."
   },
   "peel": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     25.049333,
-     0.715021
+     27.147771,
+     1.389542
     ],
     [
-     25.814354,
-     0.675063
+     28.587312,
+     1.143208
     ],
     [
-     26.539417,
-     0.607437
+     29.780521,
+     0.971729
     ],
     [
-     27.196854,
-     0.687292
+     30.80225,
+     1.280479
     ]
    ],
-   "says": "A paper note lifted away: the slow crackle of the adhesive letting go, rising, then the corner's release."
+   "says": "A paper note lifted away: the adhesive's fine crackle rising, the paper's body, the corner's soft release."
   },
   "pen": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     27.934146,
-     0.942625
+     32.132729,
+     0.986167
     ],
     [
-     28.926771,
-     0.935312
+     33.168896,
+     0.963021
     ],
     [
-     29.912083,
-     0.954
+     34.181917,
+     1.095771
     ],
     [
-     30.916083,
-     0.996313
+     35.327688,
+     1.018917
     ],
     [
-     31.962396,
-     0.818521
+     36.396604,
+     1.068458
     ]
    ],
-   "says": "A line written: one short stroke of a felt-tip pen on paper."
+   "says": "A line written: one felt-tip stroke on paper, its grain clear, and the paper's soft body on the desk under it."
   },
   "heavy": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     32.830917,
-     1.198417
+     37.515062,
+     1.260625
     ],
     [
-     34.079333,
-     1.194083
+     38.825688,
+     1.285271
     ],
     [
-     35.323417,
-     1.220708
+     40.160958,
+     1.389271
     ],
     [
-     36.594125,
-     1.181521
+     41.600229,
+     1.209167
     ]
    ],
-   "says": "Something with weight: two heavy wooden blocks meet, and the floor feels it."
+   "says": "Something with weight: two heavy wooden blocks meet, their grain audible, and the floor feels it."
   },
   "warn": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     37.825646,
-     1.185188
+     42.859396,
+     1.201792
     ],
     [
-     39.060833,
-     1.07825
+     44.111187,
+     1.063
     ],
     [
-     40.189083,
-     1.144292
+     45.224187,
+     1.180771
     ],
     [
-     41.383375,
-     1.0905
+     46.454958,
+     1.149021
     ]
    ],
    "says": "Look again: two muted knocks on felt-covered wood, the second a touch softer. Never a buzzer."
@@ -248,42 +248,42 @@
    "az": 0,
    "takes": [
     [
-     42.523875,
-     1.105438
+     47.653979,
+     1.191625
     ],
     [
-     43.679313,
-     1.105625
+     48.895604,
+     1.191938
     ]
    ],
-   "says": "The lamp switched on: a real switch clicked up, a touch brighter."
+   "says": "The lamp switched on: a real switch clicked up, bright and clear, its housing warm under it."
   },
   "lamp-off": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     44.834938,
-     1.052083
+     50.137542,
+     1.275708
     ],
     [
-     45.937021,
-     1.119833
+     51.46325,
+     1.203333
     ]
    ],
-   "says": "The lamp switched off: the same switch clicked down, a touch darker."
+   "says": "The lamp switched off: the same switch clicked down, a touch darker and heavier."
   },
   "chime": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     47.106854,
-     2.884063
+     52.716583,
+     2.892688
     ],
     [
-     50.040917,
-     2.892646
+     55.659271,
+     2.897271
     ]
    ],
    "says": "Time's up: one soft piano note, let ring with the pedal down, and the octave below it barely touched."
@@ -294,19 +294,19 @@
    "takes": [
     [
      0.0,
-     1.158292
+     1.156292
     ],
     [
-     1.208292,
-     1.115604
+     1.206292,
+     1.113625
     ],
     [
-     2.373896,
-     1.157125
+     2.369917,
+     1.155271
     ],
     [
-     3.581021,
-     1.15875
+     3.575188,
+     1.155792
     ]
    ],
    "says": "A knock (drop): one soft tap, for something addressed to you."
@@ -316,31 +316,77 @@
    "az": -25,
    "takes": [
     [
-     4.789771,
-     0.676979
+     4.780979,
+     0.674958
     ],
     [
-     5.51675,
-     0.682438
+     5.505937,
+     0.680396
     ],
     [
-     6.249187,
-     0.700667
+     6.236333,
+     0.698625
     ],
     [
-     6.999854,
-     0.680708
+     6.984958,
+     0.678667
     ]
    ],
    "says": "The door half of a call's ring, heard from a little to your left, where a door would be."
+  },
+  "success-crystal": {
+   "group": "more",
+   "az": 0,
+   "takes": [
+    [
+     0.0,
+     1.108188
+    ],
+    [
+     1.158187,
+     1.126458
+    ],
+    [
+     2.334646,
+     1.105917
+    ],
+    [
+     3.490562,
+     1.106458
+    ]
+   ],
+   "says": "It worked (Crystal): a fingertip on a fine glass, and the glass rings out a clear, soft note."
+  },
+  "success-porcelain": {
+   "group": "more",
+   "az": 0,
+   "takes": [
+    [
+     4.647021,
+     1.212917
+    ],
+    [
+     5.909937,
+     1.042958
+    ],
+    [
+     7.002896,
+     1.240312
+    ],
+    [
+     8.293208,
+     1.156229
+    ]
+   ],
+   "says": "It worked (Porcelain): a soft wooden seat, then a small porcelain cup answers, its ring carrying a true note."
   },
   "chime-bell": {
    "group": "more",
    "az": 0,
    "takes": [
     [
-     0.0,
-     3.583458
+     9.499438,
+     3.580896
     ]
    ],
    "says": "Time's up: a small hand bell, an octave lower than it was made and held lightly, so it hums."
@@ -350,8 +396,8 @@
    "az": 0,
    "takes": [
     [
-     3.633458,
-     1.823937
+     13.130333,
+     1.821917
     ]
    ],
    "says": "Time's up: a porcelain bowl, struck softly with a felt mallet, then once more, quieter."
@@ -361,16 +407,16 @@
    "az": 0,
    "takes": [
     [
-     5.507396,
-     1.406854
+     15.00225,
+     1.404833
     ],
     [
-     6.96425,
-     1.294396
+     16.457083,
+     1.291542
     ],
     [
-     8.308646,
-     1.41775
+     17.798625,
+     1.415542
     ]
    ],
    "says": "A knock (porcelain): one soft tap, for something addressed to you."
@@ -380,16 +426,16 @@
    "az": 0,
    "takes": [
     [
-     9.776396,
-     0.981271
+     19.264167,
+     0.978458
     ],
     [
-     10.807667,
-     0.899542
+     20.292625,
+     0.895271
     ],
     [
-     11.757208,
-     0.947042
+     21.237896,
+     0.859708
     ]
    ],
    "says": "A knock (brass): one soft tap, for something addressed to you."

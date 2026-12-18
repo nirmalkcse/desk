@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, refreshMe, signOut, updateMe, useAuth, type Me } from '../lib/auth'
 import { setPref, useAppState } from '../lib/store'
-import { CHIMES, chimeNow, feel, readySound, setChime, SWITCH, type Chime } from '../lib/feel'
+import { CHIMES, chimeNow, DONES, doneNow, feel, readySound, setChime, setDone, SWITCH, type Chime, type Done } from '../lib/feel'
 import { play, prepare, setSpatial, spatialNow, type Spatial } from '../lib/sound'
 import { seedPhoto, squarePhoto } from '../lib/photos'
 import { AccountForm, Colours, Security } from './signin'
@@ -138,12 +138,25 @@ function Appearance() {
     </Group>
     <Group title="Feel">
       <label className="p-row"><span>Sounds<small>Real wood, paper, porcelain and pen for what you do, recorded, never synthesised</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.sound} onChange={e => { setPref('sound', e.target.checked); if (e.target.checked) { readySound(); setTimeout(() => feel('success'), 250) } }} /></label>
+      {s.prefs.sound && <DonePick />}
       {s.prefs.sound && <ChimePick />}
       <SpatialPick />
       <a className="p-row link" href="#listen"><span>Listen to every sound<small>Each one, before and after, from left and right</small></span><Icon n="more" s={16} /></a>
       <label className="p-row"><span>Haptics<small>A small tap on phones that can</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>
     </Group>
   </>
+}
+
+/** The sound when something works. */
+function DonePick() {
+  const [c, set] = useState<Done>(doneNow)
+  return (
+    <div className="p-row p-tones" role="radiogroup" aria-label="When something works"><span>When something works<small>Saved, sent, done</small></span>
+      <div className="tones">{(Object.keys(DONES) as Done[]).map(k => (
+        <div key={k} className={'tone' + (c === k ? ' on' : '')}>
+          <button role="radio" aria-checked={c === k} className="tone-pick" onClick={() => { set(k); setDone(k); feel('success') }}><b>{DONES[k].name}</b><small>{DONES[k].says}</small></button>
+        </div>))}</div></div>
+  )
 }
 
 /** The sound when focus time is up. */
