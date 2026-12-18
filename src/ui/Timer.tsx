@@ -11,7 +11,7 @@ import { keyOf, todayKey } from '../lib/dates'
 import { Icon } from './bits'
 import { toast } from './ui'
 import { askNotifyOnce, notify, trayTitle } from '../lib/desktop'
-import { feel, SWITCH } from '../lib/feel'
+import { countdown, feel, readyTimer, SWITCH } from '../lib/feel'
 import { askNext } from './NextLine'
 import { focusUntil } from '../lib/post'
 
@@ -45,6 +45,9 @@ export function Timer() {
     return () => clearInterval(id)
   }, [running])
 
+  // The last minute: a clock's ticks quickening toward the bell. Rescheduled whenever the block changes.
+  useEffect(() => { if (!running || !t.endAt) return; return countdown(t.endAt, t.mode, root.current) }, [running, t.endAt, t.mode, prefs.sound])
+
   // While you focus, notes for you wait at the door.
   const focusing = t.mode === 'focus' ? t.endAt : null, told = useRef(false)
   useEffect(() => { if (!focusing && !told.current) return; told.current = !!focusing; focusUntil(focusing ?? 0) }, [focusing])
@@ -66,7 +69,7 @@ export function Timer() {
     document.title = `${fmt(left)} · ${t.mode === 'focus' ? (t.card?.title ?? 'Focus') : 'Break'}`
     trayTitle(`${t.mode === 'focus' ? '' : 'Break '}${fmt(left)}`)
     if (left > 0) return
-    feel('chime')
+    feel('chime', t.mode === 'focus' ? {} : { db: -3 })
     if (t.mode === 'focus') endFocus(Math.round(total / MIN))
     else {
       const p = getState().prefs
@@ -86,13 +89,15 @@ export function Timer() {
     dock.classList.toggle('breaking', running && t.mode === 'break')
   })
 
-  const toggle = () => { if (!running) askNotifyOnce(); else if (t.mode === 'focus' && total - left > MIN) askNext(t.card?.id); feel('tap'); set(running ? { ...t, endAt: null, left } : { ...t, endAt: Date.now() + left, planned: total }) }
-  const reset = () => set({ mode: 'focus', endAt: null, left: prefs.focusMin * MIN, planned: prefs.focusMin * MIN, card: null })
+  const toggle = () => { if (!running) askNotifyOnce(); else if (t.mode === 'focus' && total - left > MIN) askNext(t.card?.id); feel(running ? 'brake' : 'wind'); set(running ? { ...t, endAt: null, left } : { ...t, endAt: Date.now() + left, planned: total }) }
+  const reset = () => { feel('unwind'); resetTo() }
+  const resetTo = () => set({ mode: 'focus', endAt: null, left: prefs.focusMin * MIN, planned: prefs.focusMin * MIN, card: null })
   // Nudge the length of the block you're about to start (or add time to the running one).
   const nudge = (min: number) => {
-    if (running) { const add = Math.max(-left + MIN, min * MIN); set({ ...t, endAt: t.endAt! + add, planned: total + add }); feel('tap'); return }
+    const ratchet = { rate: min > 0 ? 1.05 : 0.95 } // a step up rises, a step down falls
+    if (running) { const add = Math.max(-left + MIN, min * MIN); set({ ...t, endAt: t.endAt! + add, planned: total + add }); feel('detent', ratchet); return }
     const next = Math.min(180 * MIN, Math.max(MIN, Math.round(left / MIN) * MIN + min * MIN))
-    set({ ...t, left: next, planned: next }); feel('tap')
+    set({ ...t, left: next, planned: next }); feel('detent', ratchet)
   }
   const pick = (mode: Mode, m: number) => {
     setPref(mode === 'focus' ? 'focusMin' : 'breakMin', m)
@@ -109,7 +114,7 @@ export function Timer() {
     const on = (e: Event) => {
       const card = (e as CustomEvent<{ id: string; title: string }>).detail, cur = tRef.current
       const p = getState().prefs
-      askNotifyOnce(); feel('tap')
+      askNotifyOnce(); readyTimer(); feel('wind')
       if (cur.endAt && cur.mode === 'focus' && cur.card && cur.card.id !== card.id) askNext(cur.card.id)
       if (cur.endAt && cur.mode === 'focus') set({ ...cur, card })
       else set({ mode: 'focus', endAt: Date.now() + p.focusMin * MIN, left: p.focusMin * MIN, planned: p.focusMin * MIN, card })
@@ -145,7 +150,7 @@ export function Timer() {
   const dots = every || 4
   const inCycle = sessions.length ? ((sessions.length - 1) % dots) + 1 : 0
   return (
-    <div className="timer" ref={root} role="group" aria-label="Focus timer">
+    <div className="timer" ref={root} role="group" aria-label="Focus timer" onPointerEnter={readyTimer} onFocus={readyTimer}>
       <button className="ring-btn" aria-label="Timer settings" onClick={() => { setOpen(!open); feel('tap') }}><svg className="ring" viewBox="0 0 30 30" aria-hidden="true">
         <circle cx="15" cy="15" r="12" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="3" />
         <circle cx="15" cy="15" r="12" fill="none" stroke={t.mode === 'focus' ? 'var(--butter)' : 'var(--sage)'} strokeWidth="3" strokeLinecap="round"
@@ -196,7 +201,7 @@ function Dial({ minutes, running, set, children }: { minutes: number; running: b
   const at = (e: { clientX: number; clientY: number }) => {
     const r = ref.current!.getBoundingClientRect(), a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2)))
     const m = Math.max(5, Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 12) * 5 || 60)
-    if (m !== last.current) { last.current = m; feel('tap'); set(m) }
+    if (m !== last.current) { last.current = m; feel('detent', { rate: 0.92 + m / 60 * 0.22 }); set(m) } // the spring tightens as it winds
   }
   const shown = Math.min(60, minutes), angle = Math.min(359.9, shown / 60 * 360)
   return (

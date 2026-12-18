@@ -12,7 +12,7 @@ const offline = (): Plugin => ({
   name: 'desk-offline', apply: 'build',
   generateBundle(_o, bundle) {
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? walk(path.join(d, f.name)) : [path.relative('public', path.join(d, f.name)).replace(/\\/g, '/')]))
-    const files = ['./', ...Object.keys(bundle).filter(f => !/livekit|\.woff$|cyrillic|vietnamese/.test(f) && f !== 'index.html'), ...walk('public').filter(f => !/^icon-.*png$/.test(f))]
+    const files = ['./', ...Object.keys(bundle).filter(f => !/livekit|\.woff$|cyrillic|vietnamese/.test(f) && f !== 'index.html'), ...walk('public').filter(f => !/^icon-.*png$|^sound\//.test(f))] // sounds are cached when first played, not on install
     const version = crypto.createHash('sha256').update(files.join() + fs.readFileSync('index.html', 'utf8')).digest('hex').slice(0, 10)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: fs.readFileSync('tools/offline/sw.js', 'utf8').replace('__FILES__', JSON.stringify(files)).replaceAll('__VERSION__', version) })
   },

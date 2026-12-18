@@ -622,3 +622,17 @@ p, .sub, .empty-state p { text-wrap: pretty; }
 @media (hover: hover) and (pointer: fine) { .acct-sso:hover { border-color: light-dark(rgba(28, 26, 23, .2), rgba(255, 255, 255, .2)); } }
 .acct-sso-mark { flex: none; }
 .acct .ways .acct-or { margin-top: var(--sp-2); }
+
+/* #listen: every sound, to hear. */
+.listen .ac-sec { margin-top: var(--sp-6); }
+.ls-row { padding-inline: var(--sp-4); }
+.ls-row > span:first-child { display: grid; gap: 2px; }
+.ls-row small { color: var(--muted); font-size: var(--t-foot); }
+.ac-group .ls-btns { display: flex; flex-direction: row; align-items: center; gap: var(--sp-1); flex-shrink: 0; }
+.ls-btns .btn { height: 28px; padding: 0 var(--sp-3); }
+.ls-meter { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); color: var(--muted); font-size: var(--t-cap); }
+.ls-bar { position: relative; flex: 1; height: 3px; border-radius: var(--r-full); background: var(--line); overflow: hidden; }
+.ls-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--l, 0)); background: var(--lake); transition: transform 60ms linear; }
+.ls-meter .num { width: 48px; text-align: right; }
+.ac-group .ls-places { grid-template-columns: repeat(3, 1fr); }
+.ac-group .tones:has(> :nth-child(4)) { grid-template-columns: repeat(4, 1fr); }

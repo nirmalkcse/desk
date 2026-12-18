@@ -1,0 +1,252 @@
+{
+ "version": 1,
+ "places": {
+  "rain": {
+   "beds": [
+    {
+     "file": "rain-a.m4a",
+     "seconds": 60.0,
+     "lufs": -27,
+     "from": "RAINVege_Rain Mixed Forest Dropping On Leaves And Gravel Path_JSE_FoN_Quad.wav",
+     "at": 3.0,
+     "format": "quad"
+    },
+    {
+     "file": "rain-b.m4a",
+     "seconds": 60.0,
+     "lufs": -31,
+     "from": "RAIN_Rain at Night Slow Crescendo Calm Suburban_BOLT_BackyardRain_UsiPro.wav",
+     "at": 193.0,
+     "format": "stereo"
+    }
+   ],
+   "moments": {
+    "file": "rain-moments.flac",
+    "spots": [
+     {
+      "kind": "thunder",
+      "at": 0.0,
+      "dur": 12.006646,
+      "az": 110,
+      "src": 7.35
+     },
+     {
+      "kind": "thunder",
+      "at": 12.106646,
+      "dur": 12.006646,
+      "az": 46,
+      "src": 76.5
+     },
+     {
+      "kind": "thunder",
+      "at": 24.213292,
+      "dur": 12.006646,
+      "az": -26,
+      "src": 81.6
+     },
+     {
+      "kind": "thunder",
+      "at": 36.319938,
+      "dur": 12.006646,
+      "az": 101,
+      "src": 114.95
+     },
+     {
+      "kind": "bird",
+      "at": 48.426583,
+      "dur": 3.006646,
+      "az": 51,
+      "src": 28.6
+     },
+     {
+      "kind": "bird",
+      "at": 51.533229,
+      "dur": 3.006646,
+      "az": -67,
+      "src": 35.4
+     }
+    ]
+   }
+  },
+  "forest": {
+   "beds": [
+    {
+     "file": "forest-a.m4a",
+     "seconds": 60.0,
+     "lufs": -29,
+     "from": "AMB - 7.1.4 - Suburb Outskirts - Forest Edge - Outside Summerhouse - Many Birds - Wind - Atmos - EHR - 5.1 stem.wav",
+     "at": 295.0,
+     "format": "atmos"
+    },
+    {
+     "file": "forest-b.m4a",
+     "seconds": 60.0,
+     "lufs": -34,
+     "from": "AMBForst_Spring Noon Deciduous Forest Gentle Wind Leaves Rustling Blackbird Raven in Background_JSE_FA.wav",
+     "at": 37.0,
+     "format": "stereo"
+    }
+   ],
+   "moments": {
+    "file": "forest-moments.flac",
+    "spots": [
+     {
+      "kind": "woodpecker",
+      "at": 0.0,
+      "dur": 3.506646,
+      "az": 120,
+      "src": 3.25
+     },
+     {
+      "kind": "woodpecker",
+      "at": 3.606646,
+      "dur": 3.506646,
+      "az": 84,
+      "src": 11.15
+     },
+     {
+      "kind": "woodpecker",
+      "at": 7.213292,
+      "dur": 3.506646,
+      "az": -40,
+      "src": 18.35
+     },
+     {
+      "kind": "woodpecker",
+      "at": 10.819937,
+      "dur": 3.506646,
+      "az": -29,
+      "src": 23.1
+     },
+     {
+      "kind": "bird",
+      "at": 14.426583,
+      "dur": 3.006646,
+      "az": -69,
+      "src": 10.35
+     },
+     {
+      "kind": "bird",
+      "at": 17.533229,
+      "dur": 3.006646,
+      "az": 85,
+      "src": 28.6
+     },
+     {
+      "kind": "bird",
+      "at": 20.639875,
+      "dur": 3.006646,
+      "az": -49,
+      "src": 35.4
+     },
+     {
+      "kind": "bird",
+      "at": 23.746521,
+      "dur": 3.006646,
+      "az": -43,
+      "src": 46.15
+     }
+    ]
+   }
+  },
+  "waterfall": {
+   "beds": [
+    {
+     "file": "waterfall-a.m4a",
+     "seconds": 60.0,
+     "lufs": -27,
+     "from": "WATRFlow_Small Waterfall, Close, Constant, White Noise, Bubbling_Immersive Creek_RODE NTSF1 AmbiX.wav",
+     "at": 539.0,
+     "format": "ambix"
+    },
+    {
+     "file": "waterfall-b.m4a",
+     "seconds": 60.0,
+     "lufs": -34,
+     "from": "WATRFlow_Creek Rocky Distant Falls Loop_Cascadia FW.wav",
+     "at": 119.0,
+     "format": "stereo"
+    }
+   ],
+   "moments": {
+    "file": "waterfall-moments.flac",
+    "spots": [
+     {
+      "kind": "bird",
+      "at": 0.0,
+      "dur": 3.006646,
+      "az": 60,
+      "src": 10.35
+     },
+     {
+      "kind": "bird",
+      "at": 3.106646,
+      "dur": 3.006646,
+      "az": -104,
+      "src": 28.6
+     },
+     {
+      "kind": "bird",
+      "at": 6.213292,
+      "dur": 3.006646,
+      "az": 109,
+      "src": 35.4
+     }
+    ]
+   }
+  },
+  "night": {
+   "beds": [
+    {
+     "file": "night-a.m4a",
+     "seconds": 60.0,
+     "lufs": -30,
+     "from": "AMBForst_Nighttime-Woodlands Windy Trees Rustling Quiet_SYSO_SYSO009.wav",
+     "at": 181.0,
+     "format": "stereo"
+    },
+    {
+     "file": "night-b.m4a",
+     "seconds": 60.0,
+     "lufs": -34,
+     "from": "AMBRurl_Ambience, Countryside, Quite Fields, Slow Cicadas, 3 Close, Fly_KS_Spatial Counstryside-AmbiX_KSL_KS011.wav",
+     "at": 171.0,
+     "format": "ambix"
+    }
+   ],
+   "moments": {
+    "file": "night-moments.flac",
+    "spots": [
+     {
+      "kind": "owls",
+      "at": 0.0,
+      "dur": 3.006646,
+      "az": -105,
+      "src": 8.0
+     },
+     {
+      "kind": "owls",
+      "at": 3.106646,
+      "dur": 3.006646,
+      "az": -34,
+      "src": 14.4
+     },
+     {
+      "kind": "owls",
+      "at": 6.213292,
+      "dur": 3.006646,
+      "az": 73,
+      "src": 20.4
+     },
+     {
+      "kind": "owls",
+      "at": 9.319937,
+      "dur": 3.006646,
+      "az": 82,
+      "src": 32.5
+     }
+    ]
+   }
+  }
+ }
+}

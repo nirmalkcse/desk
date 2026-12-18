@@ -19,3 +19,5 @@ desk-source.zip
 # Desktop app build output
 desktop/out
 release
+# sound tools
+tools/sound/__pycache__/

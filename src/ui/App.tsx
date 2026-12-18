@@ -63,7 +63,7 @@ const named = <T,>(p: Promise<T>, k: keyof T) => p.then(m => ({ default: m[k] as
 const AskPage = lazy(() => named(import('./Forms'), 'AskPage')), FormPage = lazy(() => named(import('./Forms'), 'FormPage'))
 const StatusPage = lazy(() => named(import('./Status'), 'StatusPage')), Timeline = lazy(() => named(import('./Timeline'), 'Timeline')), Overview = lazy(() => named(import('./Overview'), 'Overview'))
 const TableView = lazy(() => named(import('./Table'), 'TableView')), ImportExport = lazy(() => named(import('./ImportExport'), 'ImportExport'))
-const ProfilePage = lazy(() => named(import('./profile'), 'ProfilePage')), AdminPage = lazy(() => named(import('./AdminPage'), 'AdminPage'))
+const ProfilePage = lazy(() => named(import('./profile'), 'ProfilePage')), AdminPage = lazy(() => named(import('./AdminPage'), 'AdminPage')), ListenPage = lazy(() => named(import('./Listen'), 'ListenPage'))
 const CallBar = lazy(() => named(import('../rooms/CallBar'), 'CallBar')), SpaceCall = lazy(() => named(import('../rooms/CallBar'), 'SpaceCall')), FloatingPlayer = lazy(() => named(import('../rooms/Music'), 'FloatingPlayer'))
 const warm = () => { void import('../rooms/CallBar'); void import('../rooms/Music') }
 if (typeof window !== 'undefined') ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 4000 }) : setTimeout(warm, 2500))
@@ -283,6 +283,7 @@ export function App() {
           {route === 'status' && <StatusPage />}
           {(route === 'me' || route.startsWith('me-')) && <ProfilePage part={route.slice(3)} />}
           {route === 'admin' && <AdminPage />}
+          {route === 'listen' && <ListenPage />}
           {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}
           {route.startsWith('form-') && <FormPage id={route.slice(5)} />}
           {route.startsWith('ask-') && <AskPage token={route.slice(4)} />}
