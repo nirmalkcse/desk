@@ -3,14 +3,14 @@ import type { PlaceId } from './sound/places'
 
 export type Sound = 'off' | PlaceId
 export const SOUNDS: { id: Sound; name: string }[] = [
-  { id: 'off', name: 'Quiet' }, { id: 'rain', name: 'Rainforest' }, { id: 'forest', name: 'Forest' },
+  { id: 'off', name: 'Quiet' }, { id: 'rain', name: 'Forest rain' }, { id: 'forest', name: 'Forest' },
   { id: 'waterfall', name: 'Waterfall' }, { id: 'night', name: 'Fireflies' }, { id: 'brown', name: 'Brown noise' },
 ]
 const KEY = 'desk:ambience'
 let level = (() => { try { const v = Number(localStorage.getItem(KEY) ?? 0.6); return v >= 0 && v <= 1 ? v : 0.6 } catch { return 0.6 } })()
 let kind: Sound = 'off', quiet = false
 
-/** The engine is a few dozen KB, so it loads the first time someone wants a sound. */
+/** The engine loads the first time someone wants a place (the recordings load then too, about 7 MB a place). */
 let engine: Promise<typeof import('./sound/places')> | null = null
 const tell = async () => {
   if (kind === 'off' && !engine) return

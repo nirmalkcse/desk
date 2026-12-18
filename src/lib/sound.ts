@@ -80,6 +80,9 @@ function loadHeads(): Promise<void> {
   })().catch(() => { headsLoading = null })
 }
 
+/** The input of the safety limiter: where every other Desk sound (a room's ambience) joins in. */
+export function output(): AudioNode | null { audio(); return out }
+
 /** Readies a group (and the head) ahead of time, e.g. when Sound is turned on. Safe to call often. */
 export function prepare(g: Group = 'ui'): void {
   const c = audio(); if (!c) return
