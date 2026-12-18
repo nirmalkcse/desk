@@ -58,7 +58,7 @@ export function Drawer() {
     </div>
   )
   return (
-    <div className="page">
+    <div className="page drawer-page">
       <h1 className="hello title-ic"><Glyph kind="drawer" color={PAGE_COLOR.drawer} size={40} className="arrive live" />Drawer</h1>
       {spaces.length > 0 && <section className="sec"><h2>Spaces</h2>
         {spaces.map(x => row(x.id, x.name, `Archived ${ago(x.archivedAt!)}`, () => { restoreSpace(x.id); toast(`${x.name} restored`) }, () => { deleteSpaceForever(x.id); toast(`${x.name} deleted`) }, x.color))}

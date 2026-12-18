@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { api, AUTH_MESSAGE, ApiError, useAuth } from '../lib/auth'
 import { canEdit, canSay, createInvite, joinInvite, leaveSpace, membersOf, myOrgs, orgOf, refreshSpaces, removeMember, roleOf, setMemberRole, shareSpace, syncOf, useSync, loadMembers, type Member, type Role } from '../lib/sync'
 import { initials } from '../rooms/me'
@@ -72,7 +72,7 @@ export function ShareDialog({ id }: { id: string }) {
                   <option value="editor">Can edit</option><option value="commenter">Can comment</option><option value="viewer">Can view</option>
                 </select>
                 {link
-                  ? <div className="row-c" style={{ justifyContent: 'stretch', flexWrap: 'nowrap' }}><input className="input" readOnly value={link} aria-label="Invite link" onFocus={e => e.target.select()} /><button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Link copied') } catch { toast('Couldn’t copy') } }}>Copy</button></div>
+                  ? <div className="key-tag" data-role={inviteRole === 'editor' ? 'Can edit' : inviteRole === 'commenter' ? 'Can comment' : 'Can view'}><input className="input" readOnly value={link} aria-label="Invite link" onFocus={e => e.target.select()} /><button className="btn primary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('Link copied') } catch { toast('Couldn’t copy') } }}>Copy</button></div>
                   : <button className="btn primary wide" onClick={async () => { try { setLink(await createInvite(id, inviteRole)) } catch (e) { fail(e) } }}>Create invite link</button>}
                 <p className="ai-note">Link valid 7 days</p>
               </div>
@@ -123,7 +123,7 @@ export function SpacePresence({ id }: { id: string }) {
   const st = sy.status
   return (
     <span className="presence">
-      {others.slice(0, 4).map(u => <Face key={u.id} u={u} ring space={id} />)}
+      {others.slice(0, 4).map((u, i, all) => <span key={u.id} className="pfan" style={{ '--i': i - all.length + 1 } as CSSProperties}><Face u={u} ring space={id} /></span>)}
       {others.length > 4 && <span className="more">+{others.length - 4}</span>}
       {st !== 'online' && <span className="sub" role="status" style={{ margin: 0 }} title="Changes are saved here and will sync when you reconnect.">{st === 'offline' ? 'Offline' : 'Reconnecting…'}</span>}
       {!canEdit(id) && <span className="badge">{canSay(id) ? 'Can comment' : 'View only'}</span>}

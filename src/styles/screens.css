@@ -282,3 +282,55 @@ html.solid :is(.dock, .callbar, .toast, .rise, .pop, .overlay) { background-colo
 .p-quiet { display: flex; align-items: center; gap: var(--sp-2); }
 .p-quiet input[type=time] { height: 34px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
 
+/* ── D5: the world of Desk. Behaviour first; a few quiet materials; never costume. ── */
+/* The kitchen timer's dial. */
+.dial { position: relative; width: 168px; height: 168px; display: grid; place-items: center; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; border-radius: 50%; corner-shape: round; }
+.dial svg[aria-disabled=true] { cursor: default; }
+.dial svg:active { cursor: grabbing; }
+.dial-face { fill: var(--sunken); stroke: light-dark(rgba(28,26,23,.06), rgba(255,255,255,.06)); }
+.dial-wedge { fill: color-mix(in oklab, var(--butter) 22%, transparent); transition: d var(--spring-micro-dur) var(--spring-micro); }
+.dial-tick { stroke: var(--faint); stroke-width: 1.6; stroke-linecap: round; }
+.dial-tick.on { stroke: var(--butter); }
+.dial-knob circle { fill: var(--surface); stroke: var(--butter); stroke-width: 2.5; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.25)); }
+.dial-knob { transition: transform var(--spring-micro-dur) var(--spring-micro); }
+.dial-time { position: relative; pointer-events: none; }
+.dial svg:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .dial-knob, .dial-wedge { transition: none; } }
+/* The Drawer slides out with a little weight at the end of its travel. */
+.drawer-page { animation: drawer-out var(--spring-release-dur) var(--spring-release) both; }
+@keyframes drawer-out { from { opacity: 0; transform: translateY(28px); } }
+/* The Logbook is a bound notebook: a ribbon marks today in the week. */
+.lb-bar.now { position: relative; }
+.lb-bar.now::before { content: ''; position: absolute; left: 50%; top: -44px; width: 12px; height: 22px; margin-left: -6px; background: var(--clay);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%); opacity: .85; transform-origin: top; animation: ribbon 600ms var(--ease-out) both; pointer-events: none; }
+@keyframes ribbon { from { transform: scaleY(.2); opacity: 0; } }
+/* A share link is a key on a tag: the role it opens is written on it. */
+.key-tag { position: relative; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-8); border-radius: var(--r-md); background: var(--sunken); border: 1px dashed var(--line); }
+.key-tag::before { content: ''; position: absolute; left: var(--sp-3); top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; corner-shape: round; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--faint); }
+.key-tag::after { content: attr(data-role); position: absolute; top: -9px; left: var(--sp-8); padding: 0 var(--sp-2); font-size: var(--t-cap2); font-weight: var(--w-semi); letter-spacing: var(--tr-cap); text-transform: uppercase; color: var(--muted); background: var(--raised); border-radius: var(--r-full); }
+.key-tag .input { flex: 1; background: var(--surface); }
+/* Words the AI writes on tracing paper settle in like ink. */
+.card:has(.tmark) > .t { animation: ink-settle 700ms var(--ease-out) both; }
+@keyframes ink-settle { from { opacity: 0; filter: blur(2px); letter-spacing: .02em; } }
+/* Slips tear away: they're receipts. */
+.toast { touch-action: pan-y; }
+/* Choosing from a row brings the centred choice forward. */
+@supports (animation-timeline: view()) {
+  @media (max-width: 700px) {
+    .ns-pick.presets > button, .ns-pick.presets > .ns-own { animation: carousel linear both; animation-timeline: view(inline); }
+    @keyframes carousel { 0%, 100% { scale: .94; opacity: .7; } 50% { scale: 1; opacity: 1; } }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .drawer-page, .lb-bar.now::before, .card:has(.tmark) > .t, .ns-pick.presets > * { animation: none !important; } }
+/* Faces on a shared space overlap like a hand of cards and spread apart when you reach for them. */
+.presence { gap: 0; }
+.presence .pfan + .fan { margin-left: -10px; }
+.presence .pfan { display: inline-flex; transition: translate var(--spring-snappy-dur) var(--spring-snappy); }
+.presence .pfan .av { margin-left: 0; }
+@media (hover: hover) and (pointer: fine) { .presence:hover .fan { translate: calc(var(--i) * 14px) 0; } }
+.presence:focus-within .fan { translate: calc(var(--i) * 14px) 0; }
+/* The inbox is a letter tray: what's new slides in from the top. */
+.tray .tray-row { transition: opacity var(--spring-swift-dur) var(--spring-swift), translate var(--spring-swift-dur) var(--spring-swift); }
+@starting-style { .tray .tray-row { opacity: 0; translate: 0 -10px; } }
+@media (prefers-reduced-motion: reduce) { .presence .pfan, .tray .tray-row { transition: none; } }

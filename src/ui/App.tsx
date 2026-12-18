@@ -46,6 +46,7 @@ import { saveMine, shareTemplate, templateFrom } from '../lib/templates'
 import { orgOf } from '../lib/sync'
 import { SWITCH } from '../lib/feel'
 import { KnockSlips } from './Knock'
+import { animate, projectedProgress, SPRINGS, VelocityTracker } from '../lib/physics'
 
 
 /** Views appear as they become useful (progressive disclosure). */
@@ -189,6 +190,20 @@ function SaveTemplate({ id, close }: { id: string; close: () => void }) {
   )
 }
 
+/** A slip is a receipt: swipe it sideways and it tears away (a flick is enough; a nudge springs back). */
+function tearAway(e: React.PointerEvent<HTMLElement>, gone: () => void) {
+  if ((e.target as HTMLElement).closest('button') || e.button > 0) return
+  const el = e.currentTarget, x0 = e.clientX, v = new VelocityTracker(); let dx = 0, on = false
+  const move = (m: PointerEvent) => { dx = m.clientX - x0; if (!on && Math.abs(dx) < 6) return; on = true; v.add(dx, m.timeStamp); el.style.translate = `${dx}px 0`; el.style.rotate = `${dx / 40}deg`; el.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 300)) }
+  const up = (u: PointerEvent) => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return
+    const speed = v.velocity(u.timeStamp), w = el.getBoundingClientRect().width
+    if (Math.abs(projectedProgress(dx, speed, w * 0.6)) > 0.5) { feel('tap'); animate({ from: dx, to: Math.sign(dx || speed) * w * 1.4, velocity: speed, spring: SPRINGS.swift, onUpdate: n => { el.style.translate = `${n}px 0`; el.style.opacity = String(Math.max(0, 1 - Math.abs(n) / w)) }, onComplete: gone }) }
+    else animate({ from: dx, to: 0, velocity: speed, spring: SPRINGS.release, onUpdate: n => { el.style.translate = n ? `${n}px 0` : ''; el.style.rotate = n ? `${n / 40}deg` : ''; el.style.opacity = '' } })
+  }
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+}
+
 export function App() {
   const s = useAppState()
   const ui = useUI()
@@ -280,7 +295,7 @@ export function App() {
       <Dock route={route} />
       <div className="toasts" aria-live="polite" style={{ '--n': ui.toasts.length } as CSSProperties}>
         {ui.toasts.map((t, i) => (
-          <div key={t.id} className={'toast' + (t.bye ? ' bye' : '') + (i < ui.toasts.length - 1 ? ' behind' : '')} style={{ '--d': ui.toasts.length - 1 - i } as CSSProperties}>
+          <div key={t.id} className={'toast' + (t.bye ? ' bye' : '') + (i < ui.toasts.length - 1 ? ' behind' : '')} style={{ '--d': ui.toasts.length - 1 - i } as CSSProperties} onPointerDown={e => tearAway(e, () => dismiss(t.id))}>
             <svg className="t-time" viewBox="0 0 20 20" aria-hidden="true">
               <circle cx="10" cy="10" r="8" />
               <circle cx="10" cy="10" r="8" className="left" style={{ animationDuration: `${t.ms}ms` }} />

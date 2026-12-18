@@ -165,7 +165,7 @@ export function Timer() {
           </div>
           <div className="ts-time">
             <button className="ts-step" onClick={() => nudge(-5)} aria-label="5 minutes less" disabled={running}>−</button>
-            <span className={'num' + (running ? ' live' : '')}>{fmt(left)}</span>
+            <Dial minutes={left / MIN} running={running} set={m => { if (!running) set({ ...t, left: m * MIN, planned: m * MIN }) }}><span className={'num' + (running ? ' live' : '')}>{fmt(left)}</span></Dial>
             <button className="ts-step" onClick={() => nudge(5)} aria-label="5 minutes more">+</button>
           </div>
           {t.card && <div className="ts-on"><span>On</span><b>{t.card.title}</b><button aria-label="Unlink card" onClick={() => set({ ...t, card: null })}><Icon n="x" s={13} /></button></div>}
@@ -183,6 +183,33 @@ export function Timer() {
           </div>
         </div>, document.body,
       )}
+    </div>
+  )
+}
+
+/**
+ * A kitchen timer's dial (docs/design-plan.md §8): turn it to set, sixty minutes to a turn, a detent and a soft tap
+ * every five. While it runs, it only shows what's left. Arrow keys turn it too.
+ */
+function Dial({ minutes, running, set, children }: { minutes: number; running: boolean; set: (m: number) => void; children: React.ReactNode }) {
+  const ref = useRef<SVGSVGElement>(null), last = useRef(Math.round(minutes))
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = ref.current!.getBoundingClientRect(), a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2)))
+    const m = Math.max(5, Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 12) * 5 || 60)
+    if (m !== last.current) { last.current = m; feel('tap'); set(m) }
+  }
+  const shown = Math.min(60, minutes), angle = Math.min(359.9, shown / 60 * 360)
+  return (
+    <div className="dial">
+      <svg ref={ref} viewBox="0 0 120 120" role="slider" tabIndex={running ? -1 : 0} aria-label="Turn to set the time" aria-valuemin={5} aria-valuemax={60} aria-valuenow={Math.round(shown)} aria-valuetext={`${Math.round(minutes)} minutes`} aria-disabled={running}
+        onPointerDown={e => { if (running) return; e.currentTarget.setPointerCapture(e.pointerId); at(e) }} onPointerMove={e => { if (!running && e.buttons) at(e) }}
+        onKeyDown={e => { if (running) return; const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 5 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -5 : 0; if (d) { e.preventDefault(); const m = Math.min(60, Math.max(5, Math.round(minutes / 5) * 5 + d)); last.current = m; feel('tap'); set(m) } }}>
+        <circle cx="60" cy="60" r="52" className="dial-face" />
+        {Array.from({ length: 12 }, (_, i) => <line key={i} x1="60" y1={i % 3 ? 12 : 10} x2="60" y2="17" transform={`rotate(${i * 30} 60 60)`} className={'dial-tick' + (i * 5 < shown ? ' on' : '')} />)}
+        <path d={`M60 60 L60 8 A52 52 0 ${angle > 180 ? 1 : 0} 1 ${60 + 52 * Math.sin(angle * Math.PI / 180)} ${60 - 52 * Math.cos(angle * Math.PI / 180)} Z`} className="dial-wedge" />
+        <g transform={`rotate(${angle} 60 60)`} className="dial-knob"><circle cx="60" cy="12" r="6" /></g>
+      </svg>
+      <span className="dial-time">{children}</span>
     </div>
   )
 }
