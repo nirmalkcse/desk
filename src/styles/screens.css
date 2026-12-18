@@ -466,3 +466,4 @@ p, .sub, .empty-state p { text-wrap: pretty; }
 .ls-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--l, 0)); background: var(--lake); transition: transform 60ms linear; }
 .ls-meter .num { width: 48px; text-align: right; }
 .ac-group .ls-places { grid-template-columns: repeat(3, 1fr); }
+.ac-group .tones:has(> :nth-child(4)) { grid-template-columns: repeat(4, 1fr); }

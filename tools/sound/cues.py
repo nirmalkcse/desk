@@ -201,14 +201,22 @@ def warn(r, k):
 
 def lamp(up):
     def f(r, k): return _lamp(r, k, up)
-    f.__doc__ = "The lamp switched " + ("on: a real switch clicked up, bright and clear, its housing warm under it." if up else "off: the same switch clicked down, a touch darker and heavier."); return f
+    f.__doc__ = "The lamp switched " + ("on: a fine tactile switch thrown up: a small bump, a crisp snap, its warm housing, the spring inside." if up else "off: the same switch thrown down, deeper and a touch heavier."); return f
 
 def _lamp(r, k, up):
-    c = round((60 if up else -200) + U(r, -25, 25))
-    sw = clip("LEVER", 0.191, 0.2, hp=140, lp=9000 if up else 7000, ear=-3, air=18000, warm=0, cents=c, soft=(1.2, 3500, 14), fout=0.1)
-    housing = body("LEVER", 0.191, c - 700, lp=900, hp=90, dur=0.18)
-    n = int(0.32 * SR); t = 0.01
-    dry = place_at(n, [(sw, -22 + U(r, -0.5, 0.5), t + 0.0006, "peak"), (housing, -27, t, "peak"), (weight(k, -500 if up else -750), -31 if up else -29, t + 0.002, "peak")])
+    """A premium tactile switch, in five real parts: the finger meets a small bump (pre-travel), the actuator snaps
+    (crisp, open to 9 kHz), the switch's own mechanism presses home, its housing answers warm and woody with a felt
+    weight, and the spring inside gives the faintest metallic tink."""
+    c = round(U(r, -20, 20)) + (0 if up else -380)
+    bump = detail("PUMP", PUMP[(k + 1) % len(PUMP)], c - 300, hp=1800, lp=8000, dur=0.025, soft=0.8)
+    snap = clip("DRYERSW", 0.0, 0.08, hp=900, lp=9000 if up else 7500, ear=-5.5, air=18000, warm=0, cents=c - 450, soft=(0.6, 4500, 14), fout=0.04)
+    mech = clip("BUTTON", 0.0, 0.1, hp=180, lp=4500, ear=-3, warm=1.5, cents=c - 250, soft=(1.2, 1800, 14), fout=0.05)
+    housing = body("CHESS", CHESS[k % 3], c - 650, lp=1300, dur=0.09, soft=2.0, drive=2.2)
+    spring = clip("LEVER2", 0.0, 0.25, hp=2200, lp=8000, ear=-4, air=18000, warm=0, cents=c - 200, soft=(1.0, 4000, None), damp=(15, 60), fout=0.12)
+    n = int(0.36 * SR); t = 0.024
+    dry = place_at(n, [(bump, -40 + U(r, -1, 1), t - 0.018 - U(r, 0, 0.004), "peak"),
+                       (snap, -25 + U(r, -0.5, 0.5), t, "peak"), (mech, -28, t + 0.0008, "peak"), (housing, -27 if up else -25.5, t + 0.0012, "peak"),
+                       (weight(k, -550 if up else -800), -32 if up else -30, t + 0.002, "peak"), (spring, -43, t + 0.004, "peak")])
     return dict(dry=dry, room=SALON, wet=-12, bloom=-28, lufs=-36, peak=-21)
 
 def chime_piano(r, k):
@@ -231,6 +239,86 @@ def chime_porcelain(r, k):
     n = int(1.6 * SR)
     dry = place_at(n, [(a, -24, 0.012, "peak"), (b, -31, 0.012 + 0.34, "peak")])
     return dict(dry=dry, room=OPERA, wet=-7, peak=-22)
+
+# ---- the focus timer: a real mechanical kitchen timer (a clock's own ticks, a ratchet, a spring)
+TICK = (1.109, 2.229, 0.402, 3.758)     # the clock mechanism's bright, short ticks
+TOCK = (1.671, 0.866, 0.007)            # and its lower, slightly ringing tocks
+
+def tick_take(k, cents=0, lp=7000, bright=True):
+    src = TICK if bright else TOCK
+    return clip("CLOCK", src[k % len(src)] - 0.004, 0.07, hp=500 if bright else 300, lp=lp, ear=-3, air=18000, warm=0.5, cents=cents, soft=(0.8, 3500, 14), fout=0.03)
+
+def timer_detent(r, k):
+    """The dial turned one step: a ratchet's detent clicking into place, a small wooden knob under the finger.
+    (The app raises its pitch slightly as the dial winds further, as a tightening spring does.)"""
+    c = round(U(r, -25, 25)); n = int(0.14 * SR)
+    dry = place_at(n, [(tick_take(k, c - 100, lp=8000), -27, 0.008, "peak"), (body("CHESS", CHESS[k % 3], c - 700, lp=1200, dur=0.05, soft=2.0), -31, 0.008, "peak")])
+    return dict(dry=dry, room=SALON, wet=-14, bloom=-32, lufs=-40, peak=-24)
+
+def timer_start(r, k):
+    """Wound and let go: a quick run of the ratchet as the spring is wound, then the mechanism catching and
+    beginning to run (a soft, settled click, the timer's weight under it)."""
+    clicks, t, gap = [], 0.006, 0.055
+    for i in range(5):
+        clicks.append((tick_take(k + i, round(U(r, -20, 20)) + 40 * i, lp=6000 + 400 * i, bright=i % 2 == 0), -34 + 1.2 * i, t, "peak"))
+        t += gap; gap *= 0.82                                 # winding faster as the hand gets going
+    t += 0.07
+    catch = clip("LEVERS", 0.0, 0.16, hp=200, lp=6500, ear=-4, air=18000, warm=0.5, cents=round(-500 + U(r, -20, 20)), soft=(1.4, 2500, 14), fout=0.08)
+    clicks += [(catch, -27, t, "peak"), (body("CHESS", CHESS[k % 3], -800, lp=1000, dur=0.08), -29, t + 0.001, "peak"), (weight(k, -800), -32, t + 0.002, "peak")]
+    return dict(dry=place_at(int((t + 0.3) * SR), clicks), room=SALON, wet=-12, bloom=-28, lufs=-36, peak=-21)
+
+def timer_pause(r, k):
+    """Paused: the escapement braked, a soft catch, a touch darker than the start."""
+    c = round(U(r, -20, 20))
+    catch = clip("LEVERS", 0.0, 0.16, hp=160, lp=5000, ear=-4, warm=1, cents=c - 900, soft=(1.8, 2000, 14), fout=0.08)
+    dry = place_at(int(0.3 * SR), [(catch, -27, 0.01, "peak"), (tick_take(k, c - 300, lp=5000, bright=False), -33, 0.012, "peak"), (weight(k, -900), -32, 0.012, "peak")])
+    return dict(dry=dry, room=SALON, wet=-13, bloom=-30, lufs=-38, peak=-22)
+
+def timer_reset(r, k):
+    """Reset: the spring let run down, the ratchet's clicks slowing and falling, then still."""
+    clicks, t, gap = [], 0.006, 0.026
+    for i in range(7):
+        clicks.append((tick_take(k + i, round(U(r, -20, 20)) - 60 * i, lp=7000 - 500 * i, bright=i % 2 == 0), -31 - 1.0 * i, t, "peak"))
+        t += gap; gap *= 1.22                                 # slowing as the spring loses its pull
+    clicks.append((body("CHESS", CHESS[k % 3], -900, lp=900, dur=0.07), -32, t, "peak"))
+    return dict(dry=place_at(int((t + 0.3) * SR), clicks), room=SALON, wet=-13, bloom=-30, lufs=-38, peak=-22)
+
+def chime_clock(r, k):
+    """Time's up (Clock): the last, deepest strike of an antique clock, left to ring out."""
+    x = clip("CLOCKMECH", 8.82, 4.2, hp=90, lp=4500, ear=-4, warm=1.5, soft=(3.0, 1500, None), fin=0.002, fout=1.6, from_onset=True)
+    return dict(dry=place_at(int(4.4 * SR), [(x, -23, 0.012, "peak")]), room=OPERA, wet=-9, peak=-22)
+
+def countdown_times(seconds=60.0, last=0.7):
+    """When the last minute's ticks fall: two seconds apart at first, quickening smoothly to half a second, and
+    none in the final 0.7 s (a held breath before the bell)."""
+    out, t = [], 0.0
+    while True:
+        rem = seconds - t
+        if rem < last: break
+        out.append(t); t += 0.5 + 1.5 * (rem / seconds) ** 1.3
+    return out
+
+def countdown(r, k):
+    """The last minute: a clock's tick and tock, sparse and faint at first, slowly quickening, a little louder and
+    brighter as the end nears; in the last ten seconds the room opens around it and a soft wooden heartbeat joins
+    each tock; then a breath of silence, and the bell (the chosen 'when time is up')."""
+    S60 = 60.0; ts = countdown_times(S60); layers = []
+    for i, t in enumerate(ts):
+        rem = S60 - t; x = 1 - rem / S60                     # 0 at a minute out, 1 at the end
+        bright = i % 2 == 0
+        lvl = -12 * (1 - x) ** 0.8                           # from -12 dB to full
+        swing = U(r, -0.006, 0.006) if i else 0
+        layers.append((tick_take(i, round(U(r, -15, 15)) + (0 if bright else -140), lp=3800 + 3800 * x, bright=bright), -27 + lvl + (0 if bright else -0.8), t + swing + 0.01, "peak"))
+        if rem < 10 and not bright:
+            layers.append((body("CHESS", CHESS[i % 3], -900, lp=800, dur=0.07, soft=3), -33 + lvl, t + swing + 0.012, "peak"))
+    dry = place_at(int((S60 + 0.02) * SR), layers)
+    # the room opens in the last ten seconds: a fuller salon and a hall's bloom fade in under the ticks
+    near = convolve_room(dry * undb(-14), SALON(), pre_ms=6)
+    w1 = convolve_room(dry * undb(-9), SALON(), pre_ms=6); w2 = convolve_room(dry * undb(-20), BLOOM(), pre_ms=22)
+    n = max(near.shape[1], w1.shape[1], w2.shape[1]); room = np.zeros((2, n), np.float32); open_ = np.zeros((2, n), np.float32)
+    room[:, :near.shape[1]] += near; open_[:, :w1.shape[1]] += w1; open_[:, :w2.shape[1]] += w2
+    tt = np.arange(n) / SR; m = np.clip((tt - (S60 - 12)) / 10, 0, 1) ** 1.5
+    return dict(dry=dry, room_stereo=(room * (1 - m) + open_ * m).astype(np.float32), peak=-25)
 
 # ---- knocks: Desk's own sound (a tap for something addressed to you; for a call, two knocks on a wooden door first)
 def tone_drop(r, k):
@@ -279,9 +367,12 @@ CUES = {
     "peel": ("ui", 4, peel, 0), "pen": ("ui", 5, pen, 0), "heavy": ("ui", 4, heavy, 0), "warn": ("ui", 4, warn, 0),
     "lamp-on": ("ui", 2, lamp(True), 0), "lamp-off": ("ui", 2, lamp(False), 0), "chime": ("ui", 2, chime_piano, 0),
     "knock-drop": ("knock", 4, knock_tap("drop"), 0),
+    # the focus timer
+    "timer-detent": ("timer", 6, timer_detent, 0), "timer-start": ("timer", 3, timer_start, 0), "timer-pause": ("timer", 3, timer_pause, 0),
+    "timer-reset": ("timer", 2, timer_reset, 0), "countdown": ("timer", 1, countdown, 0),
     # the alternatives you can choose instead (loaded only when chosen or listened to)
     "success-crystal": ("more", 4, success_crystal, 0), "success-porcelain": ("more", 4, success_porcelain, 0),
-    "chime-bell": ("more", 1, chime_bell, 0), "chime-porcelain": ("more", 1, chime_porcelain, 0),
+    "chime-bell": ("more", 1, chime_bell, 0), "chime-clock": ("more", 1, chime_clock, 0), "chime-porcelain": ("more", 1, chime_porcelain, 0),
     "knock-porcelain": ("more", 3, knock_tap("porcelain"), 0), "knock-brass": ("more", 3, knock_tap("brass"), 0),
     "knock-door": ("knock", 4, knock_door, -25),
 }
@@ -291,8 +382,8 @@ def render_take(f, seed, k):
     r = np.random.default_rng(seed); spec = f(r, k)
     dry = finish_dc(spec["dry"])
     if "bloom" in spec: dry = polish(dry)
-    room = convolve_room(dry * undb(spec["wet"]), spec["room"](), pre_ms=6)
-    if "bloom" in spec:
+    room = spec["room_stereo"] if "room_stereo" in spec else convolve_room(dry * undb(spec["wet"]), spec["room"](), pre_ms=6)
+    if "bloom" in spec and "room_stereo" not in spec:
         far = convolve_room(dry * undb(spec["bloom"]), BLOOM(), pre_ms=22)
         n = max(room.shape[1], far.shape[1]); both = np.zeros((2, n), np.float32); both[:, :room.shape[1]] += room; both[:, :far.shape[1]] += far; room = both
     room = fade(room, 0, 0.12)

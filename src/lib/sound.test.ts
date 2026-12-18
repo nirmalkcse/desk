@@ -24,7 +24,7 @@ function flacInfo(file: string) {
 describe('interface sounds and knocks', () => {
   it('has every sound the app plays', () => {
     const wanted = ['tap', 'success', 'success-crystal', 'success-porcelain', 'drop', 'stick', 'peel', 'pen', 'heavy', 'warn', 'lamp-on', 'lamp-off', 'chime', 'chime-bell', 'chime-porcelain',
-      'knock-drop', 'knock-porcelain', 'knock-brass', 'knock-door']
+      'knock-drop', 'knock-porcelain', 'knock-brass', 'knock-door', 'chime-clock', 'timer-detent', 'timer-start', 'timer-pause', 'timer-reset', 'countdown']
     for (const c of wanted) expect(sounds.cues[c], c).toBeTruthy()
   })
   it('gives frequent sounds several takes, so a press never repeats the last one', () => {
@@ -51,6 +51,13 @@ describe('interface sounds and knocks', () => {
   it('says what the sounds are made of, and that they are not Apache-2.0', () => {
     const n = fs.readFileSync(path.join(dir, 'NOTICE.md'), 'utf8')
     expect(n).toMatch(/not\*\* covered by Desk's Apache-2.0/); expect(n).toMatch(/Sonniss/); expect(n).toMatch(/SADIE II/); expect(n).toMatch(/Salamander/)
+  })
+})
+
+describe('the timer', () => {
+  it('has a whole last minute to count down, so it can be joined at any point', () => {
+    const [, dur] = sounds.cues.countdown.takes[0]
+    expect(dur).toBeGreaterThan(59.5); expect(dur).toBeLessThan(61)
   })
 })
 

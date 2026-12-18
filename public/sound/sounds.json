@@ -5,17 +5,22 @@
   "ui": {
    "dry": "ui-dry.flac",
    "room": "ui-room.flac",
-   "seconds": 58.607
+   "seconds": 57.837
   },
   "knock": {
    "dry": "knock-dry.flac",
    "room": "knock-room.flac",
    "seconds": 7.714
   },
+  "timer": {
+   "dry": "timer-dry.flac",
+   "room": "timer-room.flac",
+   "seconds": 76.553
+  },
   "more": {
    "dry": "more-dry.flac",
    "room": "more-room.flac",
-   "seconds": 22.148
+   "seconds": 26.208
   }
  },
  "cues": {
@@ -249,40 +254,40 @@
    "takes": [
     [
      47.653979,
-     1.191625
+     0.989104
     ],
     [
-     48.895604,
-     1.191938
+     48.693083,
+     1.069583
     ]
    ],
-   "says": "The lamp switched on: a real switch clicked up, bright and clear, its housing warm under it."
+   "says": "The lamp switched on: a fine tactile switch thrown up: a small bump, a crisp snap, its warm housing, the spring inside."
   },
   "lamp-off": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     50.137542,
-     1.275708
+     49.812667,
+     1.066854
     ],
     [
-     51.46325,
-     1.203333
+     50.929521,
+     0.967146
     ]
    ],
-   "says": "The lamp switched off: the same switch clicked down, a touch darker and heavier."
+   "says": "The lamp switched off: the same switch thrown down, deeper and a touch heavier."
   },
   "chime": {
    "group": "ui",
    "az": 0,
    "takes": [
     [
-     52.716583,
+     51.946667,
      2.892688
     ],
     [
-     55.659271,
+     54.889354,
      2.897271
     ]
    ],
@@ -333,6 +338,101 @@
     ]
    ],
    "says": "The door half of a call's ring, heard from a little to your left, where a door would be."
+  },
+  "timer-detent": {
+   "group": "timer",
+   "az": 0,
+   "takes": [
+    [
+     0.0,
+     0.895
+    ],
+    [
+     0.945,
+     0.814125
+    ],
+    [
+     1.809125,
+     0.862458
+    ],
+    [
+     2.721583,
+     0.912271
+    ],
+    [
+     3.683854,
+     1.05025
+    ],
+    [
+     4.784104,
+     0.764792
+    ]
+   ],
+   "says": "The dial turned one step: a ratchet's detent clicking into place, a small wooden knob under the finger."
+  },
+  "timer-start": {
+   "group": "timer",
+   "az": 0,
+   "takes": [
+    [
+     5.598896,
+     1.398958
+    ],
+    [
+     7.047854,
+     1.313583
+    ],
+    [
+     8.411437,
+     1.318604
+    ]
+   ],
+   "says": "Wound and let go: a quick run of the ratchet as the spring is wound, then the mechanism catching and"
+  },
+  "timer-pause": {
+   "group": "timer",
+   "az": 0,
+   "takes": [
+    [
+     9.780042,
+     1.212854
+    ],
+    [
+     11.042896,
+     1.179375
+    ],
+    [
+     12.272271,
+     1.166438
+    ]
+   ],
+   "says": "Paused: the escapement braked, a soft catch, a touch darker than the start."
+  },
+  "timer-reset": {
+   "group": "timer",
+   "az": 0,
+   "takes": [
+    [
+     13.488708,
+     1.401875
+    ],
+    [
+     14.940583,
+     1.405417
+    ]
+   ],
+   "says": "Reset: the spring let run down, the ratchet's clicks slowing and falling, then still."
+  },
+  "countdown": {
+   "group": "timer",
+   "az": 0,
+   "takes": [
+    [
+     16.396,
+     60.106646
+    ]
+   ],
+   "says": "The last minute: a clock's tick and tock, sparse and faint at first, slowly quickening, a little louder and"
   },
   "success-crystal": {
    "group": "more",
@@ -391,12 +491,23 @@
    ],
    "says": "Time's up: a small hand bell, an octave lower than it was made and held lightly, so it hums."
   },
-  "chime-porcelain": {
+  "chime-clock": {
    "group": "more",
    "az": 0,
    "takes": [
     [
      13.130333,
+     4.010146
+    ]
+   ],
+   "says": "Time's up (Clock): the last, deepest strike of an antique clock, left to ring out."
+  },
+  "chime-porcelain": {
+   "group": "more",
+   "az": 0,
+   "takes": [
+    [
+     17.190479,
      1.821917
     ]
    ],
@@ -407,15 +518,15 @@
    "az": 0,
    "takes": [
     [
-     15.00225,
+     19.062396,
      1.404833
     ],
     [
-     16.457083,
+     20.517229,
      1.291542
     ],
     [
-     17.798625,
+     21.858771,
      1.415542
     ]
    ],
@@ -426,15 +537,15 @@
    "az": 0,
    "takes": [
     [
-     19.264167,
+     23.324313,
      0.978458
     ],
     [
-     20.292625,
+     24.352771,
      0.895271
     ],
     [
-     21.237896,
+     25.298042,
      0.859708
     ]
    ],

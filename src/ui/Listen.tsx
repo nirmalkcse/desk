@@ -4,7 +4,7 @@
  * the sound from either side of the screen.
  */
 import { useEffect, useRef, useState } from 'react'
-import { CHIMES, chimeNow, DONES, doneCue, doneNow, setChime, setDone, type Chime, type Done } from '../lib/feel'
+import { chimeCue, CHIMES, chimeNow, DONES, doneCue, doneNow, setChime, setDone, type Chime, type Done } from '../lib/feel'
 import { ring, setTone, tap, TONES, toneNow, type ToneId } from '../lib/knock-sound'
 import { meter, play, prepare, wake } from '../lib/sound'
 import * as amb from '../rooms/ambience'
@@ -18,8 +18,8 @@ const UI: [cue: string, name: string, when: string][] = [
   ['pen', 'A line written', 'Your next line, a task ticked: one felt-tip stroke'],
   ['heavy', 'Something with weight', 'A call arriving, a long press done: two blocks meet'],
   ['warn', 'Look again', 'Something isn’t right: two muted knocks on felt'],
-  ['lamp-on', 'Lamp on', 'Light mode: the switch clicked up'],
-  ['lamp-off', 'Lamp off', 'Dark mode: the switch clicked down'],
+  ['lamp-on', 'Lamp on', 'Light mode: a fine tactile switch thrown up'],
+  ['lamp-off', 'Lamp off', 'Dark mode: the same switch thrown down, deeper'],
 ]
 
 /** The synthesised originals, exactly as they were, for "Before". */
@@ -79,7 +79,11 @@ function Meter() {
 
 export function ListenPage() {
   const [done, setD] = useState<Done>(doneNow), [chime, setC] = useState<Chime>(chimeNow), [tone, setT] = useState<ToneId>(toneNow), [place, setPlace] = useState<amb.Sound>('off')
-  useEffect(() => { prepare('ui'); prepare('knock'); prepare('more'); return () => amb.play('off') }, [])
+  const last = useRef<(() => void)[]>([])
+  const stopMinute = () => { last.current.forEach(f => f()); last.current = [] }
+  useEffect(() => { prepare('ui'); prepare('knock'); prepare('more'); prepare('timer'); return () => { amb.play('off'); stopMinute() } }, [])
+  /** The timer's last stretch, as it plays: the ticks quickening, a breath, then the chosen bell. */
+  const minute = (from: number) => { stopMinute(); wake(); last.current = [play('countdown', { offset: 60 - from, keep: true, az: 8 }), play(chimeCue(), { delay: from + 0.05, keep: true })] }
   const hear = (cue: string, az?: number) => { wake(); play(cue, az === undefined ? {} : { az }) }
   return (
     <div className="page read listen">
@@ -106,6 +110,14 @@ export function ListenPage() {
               <span className="ls-btns"><button className="btn sm" onClick={() => hear(doneCue(k), -20)}>Left</button><button className="btn sm" onClick={() => hear(doneCue(k), 20)}>Right</button></span>
             </div>))}</div></div>
         <div className="p-row ls-row"><span>Before<small>Two quick triangle tones</small></span><div className="ls-btns"><button className="btn sm ghost" onClick={() => BEFORE.success()}>Before</button></div></div>
+      </Group>
+      <Group title="The focus timer" note="A real kitchen timer: a ratchet as you turn it, a wind and a catch to start. During focus it stays silent; in the last minute a clock begins to tick, quickening, then a breath, then the bell.">
+        {([['timer-detent', 'Turning the dial', 'A detent every step; it rises as the spring winds', [0.92, 1.0, 1.14]], ['timer-start', 'Start', 'Wound, and the mechanism catches', [1]], ['timer-pause', 'Pause', 'The escapement braked', [1]], ['timer-reset', 'Reset', 'The spring let run down', [1]]] as [string, string, string, number[]][]).map(([cue, name, when, rates]) => (
+          <div key={cue} className="p-row ls-row"><span>{name}<small>{when}</small></span>
+            <div className="ls-btns">{rates.length > 1 ? rates.map((rt, i) => <button key={i} className="btn sm" onClick={() => { wake(); play(cue, { rate: rt }) }}>{['5 min', '25', '60'][i]}</button>) : <button className="btn sm" onClick={() => hear(cue)}>Hear</button>}</div>
+          </div>))}
+        <div className="p-row ls-row"><span>The last minute<small>Sparse and faint at first, quickening toward the end, then the bell you chose below</small></span>
+          <div className="ls-btns"><button className="btn sm" onClick={() => minute(15)}>Last 15 s</button><button className="btn sm" onClick={() => minute(60)}>Whole minute</button><button className="btn sm ghost" onClick={stopMinute}>Stop</button></div></div>
       </Group>
       <Group title="When time is up">
         <div className="p-row p-tones" role="radiogroup" aria-label="When time is up"><span>The kitchen timer’s ding<small>Choose one; it plays when a focus block ends</small></span>

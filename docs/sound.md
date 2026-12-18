@@ -43,10 +43,28 @@ beeps, filtered hiss, a modal "foley" engine): they were tidy but they never sou
 | pen | one felt-tip stroke | a marker writing cursive, softened and lowered |
 | heavy | two heavy blocks meet; the floor feels it | cardboard box, chess piece, a recorded low thump (a dropped pipe), seismic rumble |
 | warn | two muted knocks on felt | cardboard box low, a little wood |
-| lamp on / off | a switch clicked up / down | an industrial lever switch, softened |
-| chime (choose) | piano: one soft note, let ring; bell: a hand bell an octave down; porcelain: a bowl struck twice | Salamander Grand Piano; a hand bell; a ceramic cup |
+| lamp on / off | a fine tactile switch thrown up / down: a small bump, a crisp snap, the mechanism, a warm housing, the spring's faint tink | a pump click, a small switch lowered, a button's press, a chess piece and felt weight, a lever switch's spring |
+| chime (choose) | piano: one soft note, let ring; clock: an antique clock's deepest strike; bell: a hand bell an octave down; porcelain: a bowl struck twice | Salamander Grand Piano; an antique clock striking; a hand bell; a ceramic cup |
 | knock tap (choose) | Drop: a drop into a porcelain bowl; Porcelain; Brass | a cave drip, a ceramic cup; a struck spade, lowered and held |
 | knock door | two knuckle knocks on a wooden door, a little to your left | wooden door impacts, damped; a chess piece as the knuckle |
+
+## The focus timer
+
+A real mechanical kitchen timer, heard only at the moments you touch it and in its last minute. During focus it is
+silent: that is the point of it.
+
+| Moment | What you hear |
+|---|---|
+| turning the dial, ± | a ratchet's detent for each step, rising slightly in pitch as you wind further (a tightening spring); a step up rises, a step down falls |
+| start | a quick run of the ratchet as it's wound, faster as the hand gets going, then the mechanism catching |
+| pause | the escapement braked: a soft catch, darker than the start |
+| reset | the spring let run down: the ratchet's clicks slowing and falling, then still |
+| the last minute | a clock's tick and tock, two seconds apart and barely there a minute out (−56 LUFS), quickening smoothly to half a second and rising to −40 LUFS (a tap's level, never louder), brightening as it goes; in the last ten seconds the room opens and a soft wooden heartbeat joins each tock; the last tick falls 0.95 s before the end, a held breath, then the bell |
+| the end | the chosen ding (piano, clock, bell or porcelain); a break's end is 3 dB softer, and a break only hears its last 20 seconds of ticking |
+
+The last minute is one composed take, scheduled on the audio clock when the block starts (so it keeps time in a
+hidden tab) and joined part-way when needed (after a pause, a change of length, a reload). Measured end to end in
+the app with a 15-second block: ticks quickening from 0.72 to 0.52 s apart, the breath, the bell at 15.0 s.
 
 ## Places
 

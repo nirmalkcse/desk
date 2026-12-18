@@ -10,7 +10,7 @@
  *   - On Safari the audio session is "ambient": it mixes with your music and respects the silent switch.
  */
 
-type Group = 'ui' | 'knock' | 'more'
+type Group = 'ui' | 'knock' | 'more' | 'timer'
 interface Cue { group: Group; az: number; takes: [number, number][]; says: string }
 interface Manifest { version: number; sr: number; groups: Record<Group, { dry: string; room: string; seconds: number }>; cues: Record<string, Cue>; hrir: { file: string; az: number[]; taps: number; sr: number } }
 export type Spatial = 'headphones' | 'speakers'
@@ -127,6 +127,12 @@ export interface PlayOpts {
   delay?: number
   /** Pick from these takes only (indexes). */
   takes?: number[]
+  /** Start this many seconds into the take (to join a long sound already under way, like the timer's last minute). */
+  offset?: number
+  /** Playback rate: a little higher or lower, as a tightening spring raises a ratchet's click. */
+  rate?: number
+  /** A long, scheduled sound: it doesn't step aside for others, and isn't softened by them. */
+  keep?: boolean
 }
 
 /** Plays a sound by name. Returns a stop function. Silent (never an error) when audio isn't available yet. */
@@ -148,15 +154,16 @@ function start(c: AudioContext, name: string, cue: Cue, g: { dry: AudioBuffer; r
   const now = c.currentTime, t = now + 0.004 + (o.delay ?? 0)
   // a hand pressing fast presses lighter: -2 dB per press in the last 400 ms (at most -6); a double-fire within 30 ms is one sound
   const times = (recent.get(name) ?? []).filter(x => now - x < 0.4)
-  if (!o.delay && times.length && now - times[times.length - 1] < 0.03) return () => {}
-  times.push(now); recent.set(name, times)
-  const soft = -Math.min(6, 2 * (times.length - 1))
+  if (!o.delay && !o.keep && times.length && now - times[times.length - 1] < 0.03) return () => {}
+  if (!o.keep) { times.push(now); recent.set(name, times) }
+  const soft = o.keep ? 0 : -Math.min(6, 2 * (times.length - 1))
   // a different take from the last one
   const pool = (o.takes ?? cue.takes.map((_, i) => i)).filter(i => i < cue.takes.length)
   let k = pool[Math.floor(Math.random() * pool.length)] ?? 0
   if (pool.length > 1 && k === lastTake.get(name)) k = pool[(pool.indexOf(k) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length]
   lastTake.set(name, k)
-  const [at, dur] = cue.takes[k]
+  const [at0, dur0] = cue.takes[k], off = Math.max(0, Math.min(dur0 - 0.01, o.offset ?? 0)), at = at0 + off, dur = dur0 - off
+  const rate = o.rate && o.rate > 0 ? o.rate : 1
   const level = c.createGain(); level.gain.value = 10 ** (((o.db ?? 0) + soft) / 20); level.connect(out!)
   const az = o.az ?? (cue.az || here(o.at))
   const nodes: AudioNode[] = [level]
@@ -176,10 +183,13 @@ function start(c: AudioContext, name: string, cue: Cue, g: { dry: AudioBuffer; r
   }
   // the room, all around
   const room = c.createBufferSource(); room.buffer = g.room; room.connect(level)
+  if (rate !== 1) { dry.playbackRate.value = rate; room.playbackRate.value = rate }
+  // joining midway: a 20 ms fade on every path (direct and room), never a click
+  if (off > 0) for (const n of nodes) if (n instanceof GainNode) { const v = n.gain.value; n.gain.setValueAtTime(0, t); n.gain.linearRampToValueAtTime(v, t + 0.02) }
   dry.start(t, at, dur); room.start(t, at, dur)
-  const end = t + dur
+  const end = t + dur / rate
   const v: Live = { end, stop: (when: number) => { try { level.gain.setTargetAtTime(0, when, 0.008); for (const n of nodes) if (n instanceof GainNode && n !== level) n.gain.setTargetAtTime(0, when, 0.008); dry.stop(when + 0.06); room.stop(when + 0.06) } catch { /* ended */ } } }
-  live.push(v)
+  if (!o.keep) live.push(v)
   room.onended = () => { const i = live.indexOf(v); if (i >= 0) live.splice(i, 1); for (const n of [dry, room, ...nodes]) try { n.disconnect() } catch { /* gone */ } }
   // never more than a few at once: the oldest steps aside
   while (live.length > MAX_VOICES) live.shift()!.stop(now)
