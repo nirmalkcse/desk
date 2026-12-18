@@ -15,6 +15,9 @@ import { Icon } from './bits'
 import { go } from './route'
 import { toast } from './ui'
 import { switchTheme } from './daylight'
+import { TONES, type ToneId } from '../lib/tones'
+import { knockSoundOn, ring, setKnockSound, setTone, tap, toneNow } from '../lib/knock-sound'
+import { canPush, pushing, setPushing } from '../lib/push'
 
 /** Where to go once you're in: the page you came from. */
 export const rememberBack = (route: string) => { if (!/^(signin|me|admin)$/.test(route)) try { sessionStorage.setItem('desk:back', route) } catch { /* private mode */ } }
@@ -87,6 +90,7 @@ export function ProfilePage() {
         <label className="p-row"><span>Reduce transparency<small>Solid surfaces instead of frosted glass</small></span><input type="checkbox" role="switch" {...SWITCH} checked={isSolid} onChange={e => { try { localStorage.setItem('desk:solid', e.target.checked ? '1' : '0') } catch { /* private */ } setSolid(e.target.checked); applySolid(e.target.checked) }} /></label>
       </section>
 
+      <Notifications />
       <section className="p-sec" aria-labelledby="p-room"><h2 id="p-room">Your desk</h2><RoomSetting /></section>
       <section className="p-sec" aria-labelledby="p-apps"><h2 id="p-apps">Connected apps</h2><Tools /></section>
       <section className="p-sec" aria-labelledby="p-safe"><h2 id="p-safe">Sign-in, security and your data</h2><Security /></section>
@@ -115,3 +119,30 @@ function ServerRow({ admin }: { admin: boolean }) {
   )
 }
 
+
+/** When and how you're reached: Desk's own sound, notifications when it's closed, focus and quiet hours. */
+function Notifications() {
+  const [on, setOn] = useState(knockSoundOn), [tone, setT] = useState<ToneId>(toneNow), [away, setAway] = useState(false), [k, setK] = useState<{ quiet?: { from: string; to: string } | null; ring?: boolean } | null>(null)
+  useEffect(() => { void pushing().then(setAway); void api<typeof k>('me/knocks').then(setK, () => setK({})) }, [])
+  const save = (next: NonNullable<typeof k>) => { setK(next); void api('me/knocks', 'PATCH', { ...next, tz: new Date().getTimezoneOffset() }).catch(() => toast('Couldn’t save')) }
+  const quiet = k?.quiet ?? null
+  return (
+    <section className="p-sec" aria-labelledby="p-knock"><h2 id="p-knock">Notifications</h2>
+      <label className="p-row"><span>Knock sounds<small>When someone calls you into a room, or something is addressed to you</small></span><input type="checkbox" role="switch" {...SWITCH} checked={on} onChange={e => { setOn(e.target.checked); setKnockSound(e.target.checked) }} /></label>
+      <div className="p-row p-tones" role="radiogroup" aria-label="Desk’s sound"><span>Desk’s sound<small>Struck objects, not synthesised. Each strike is a little different</small></span>
+        <div className="tones">{(Object.keys(TONES) as ToneId[]).map(t => (
+          <div key={t} className={'tone' + (tone === t ? ' on' : '')}>
+            <button role="radio" aria-checked={tone === t} className="tone-pick" onClick={() => { setT(t); setTone(t); tap(t, true) }}><b>{TONES[t].name}</b><small>{TONES[t].says}</small></button>
+            <button className="btn sm ghost" aria-label={`Hear ${TONES[t].name} as a call`} onClick={() => { const stop = ring(t, true); stop() }}>Call</button>
+          </div>))}</div></div>
+      <label className="p-row"><span>Reach me when Desk is closed<small>{canPush() ? 'Through your browser’s own notifications, encrypted end to end. Your computer plays its usual sound then' : 'This browser can’t do this'}</small></span>
+        <input type="checkbox" role="switch" {...SWITCH} disabled={!canPush()} checked={away} onChange={e => void setPushing(e.target.checked).then(v => { setAway(v); if (e.target.checked && !v) toast('Your browser said no; you can change it in its settings') })} /></label>
+      {k && <>
+        <label className="p-row"><span>Calls ring even while I focus<small>Otherwise a call waits for your break, like everything else</small></span><input type="checkbox" role="switch" {...SWITCH} checked={!!k.ring} onChange={e => save({ ...k, ring: e.target.checked })} /></label>
+        <div className="p-row"><span>Quiet hours<small>Nothing reaches you, not even a call. It all waits for the morning</small></span>
+          <span className="p-quiet">{quiet && <><input type="time" aria-label="Quiet from" value={quiet.from} onChange={e => save({ ...k, quiet: { ...quiet, from: e.target.value } })} /><span>to</span><input type="time" aria-label="Quiet until" value={quiet.to} onChange={e => save({ ...k, quiet: { ...quiet, to: e.target.value } })} /></>}
+            <input type="checkbox" role="switch" {...SWITCH} aria-label="Quiet hours" checked={!!quiet} onChange={e => save({ ...k, quiet: e.target.checked ? { from: '22:00', to: '07:00' } : null })} /></span></div>
+      </>}
+    </section>
+  )
+}

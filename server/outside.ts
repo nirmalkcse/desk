@@ -15,7 +15,7 @@ export function isPrivate(ip: string): boolean {
   const [a, b] = ip.split('.').map(Number)
   return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && (b === 168 || b === 0)) || (a === 198 && (b === 18 || b === 19))
 }
-export async function outside(url: string, o: { method?: string; headers?: Record<string, string>; body?: string; max?: number; ms?: number } = {}, hops = 0): Promise<{ status: number; text: string }> {
+export async function outside(url: string, o: { method?: string; headers?: Record<string, string>; body?: string | Buffer; max?: number; ms?: number } = {}, hops = 0): Promise<{ status: number; text: string }> {
   const u = new URL(url); if (!/^https?:$/.test(u.protocol) || u.username) throw new Error('only http and https addresses')
   const host = u.hostname.replace(/^\[|\]$/g, ''), found = net.isIP(host) ? [{ address: host, family: net.isIP(host) }] : await dns.lookup(host, { all: true })
   if (!allow && (!found.length || found.some(f => isPrivate(f.address)))) throw new Error('that address is inside a private network')

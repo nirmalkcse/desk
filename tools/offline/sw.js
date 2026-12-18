@@ -22,3 +22,34 @@ self.addEventListener('fetch', e => {
   }
   e.respondWith((async () => { const hit = await caches.match(r); if (hit) return hit; const got = await fetch(r); if (got.ok && /\/(assets|icons|notes)\//.test(u.pathname)) { const c = await caches.open(CACHE); void c.put(r, got.clone()) } return got })())
 })
+
+/*
+ * Knocks (docs/design-plan.md). A push arrives when Desk is closed, or from a page that's open but hidden.
+ * If a Desk window is already on screen, that window shows its own knock slip and plays Desk's sound, so the
+ * system notification is skipped. Otherwise the computer's own notification centre shows it, with Join and
+ * Not now where the browser supports actions. Browsers don't let a site choose that notification's sound.
+ */
+const show = (m) => self.registration.showNotification(m.title, {
+  body: m.body, tag: m.tag, renotify: !!m.ring, requireInteraction: !!m.ring, silent: !!m.silent,
+  icon: './icon-192.png', data: { url: m.url || '#inbox', id: m.id || null, ring: !!m.ring },
+  actions: m.ring ? [{ action: 'join', title: 'Join' }, { action: 'later', title: 'Not now' }] : [],
+})
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let m = {}; try { m = e.data ? e.data.json() : {} } catch { m = { title: 'Desk', body: e.data ? e.data.text() : '' } }
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  if (wins.some(w => w.visibilityState === 'visible')) return // the open window rings for itself
+  await show(m)
+})()))
+/** An open but hidden page asks for a notification, so it can carry actions; it plays Desk's own sound itself. */
+self.addEventListener('message', e => { if (e.data && e.data.t === 'notify') e.waitUntil(show({ ...e.data.m, silent: true })) })
+self.addEventListener('notificationclick', e => {
+  e.notification.close()
+  const d = e.notification.data || {}
+  if (e.action === 'later') return
+  e.waitUntil((async () => {
+    const url = new URL(d.url || '#inbox', self.registration.scope).href
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const w of wins) if (w.url.startsWith(self.registration.scope)) { await w.focus(); w.postMessage({ t: 'go', url }); return }
+    await self.clients.openWindow(url)
+  })())
+})

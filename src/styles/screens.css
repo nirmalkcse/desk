@@ -253,3 +253,32 @@ html.solid :is(.dock, .callbar, .toast, .rise, .pop, .overlay) { background-colo
 .save-tpl .sub { margin: 0; }
 .row-c.end { justify-content: flex-end; }
 @media (max-width: 700px) { .ns-pick.presets .ns-group { display: none; } .ns-pick.presets .ns-own { flex: 0 0 64%; scroll-snap-align: start; } }
+
+/* ── Knocks: one paper slip above the dock; its top edge drains like a fuse while it rings. ── */
+.knocks { position: fixed; left: 50%; bottom: var(--above-dock); translate: -50% 0; z-index: calc(var(--z-toast) + 1); display: grid; gap: var(--sp-2); width: min(420px, calc(100vw - 24px)); }
+@media (min-width: 900px) { .knocks { left: calc(50% + var(--rail-w) / 2); } }
+.app:has(.knocks) .toasts { bottom: calc(var(--above-dock) + 132px); }
+.knock-slip { position: relative; overflow: hidden; display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-4); border-radius: var(--r-lg);
+  background: var(--raised); box-shadow: var(--d-3); border: 1px solid light-dark(rgba(28,26,23,.06), rgba(255,255,255,.07)); animation: knock-in var(--spring-swift-dur) var(--spring-swift) both; }
+@keyframes knock-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.knock-slip p { margin: 0; font-size: var(--t-sub); line-height: 1.35; }
+.knock-acts { grid-column: 2; display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
+.knock-acts.words { justify-content: flex-start; }
+.knock-fuse { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--lake); transform-origin: 0 50%; animation: fuse linear both; }
+@keyframes fuse { to { transform: scaleX(0); } }
+.knock-offer { grid-column: 1 / -1; margin: 0; font-size: var(--t-foot); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .knock-slip { animation: none; } .knock-fuse { animation: none; opacity: .5; } }
+.invite-menu { margin-left: var(--sp-2); }
+.invite-pop { right: 0; left: auto; width: 280px; display: grid; gap: var(--sp-2); }
+.invite-pop .pick button { display: flex; align-items: center; gap: var(--sp-2); }
+
+/* ── Desk's sound, in your profile. ── */
+.p-tones { align-items: flex-start; flex-wrap: wrap; }
+.tones { display: grid; gap: var(--sp-2); min-width: min(360px, 100%); }
+.tone { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1); border-radius: var(--r-md); border: 1px solid var(--line); }
+.tone.on { border-color: var(--lake); background: var(--lake-soft); }
+.tone-pick { flex: 1; display: grid; gap: 1px; text-align: left; padding: var(--sp-2) var(--sp-3); border: 0; background: none; color: var(--ink); border-radius: calc(var(--r-md) - var(--sp-1)); }
+.tone-pick small { color: var(--muted); font-size: var(--t-foot); }
+.p-quiet { display: flex; align-items: center; gap: var(--sp-2); }
+.p-quiet input[type=time] { height: 34px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+

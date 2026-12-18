@@ -17,6 +17,9 @@ import { growDialogsFromTouch } from './ui/grow'
 import { enableTilt } from './ui/tilt'
 import { installPress } from './ui/press'
 import { applySolid } from './ui/profile'
+import { heard } from './ui/Knock'
+import { readyKnockSound } from './lib/knock-sound'
+import { hearNotificationClicks } from './lib/push'
 import { Safe } from './ui/Safe'
 import { watchForErrors } from './lib/oops'
 
@@ -31,6 +34,7 @@ init().then(() => {
   enableTilt()
   installPress()
   applySolid()
+  loud.heard = heard; readyKnockSound(); hearNotificationClicks()
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)
 })
 

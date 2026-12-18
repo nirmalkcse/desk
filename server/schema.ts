@@ -107,6 +107,10 @@ const STEPS: string[] = [
   `ALTER TABLE users ADD COLUMN photo TEXT;
    CREATE TABLE server_admins (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, by_id TEXT, at BIGINT NOT NULL);
    CREATE TABLE server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  // 13. Knocks: where to reach people when Desk is closed, and when not to.
+  `CREATE TABLE push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at BIGINT NOT NULL);
+   CREATE INDEX push_subs_user ON push_subs(user_id);
+   ALTER TABLE users ADD COLUMN knocks TEXT`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

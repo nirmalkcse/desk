@@ -19,6 +19,7 @@ import { canSeal, isPrivate } from './sealed'
 import { Captions } from './CaptionLine'
 import { Wait } from '../ui/States'
 import { useAuth } from '../lib/auth'
+import { InviteButton } from '../ui/Knock'
 
 interface Res { id: string; url: string; title: string; by: string; name: string; at: number; votes: string[] }
 const noop = () => () => {}
@@ -212,6 +213,7 @@ export default function RoomPage({ id }: { id: string }) {
 }
 
 function Room({ id, me }: { id: string; me: Me }) {
+  const signedIn = !!useAuth()
   const ses = useRoom(id)
   const voice = useCall()
   useTick()
@@ -319,7 +321,7 @@ function Room({ id, me }: { id: string; me: Me }) {
             <label className="tog"><input type="checkbox" checked={muteInFocus} onChange={e => set('muteInFocus', e.target.checked)} /> Mute during focus</label>
           </section>
           <section className="panel" aria-label="People">
-            <h3>Here now <span className="c num">{peers.length}</span><DoorControl door={door} knocking={knockers.length > 0} set={d => set('door', d)} /></h3>
+            <h3>Here now <span className="c num">{peers.length}</span><DoorControl door={door} knocking={knockers.length > 0} set={d => set('door', d)} />{signedIn && !isPrivate(id) && <InviteButton room={id} name={name} />}</h3>
             <ul className="people">
               {peers.map(p => {
                 const lamp = focusing && !p.away

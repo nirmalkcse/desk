@@ -45,6 +45,7 @@ import { examplesIn, forgetExamples, useExamples } from '../lib/examples'
 import { saveMine, shareTemplate, templateFrom } from '../lib/templates'
 import { orgOf } from '../lib/sync'
 import { SWITCH } from '../lib/feel'
+import { KnockSlips } from './Knock'
 
 
 /** Views appear as they become useful (progressive disclosure). */
@@ -266,6 +267,7 @@ export function App() {
       </main>
       {ui.card && <CardSheet key={ui.card} id={ui.card} />}
       <NextLine />
+      <KnockSlips />
       {ui.cmd && <CommandMenu />}
       {ui.keys && <Shortcuts />}
       {ui.ai && <AiDialog key={ui.ai} />}

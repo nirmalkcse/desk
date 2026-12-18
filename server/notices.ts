@@ -14,8 +14,9 @@ import { canMail, mail } from './mail'
 import { everyone, meetOf, questions, standing } from '../src/lib/meet'
 import type { Thing } from '../src/lib/types'
 import { config } from './config'
+import { push } from './push'
 
-export type NoticeKind = 'assigned' | 'handed' | 'said' | 'agreed' | 'mention' | 'reply' | 'slip' | 'knock' | 'asked' | 'freed' | 'form' | 'meet' | 'ready' | 'off'
+export type NoticeKind = 'assigned' | 'handed' | 'said' | 'agreed' | 'mention' | 'reply' | 'slip' | 'knock' | 'invite' | 'asked' | 'freed' | 'form' | 'meet' | 'ready' | 'off'
 const LONGEST = 2 * 3600_000 // nobody waits longer than this, however long a block runs
 const until = async (user: string) => { const f = await app.db.get<{ ends: number }>('SELECT ends FROM focusing WHERE user_id = ?', user); return f && f.ends > Date.now() ? Math.min(f.ends, Date.now() + LONGEST) : 0 }
 
@@ -23,11 +24,18 @@ const until = async (user: string) => { const f = await app.db.get<{ ends: numbe
 export async function notice(to: string, kind: NoticeKind, n: { by?: User | null; space?: string | null; card?: string | null; text?: string; ref?: string }): Promise<'now' | 'break'> {
   if (n.by && n.by.id === to) return 'now'
   if (n.space && !await roleIn(n.space, to)) return 'now' // only people who can open it hear about it, whoever was named
-  const at = Date.now(), wait = kind === 'knock' ? 0 : await until(to), id = at.toString(36).padStart(9, '0') + crypto.randomBytes(5).toString('hex')
+  // Quiet hours hold everything. Focus holds all but knocks, and room invites from anyone if you've chosen "calls always ring".
+  const k = await knocksOf(to), quiet = quietUntil(k), focus = kind === 'knock' || (kind === 'invite' && k.ring) ? 0 : await until(to)
+  const at = Date.now(), wait = Math.max(quiet, focus), id = at.toString(36).padStart(9, '0') + crypto.randomBytes(5).toString('hex')
   // One line per card and kind until it's been seen, so a burst of changes isn't a burst of noise.
   if (n.card && kind !== 'slip' && kind !== 'knock') await app.db.run('DELETE FROM notices WHERE user_id = ? AND card_id = ? AND kind = ? AND seen IS NULL AND by_id = ?', to, n.card, kind, n.by?.id ?? '')
   await app.db.run('INSERT INTO notices (id, user_id, at, show_at, kind, by_id, by_name, by_color, space_id, card_id, text, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, to, at, wait || at, kind, n.by?.id ?? '', n.by?.name ?? null, n.by?.color ?? null, n.space ?? null, n.card ?? null, (n.text ?? '').slice(0, 600), n.ref ?? null)
-  if (!wait) nudge(to, { t: 'notice', kind, by: n.by?.name ?? null, text: (n.text ?? '').slice(0, 160), space: undefined, where: n.space ?? null, card: n.card ?? null, loud: kind === 'knock' })
+  if (!wait) {
+    nudge(to, { t: 'notice', id, kind, by: n.by?.name ?? null, byId: n.by?.id ?? null, color: n.by?.color ?? null, photo: n.by?.photo ?? null, text: (n.text ?? '').slice(0, 160), space: undefined, where: n.space ?? null, card: n.card ?? null, ref: n.ref ?? null, loud: kind === 'knock' || kind === 'invite', ring: kind === 'invite' })
+    // When Desk is closed: a push to every device they asked to be reached on, for what's addressed to them.
+    if (PUSHED.has(kind)) void push(to, { title: kind === 'invite' ? `${n.by?.name ?? 'Someone'} is calling you` : SAYS[kind](n.by?.name ?? 'Someone'), body: kind === 'invite' ? `Into ${n.text || 'a room'}` : (n.text ?? '').slice(0, 140), tag: kind === 'invite' ? `invite-${n.ref ?? id}` : id,
+      url: kind === 'invite' && n.ref ? `#room-${n.ref}` : n.card ? `#s-${n.space}` : '#inbox', ring: kind === 'invite', urgent: kind === 'invite' || kind === 'knock' }).catch(() => {})
+  }
   return wait ? 'break' : 'now'
 }
 
@@ -125,4 +133,48 @@ export function digest() {
   }
   setInterval(() => { const h = new Date(); if (h.getHours() === 8 && h.getMinutes() < 10) void go().catch(() => {}) }, 600_000).unref()
 }
-export const SAYS: Record<NoticeKind, (who: string) => string> = { assigned: w => `${w} gave you`, handed: w => `${w} is handing you`, said: w => `${w} said it back`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, form: w => `${w} sent a request`, meet: w => `${w} asks you, before a meeting`, ready: () => 'Everyone has answered, and nobody needs to talk', off: w => `${w} called it off. Everything’s settled` }
+export const SAYS: Record<NoticeKind, (who: string) => string> = { invite: w => `${w} invited you into`, assigned: w => `${w} gave you`, handed: w => `${w} is handing you`, said: w => `${w} said it back`, agreed: w => `${w} said yes`, mention: w => `${w} mentioned you`, reply: w => `${w} answered`, slip: w => `${w} left you a note`, knock: w => `${w} knocked`, asked: w => `${w} needs your yes`, freed: w => `${w} finished what you asked for`, form: w => `${w} sent a request`, meet: w => `${w} asks you, before a meeting`, ready: () => 'Everyone has answered, and nobody needs to talk', off: w => `${w} called it off. Everything’s settled` }
+
+// ---------- knocks: invites into a room, and when not to be reached ----------
+
+/** What reaches someone through a push when Desk is closed: only what's addressed to them. */
+const PUSHED = new Set<NoticeKind>(['invite', 'knock', 'mention', 'asked', 'handed', 'assigned', 'slip'])
+export interface Knocks { quiet?: { from: string; to: string } | null; tz?: number; ring?: boolean }
+export async function knocksOf(user: string): Promise<Knocks> { try { return JSON.parse((await app.db.get<{ knocks: string | null }>('SELECT knocks FROM users WHERE id = ?', user))?.knocks || '{}') } catch { return {} } }
+const mins = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+/** Pure: if it's quiet hours for them right now (in their own time zone), when they end; else 0. */
+export function quietUntil(k: Knocks, now = Date.now()): number {
+  if (!k.quiet) return 0
+  const local = new Date(now - (k.tz ?? 0) * 60_000), m = local.getUTCHours() * 60 + local.getUTCMinutes(), from = mins(k.quiet.from), to = mins(k.quiet.to)
+  const inside = from <= to ? m >= from && m < to : m >= from || m < to
+  if (!inside) return 0
+  const left = (to - m + 1440) % 1440 || 1440
+  return now + left * 60_000 - local.getUTCSeconds() * 1000
+}
+get('me/knocks', async a => knocksOf(a.me.id))
+patch('me/knocks', async a => {
+  const b = await a.body(), hhmm = /^([01]\d|2[0-3]):[0-5]\d$/, quiet = b.quiet && hhmm.test(b.quiet.from) && hhmm.test(b.quiet.to) && b.quiet.from !== b.quiet.to ? { from: b.quiet.from, to: b.quiet.to } : null
+  const k: Knocks = { quiet, tz: Number.isInteger(b.tz) && Math.abs(b.tz) <= 840 ? b.tz : 0, ring: !!b.ring }
+  await app.db.run('UPDATE users SET knocks = ? WHERE id = ?', JSON.stringify(k), a.me.id); return k
+})
+/** Call someone into a room: it rings for them, on every screen they've let Desk reach. Only people you share something with. */
+post('invites', async a => {
+  slow(`invite:${a.me.id}`, 30)
+  const b = await a.body(), to = String(b.to ?? ''), room = String(b.room ?? '').slice(0, 80), name = String(b.name ?? '').trim().slice(0, 80)
+  if (!/^[\w.-]{4,80}$/.test(room) || room.startsWith('priv-')) no(400, 'bad-room') // a private room's key never passes through here
+  if (to === a.me.id || !await knows(a.me.id, to)) return no(404, 'not-found')
+  return { rings: await notice(to, 'invite', { by: a.me, text: name || 'a room', ref: room }) === 'now' }
+})
+/** "Not now", with a word: the caller hears it straight away. */
+post('invites/:id/answer', async a => {
+  const n = await app.db.get<{ by_id: string; ref: string | null; text: string | null }>("SELECT by_id, ref, text FROM notices WHERE id = ? AND user_id = ? AND kind = 'invite'", a.params[0], a.me.id); if (!n) return no(404, 'not-found')
+  const said = String((await a.body()).text ?? '').trim().slice(0, 80) || 'Not now'
+  await app.db.run('UPDATE notices SET seen = ? WHERE id = ?', Date.now(), a.params[0])
+  if (n.by_id) await notice(n.by_id, 'slip', { by: a.me, text: `${said} (about ${n.text || 'the room'})` })
+  return { ok: true }
+})
+/** Everyone you could call or leave a note for: the people you share a space or an organisation with. */
+get('me/people', async a => (await app.db.all(`SELECT DISTINCT u.id, u.name, u.color, u.photo FROM users u WHERE u.off_at IS NULL AND u.id <> ? AND u.id IN (
+    SELECT b.user_id FROM members a JOIN members b ON a.space_id = b.space_id WHERE a.user_id = ?
+    UNION SELECT b.user_id FROM org_members a JOIN org_members b ON a.org_id = b.org_id WHERE a.user_id = ?) ORDER BY u.name LIMIT 300`, a.me.id, a.me.id, a.me.id))
+  .map(r => ({ id: r.id, name: r.name, color: r.color, photo: r.photo ?? null })))
