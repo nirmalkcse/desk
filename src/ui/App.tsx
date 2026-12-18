@@ -273,7 +273,7 @@ export function App() {
           {route === 'drawer' && <Drawer />}
           {route === 'status' && <StatusPage />}
           {route === 'signin' && <FrontDoor />}
-          {route === 'me' && <ProfilePage />}
+          {(route === 'me' || route.startsWith('me-')) && <ProfilePage part={route.slice(3)} />}
           {route === 'admin' && <AdminPage />}
           {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}
           {route.startsWith('form-') && <FormPage id={route.slice(5)} />}

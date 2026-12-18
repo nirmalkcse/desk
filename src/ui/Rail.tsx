@@ -41,6 +41,8 @@ export function Rail({ route }: { route: string }) {
     const r = el.getBoundingClientRect(), base = rail.current!.getBoundingClientRect()
     setLight({ top: r.top - base.top, h: r.height })
     window.clearTimeout(timer.current)
+    // New space opens only when you click it: hovering or tabbing past just lights it up.
+    if (key === 'new') { if (peek && peek.key !== 'new') timer.current = window.setTimeout(() => setPeek(null), 140); return }
     if (rest === key) return
     const open = () => setPeek({ key, top: r.top + r.height / 2 })
     if (peek) open(); else timer.current = window.setTimeout(open, 140)
@@ -84,7 +86,8 @@ export function Rail({ route }: { route: string }) {
         {key({ k: "rooms", href: s.rooms[0] ? `#room-${s.rooms[0].id}` : undefined, label: "Rooms", kind: "rooms", color: PAGE_COLOR.rooms, onClick: () => { const id = newRoomId(); rememberRoom(id, 'Study room'); go(`room-${id}`) } })}
         {key({ k: "drawer", href: "#drawer", label: "Drawer", kind: "drawer", color: PAGE_COLOR.drawer })}
       </div>
-      {peek && (
+      {peek?.key === 'new' && <NewSpace close={() => setPeek(null)} />}
+      {peek && peek.key !== 'new' && (
         <PeekCard key={peek.key} center={peek.top} onPointerEnter={keep} onPointerLeave={hide}>
           <PeekBody k={peek.key} close={() => setPeek(null)} />
         </PeekCard>
@@ -141,7 +144,6 @@ function PeekBody({ k, close }: { k: string; close: () => void }) {
     const n = inDrawer(s).length + s.spaces.filter(x => x.archivedAt).length
     return <PeekHead title="Drawer" meta={n ? `${n} archived` : 'Empty'} href="#drawer" close={close} />
   }
-  if (k === 'new') return <NewSpace close={close} />
   const sp = s.spaces.find(x => x.id === k)
   return sp ? <SpacePeek sp={sp} close={close} /> : null
 }
@@ -224,7 +226,7 @@ function NewSpace({ close }: { close: () => void }) {
             {(mine.length > 0 || shared.length > 0) && <h4 className="ns-group">Starting points</h4>}
             {PRESETS.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => choose(p.id)}>{p.name}<small>{p.says}</small></button>)}
           </div>
-          <div className="ns-make">
+          <div className="ns-make"><div className="ns-scroll">
             <input ref={ref} className="input" placeholder={preset.name} aria-label="Space name" />
             <div className="ns-preview" aria-hidden="true">
               {c.columns.filter(x => x.trim()).map((col, i) => (
@@ -241,14 +243,16 @@ function NewSpace({ close }: { close: () => void }) {
               <button type="button" className="mi-add" onClick={() => setC({ ...c, columns: [...c.columns.slice(0, -1), '', ...c.columns.slice(-1)] })}><Icon n="plus" s={13} />Add a column</button>
               <small className="ns-note">The last column is where finished cards go.</small>
             </section>
-            {(preset.fields ?? []).length > 0 && <section className="ns-sec"><h4>Fields</h4>
+            <section className="ns-sec"><h4>Fields</h4>
+              {!(preset.fields ?? []).length && <p className="ns-note none">None suggested for this one. Add your own any time from the space’s ⋯ menu.</p>}
               {(preset.fields ?? []).map(f => <label key={f.name} className="ns-sw"><span>{f.name}</span><input type="checkbox" role="switch" {...SWITCH} checked={on.has(f.name)} onChange={e => { const n = new Set(on); if (e.target.checked) n.add(f.name); else n.delete(f.name); setOn(n) }} /></label>)}
-            </section>}
+            </section>
             <section className="ns-sec">
               <label className="ns-sw"><span>Team tools<small>Sprints, points, backlog and insights</small></span><input type="checkbox" role="switch" {...SWITCH} checked={c.mode === 'team'} onChange={e => setC({ ...c, mode: e.target.checked ? 'team' : undefined })} /></label>
               {(preset.examples ?? []).length > 0 && <label className="ns-sw"><span>Start with examples<small>Real-looking work, marked as examples. Clear them in one go.</small></span><input type="checkbox" role="switch" {...SWITCH} checked={c.examples} onChange={e => setC({ ...c, examples: e.target.checked })} /></label>}
             </section>
-            <button className="btn primary">Create</button>
+          </div>
+            <footer className="ns-foot"><button type="button" className="ns-cancel" onClick={close}>Cancel</button><button className="btn primary">Create space</button></footer>
           </div>
         </div>
       </form>
