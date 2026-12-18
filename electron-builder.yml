@@ -13,6 +13,7 @@ files:
   - desktop/out/preload.cjs
   - desktop/setup.html
   - desktop/update.html
+  - desktop/tray.html
   - desktop/config.json
   - desktop/assets/**
   - package.json
@@ -22,6 +23,8 @@ extraResources:
     to: desk/server.mjs
   - from: dist
     to: desk/dist
+  - from: desktop/notify
+    to: desk/notify
 asar: true
 electronLanguages: [en-US, en-GB]
 

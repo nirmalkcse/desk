@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Desk</title>
+<style>
+  :root { color-scheme: dark; --ink: #f4f2ee; --soft: rgba(255,255,255,.7); --faint: rgba(255,255,255,.46); --line: rgba(255,255,255,.09); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13.5px/1.45 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; }
+  /* One pane of deep silk, a fine edge, a light from the upper left. The window around it is transparent. */
+  .pane { margin: 10px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+    background: radial-gradient(120% 70% at 15% 0%, #283b7c 0%, transparent 62%), radial-gradient(90% 60% at 100% 100%, #131c42 0%, transparent 65%), #0b1024;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 14px 34px -10px rgba(0,0,0,.7); animation: in .28s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px) scale(.985); } }
+  section { padding: 14px 16px; border-top: 1px solid var(--line); }
+  section:first-child { border-top: 0; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  /* header */
+  .head { display: flex; align-items: center; gap: 11px; padding: 16px; }
+  .mark { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); }
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+  .who span { display: block; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon { flex: none; width: 32px; height: 32px; border: 0; border-radius: 10px; display: grid; place-items: center; background: none; color: var(--soft); cursor: pointer; }
+  .icon:hover { background: rgba(255,255,255,.07); color: #fff; }
+  /* timer */
+  .timer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .time { font-size: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: 3px; }
+  .time.idle { color: var(--soft); font-size: 17px; font-weight: 550; letter-spacing: 0; margin-top: 6px; }
+  .play { flex: none; height: 36px; padding: 0 16px; border: 0; border-radius: 99px; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    background: linear-gradient(#fff, #e9e9ee); color: #14131a; box-shadow: inset 0 1px 0 #fff, 0 6px 16px -6px rgba(0,0,0,.6); }
+  .play:active, .row:active, .icon:active, .foot button:active { transform: scale(.97); }
+  /* quick add */
+  .add { position: relative; }
+  .add input { width: 100%; height: 42px; padding: 0 40px 0 38px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.22); color: #fff; font: inherit; font-size: 14px; outline: none; transition: border-color .15s; }
+  .add input::placeholder { color: var(--faint); }
+  .add input:focus { border-color: rgba(255,255,255,.4); }
+  .add .plus { position: absolute; left: 13px; top: 50%; translate: 0 -50%; color: var(--faint); pointer-events: none; }
+  .add kbd { position: absolute; right: 10px; top: 50%; translate: 0 -50%; font: 600 11px/1 inherit; color: var(--faint); padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); }
+  .added { height: 0; overflow: hidden; color: #b9e6c9; font-size: 12px; transition: height .2s, margin .2s; }
+  .added.on { height: 18px; margin-top: 8px; }
+  /* up next */
+  .list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+  .row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .row:hover { background: rgba(255,255,255,.06); }
+  .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.4); }
+  .row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .w { flex: none; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .row .w.late { color: #ffb4ab; }
+  .calm { margin: 8px 0 2px; color: var(--soft); }
+  .off { color: var(--faint); margin: 6px 0 0; font-size: 12.5px; }
+  /* footer */
+  .foot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px; }
+  .foot button { position: relative; display: grid; justify-items: center; gap: 4px; padding: 9px 4px 7px; border: 0; border-radius: 12px; background: none; color: var(--soft); font: inherit; font-size: 11.5px; cursor: pointer; }
+  .foot button:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .foot .badge { position: absolute; top: 7px; right: calc(50% - 15px); width: 7px; height: 7px; border-radius: 50%; background: #e8ad2e; box-shadow: 0 0 8px rgba(232,173,46,.8); }
+  .ver { text-align: center; color: rgba(255,255,255,.3); font-size: 11px; padding: 0 0 10px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid rgba(255,255,255,.35); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="pane" id="pane">
+  <section class="head">
+    <div class="mark"><svg viewBox="4 4 56 56" width="20" height="20" aria-hidden="true"><path fill="#f4f2ee" d="M9 10a3 3 0 0 1 3-3h18a25 25 0 0 1 0 50h-18a3 3 0 0 1-3-3z"/><path fill="#e8ad2e" d="M13.86 19.99L40.71 17.16L42.23 31.58A12.5 12.5 0 0 1 31.11 45.32L16.69 46.84z"/><path fill="#fbdc8a" d="M42.23 31.58A12.5 12.5 0 0 1 31.11 45.32C30.81 40.07 35.79 32.51 42.23 31.58z"/></svg></div>
+    <div class="who"><b>Desk</b><span id="where"></span></div>
+    <button class="icon" id="open" title="Open Desk" aria-label="Open Desk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+  </section>
+  <section id="ready">
+    <div class="timer">
+      <div><div class="label">Focus</div><div class="time" id="time"></div></div>
+      <button class="play" id="play"></button>
+    </div>
+  </section>
+  <section id="addsec">
+    <div class="add">
+      <svg class="plus" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <input id="q" placeholder="Add a task…" aria-label="Add a task" spellcheck="false" autocomplete="off" maxlength="300">
+      <kbd>↵</kbd>
+    </div>
+    <div class="added" id="added">Added to your Inbox</div>
+  </section>
+  <section id="nextsec">
+    <div class="label" id="nexthead">Up next</div>
+    <ul class="list" id="list"></ul>
+    <p class="calm" id="calm">Nothing due today. Enjoy the calm.</p>
+  </section>
+  <section id="offsec" hidden><p class="off">Sign in to Desk to see your timer and tasks here.</p></section>
+  <section class="foot">
+    <button id="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+    <button id="updates"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span id="updlabel">Updates</span><i class="badge" id="badge" hidden></i></button>
+    <button id="where2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server</button>
+    <button id="quit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Quit</button>
+  </section>
+  <div class="ver" id="ver"></div>
+</div>
+<script>
+  const $ = id => document.getElementById(id), act = (a, p) => window.deskTray.act(a, p)
+  const hm = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase() }
+  const play = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>', pause = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
+  window.deskTray.onState(s => {
+    $('where').textContent = s.where
+    $('ver').textContent = 'Desk ' + s.version
+    $('badge').hidden = !s.update; $('updlabel').textContent = s.update ? 'Restart' : 'Updates'
+    for (const id of ['ready', 'addsec', 'nextsec']) $(id).hidden = !s.ready
+    $('offsec').hidden = s.ready
+    const running = !!s.timer
+    $('time').textContent = running ? s.timer : 'Ready when you are'; $('time').classList.toggle('idle', !running)
+    $('play').innerHTML = running ? pause + 'Pause' : play + 'Start'
+    $('nexthead').textContent = s.left ? `Up next · ${s.left} left today` : 'Up next'
+    $('list').innerHTML = ''
+    for (const t of s.next || []) {
+      const li = document.createElement('li'), b = document.createElement('button'); b.className = 'row'
+      b.innerHTML = '<i class="dot"></i><span class="t"></span><span class="w"></span>'
+      b.querySelector('.t').textContent = t.title
+      const w = b.querySelector('.w'); w.textContent = t.late ? 'Overdue' : hm(t.time); w.classList.toggle('late', !!t.late)
+      b.onclick = () => act('card', t.id); li.append(b); $('list').append(li)
+    }
+    $('calm').hidden = !!(s.next || []).length
+    requestAnimationFrame(() => act('size', document.getElementById('pane').offsetHeight + 20))
+  })
+  $('open').onclick = () => act('open'); $('play').onclick = () => act('timer')
+  $('settings').onclick = () => act('settings'); $('updates').onclick = () => act('updates'); $('where2').onclick = () => act('where'); $('quit').onclick = () => act('quit')
+  let flash = 0
+  $('q').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && $('q').value.trim()) { act('quickadd', $('q').value.trim()); $('q').value = ''; $('added').classList.add('on'); clearTimeout(flash); flash = setTimeout(() => $('added').classList.remove('on'), 1800) }
+  })
+  addEventListener('keydown', e => { if (e.key === 'Escape') act('hide') })
+</script>
+</body>
+</html>

@@ -16,7 +16,8 @@ const net = require('node:net')
 
 const NAME = 'Desk'
 app.setName(NAME)
-if (process.platform === 'win32') app.setAppUserModelId('com.squirrel.desk.Desk')
+// The same identity as the installer's shortcuts, so Windows shows Desk's own name and icon on its notifications.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.squirrel.Desk.Desk' : 'app.desk.dev')
 
 /* The Windows installer (Squirrel) runs Desk with one of these when it installs, updates or removes it: make or
    remove the shortcuts, then leave. */
@@ -37,6 +38,7 @@ const HERE = __dirname // desktop/out when bundled
 const RES = app.isPackaged ? path.join(process.resourcesPath, 'desk') : path.resolve(HERE, '..', '..')
 const SERVER = app.isPackaged ? path.join(RES, 'server.mjs') : path.join(HERE, 'server.mjs')
 const ASSETS = path.join(HERE, '..', 'assets')
+const NOTIFY = app.isPackaged ? path.join(RES, 'notify') : path.join(HERE, '..', 'notify') // outside the archive, so Windows can read them
 const SETUP = path.join(HERE, '..', 'setup.html')
 const USER = app.getPath('userData')
 const LOGS = path.join(USER, 'logs')
@@ -162,27 +164,54 @@ function permissions() {
   }, { useSystemPicker: true })
 }
 
-// ---- tray, shortcut, menu ----
-let tray = null, trayLabel = ''
+// ---- the tray: Desk's own panel instead of a plain menu (desktop/tray.html). The focus timer, quick add, what's
+// up next, and the few things you'd want from the tray; it opens over the icon and hides when you click away. ----
+let tray = null, trayLabel = '', trayNext = { next: [], left: 0 }, panel = null
 function makeTray() {
   const img = process.platform === 'darwin' ? nativeImage.createFromPath(path.join(ASSETS, 'trayTemplate.png')) : nativeImage.createFromPath(path.join(ASSETS, process.platform === 'win32' ? 'tray.ico' : 'tray.png'))
   if (process.platform === 'darwin') img.setTemplateImage(true)
   tray = new Tray(img); tray.setToolTip(NAME)
-  tray.on('click', show)
-  trayMenu()
+  tray.on('click', togglePanel); tray.on('right-click', togglePanel); tray.on('double-click', () => { panel?.hide(); show() })
 }
-function trayMenu() {
-  tray?.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Desk', click: show },
-    { label: 'Quick add…', accelerator: SHORTCUT, click: () => { show(); win.webContents.send('quickadd') } },
-    { label: trayLabel ? `Focus: ${trayLabel}` : 'Start or pause the timer', click: () => win?.webContents.send('timer-toggle') },
-    { type: 'separator' },
-    { label: 'Change where Desk lives…', click: () => { show(); win.loadFile(SETUP, { query: { change: '1' } }) } },
-    { label: 'Check for updates…', click: checkNow },
-    { type: 'separator' },
-    { label: 'Quit Desk', role: 'quit' },
-  ]))
+const trayHost = () => settings.mode === 'local' ? 'On this computer' : settings.url ? safeHost(settings.url) : 'Not set up yet'
+const panelState = () => ({ timer: trayLabel, ...trayNext, where: trayHost(), ready: !!origin(), update: updateReady, version: app.getVersion(), mac: process.platform === 'darwin' })
+const pushPanel = () => { if (panel && !panel.isDestroyed()) panel.webContents.send('tray:state', panelState()) }
+let panelH = 420, hiddenAt = 0
+function placePanel() {
+  const W = 340, t = tray.getBounds(), area = screen.getDisplayNearestPoint({ x: t.x, y: t.y }).workArea
+  const x = Math.round(Math.min(Math.max(t.x + t.width / 2 - W / 2, area.x + 8), area.x + area.width - W - 8))
+  const below = t.y < area.y + area.height / 2 // menu bar at the top (a Mac), taskbar at the bottom (usually Windows)
+  const y = Math.round(below ? Math.max(t.y + t.height + 6, area.y + 6) : area.y + area.height - panelH - 10)
+  panel.setBounds({ x, y, width: W, height: panelH })
 }
+function togglePanel() {
+  if (panel && !panel.isDestroyed() && panel.isVisible()) { panel.hide(); return }
+  if (Date.now() - hiddenAt < 250) return // the click that closed it by blurring shouldn't reopen it
+  if (!panel || panel.isDestroyed()) {
+    panel = new BrowserWindow({ width: 340, height: panelH, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      skipTaskbar: true, alwaysOnTop: true, show: false, hasShadow: false, backgroundColor: '#00000000',
+      webPreferences: { preload: path.join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true } })
+    panel.loadFile(path.join(HERE, '..', 'tray.html'))
+    panel.on('blur', () => { panel.hide(); hiddenAt = Date.now() })
+    panel.webContents.once('did-finish-load', () => { pushPanel(); placePanel(); panel.show(); panel.focus() })
+    return
+  }
+  pushPanel(); placePanel(); panel.show(); panel.focus()
+}
+ipcMain.on('tray:act', (e, act, payload) => {
+  if (!panel || e.sender !== panel.webContents) return
+  const page = () => win?.webContents
+  if (act === 'size') { const h = Math.min(Math.max(Number(payload) || 0, 240), 640); if (h !== panelH) { panelH = h; placePanel() } return }
+  if (act === 'quickadd') { const t = String(payload ?? '').trim(); if (t && origin()) page()?.send('quickadd-text', t); return }
+  if (act === 'timer') { page()?.send('timer-toggle'); return }
+  panel.hide()
+  if (act === 'open') show()
+  else if (act === 'card') { show(); page()?.send('open-card', String(payload)) }
+  else if (act === 'settings') go('me')
+  else if (act === 'updates') checkNow()
+  else if (act === 'where') { show(); win.loadFile(SETUP, { query: { change: '1' } }) }
+  else if (act === 'quit') { quitting = true; app.quit() }
+})
 const SHORTCUT = process.platform === 'darwin' ? 'Alt+Space' : 'Alt+Shift+Space'
 function menu() {
   const mac = process.platform === 'darwin'
@@ -202,12 +231,24 @@ ipcMain.on('tray-title', (e, t) => {
   if (e.senderFrame?.url && !e.senderFrame.url.startsWith(origin())) return
   trayLabel = String(t ?? '').slice(0, 40)
   if (process.platform === 'darwin') tray?.setTitle(trayLabel ? ` ${trayLabel}` : '')
-  tray?.setToolTip(trayLabel ? `${NAME} · ${trayLabel}` : NAME); trayMenu()
+  tray?.setToolTip(trayLabel ? `${NAME} · ${trayLabel}` : NAME); pushPanel()
+})
+ipcMain.on('tray-state', (e, st) => {
+  if (e.senderFrame?.url && !e.senderFrame.url.startsWith(origin())) return
+  const next = Array.isArray(st?.next) ? st.next.slice(0, 4).map(t => ({ id: String(t.id), title: String(t.title ?? '').slice(0, 120), time: t.time ? String(t.time).slice(0, 5) : null, late: !!t.late })) : []
+  trayNext = { next, left: Number(st?.left) || 0 }; pushPanel()
 })
 ipcMain.on('notify', (e, n) => {
   if (e.senderFrame?.url && !e.senderFrame.url.startsWith(origin())) return
   if (!Notification.isSupported()) return
-  const note = new Notification({ title: String(n?.title ?? NAME).slice(0, 120), body: String(n?.body ?? '').slice(0, 400), silent: true })
+  const title = String(n?.title ?? NAME).slice(0, 120), body = String(n?.body ?? '').slice(0, 400)
+  // Windows: a silk banner, Desk's mark as the tile, a quiet credit line; silent, since Desk plays its own chime.
+  // macOS draws every app's notifications the same way: there it's Desk's icon, the words, and Desk's chime.
+  let note
+  if (process.platform === 'win32') {
+    const esc = t => t.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]), img = f => require('node:url').pathToFileURL(path.join(NOTIFY, f)).href
+    note = new Notification({ toastXml: `<toast launch="open" activationType="foreground"><visual><binding template="ToastGeneric"><image placement="hero" src="${img('hero.png')}"/><image placement="appLogoOverride" src="${img('logo.png')}"/><text>${esc(title)}</text><text>${esc(body)}</text><text placement="attribution">Desk</text></binding></visual><audio silent="true"/></toast>` })
+  } else note = new Notification({ title, body, silent: true })
   note.on('click', show); note.show()
 })
 
@@ -258,7 +299,7 @@ function updates() {
     autoUpdater.on('checking-for-update', () => { if (manual) showCard({ state: 'checking' }) })
     autoUpdater.on('update-available', () => { release().then(r => { latest = r; if (manual) showCard({ state: 'downloading', next: r?.version }) }) })
     autoUpdater.on('update-not-available', () => { if (manual) showCard({ state: 'latest' }); manual = false })
-    autoUpdater.on('update-downloaded', (_e, notes, name) => { updateReady = true; manual = false; showCard({ state: 'ready', next: latest?.version || String(name ?? '').replace(/^Desk\s*/i, ''), notes: latest?.notes ?? [] }) })
+    autoUpdater.on('update-downloaded', (_e, notes, name) => { updateReady = true; pushPanel(); manual = false; showCard({ state: 'ready', next: latest?.version || String(name ?? '').replace(/^Desk\s*/i, ''), notes: latest?.notes ?? [] }) })
     autoUpdater.on('error', e => { log('update', e?.message ?? e); if (manual) showCard({ state: 'error' }); manual = false })
     lookForUpdate = () => { if (!updateReady) autoUpdater.checkForUpdates() }
   } else if (process.platform === 'darwin' || process.platform === 'linux') {
@@ -279,6 +320,7 @@ app.whenReady().then(() => {
   permissions(); menu(); createWindow(); makeTray(); updates()
   // Development only: DESK_CARD_DEMO='{"state":"ready",...}' shows the update card in any state.
   if (!app.isPackaged && process.env.DESK_CARD_DEMO) setTimeout(() => showCard(JSON.parse(process.env.DESK_CARD_DEMO)), 1500)
+  if (!app.isPackaged && process.env.DESK_TRAY_DEMO) ipcMain.on('tray-demo', () => togglePanel())
   if (!globalShortcut.register(SHORTCUT, () => { show(); win.webContents.send('quickadd') })) log('shortcut taken', SHORTCUT)
 })
 process.on('uncaughtException', e => log('uncaught', e.stack ?? e))
