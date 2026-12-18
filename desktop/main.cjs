@@ -262,6 +262,7 @@ const newer = (a, b) => { const x = semver(a), y = semver(b); for (let k = 0; k 
 async function release(tag) { // the release's title, notes and Mac download, from GitHub
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/${tag ? `tags/${tag}` : 'latest'}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) })
+    if (r.status === 404) return { none: true } // nothing published yet (or the repository is private)
     if (!r.ok) return null
     const j = await r.json(), dmg = (j.assets ?? []).find(a => /\.dmg$/i.test(a.name))
     const notes = String(j.body ?? '').split(/\r?\n/).map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !/^#/.test(l)).slice(0, 5)
@@ -296,14 +297,21 @@ function updates() {
   if (squirrelled) {
     const { autoUpdater } = require('electron')
     autoUpdater.setFeedURL({ url: process.env.DESK_UPDATE_FEED || `https://github.com/${REPO}/releases/latest/download` })
-    autoUpdater.on('checking-for-update', () => { if (manual) showCard({ state: 'checking' }) })
-    autoUpdater.on('update-available', () => { release().then(r => { latest = r; if (manual) showCard({ state: 'downloading', next: r?.version }) }) })
+    autoUpdater.on('update-available', () => { if (manual) showCard({ state: 'downloading', next: latest?.version }) })
     autoUpdater.on('update-not-available', () => { if (manual) showCard({ state: 'latest' }); manual = false })
     autoUpdater.on('update-downloaded', (_e, notes, name) => { updateReady = true; pushPanel(); manual = false; showCard({ state: 'ready', next: latest?.version || String(name ?? '').replace(/^Desk\s*/i, ''), notes: latest?.notes ?? [] }) })
     autoUpdater.on('error', e => { log('update', e?.message ?? e); if (manual) showCard({ state: 'error' }); manual = false })
-    lookForUpdate = () => { if (!updateReady) autoUpdater.checkForUpdates() }
+    // Ask GitHub first: nothing published, or nothing newer, is simply "up to date"; only a newer release goes to Squirrel.
+    lookForUpdate = async () => {
+      if (updateReady) { if (manual) showCard({ state: 'ready', next: latest?.version, notes: latest?.notes ?? [] }); manual = false; return }
+      if (manual) showCard({ state: 'checking' })
+      const r = await release()
+      if (!r) { if (manual) showCard({ state: 'error' }); manual = false; return }
+      if (r.none || !newer(r.version, app.getVersion())) { if (manual) showCard({ state: 'latest' }); manual = false; return }
+      latest = r; autoUpdater.checkForUpdates()
+    }
   } else if (process.platform === 'darwin' || process.platform === 'linux') {
-    lookForUpdate = async () => { if (manual) showCard({ state: 'checking' }); const r = await release(); if (r && newer(r.version, app.getVersion())) showCard({ state: 'download', next: r.version, notes: r.notes, link: r.dmg || r.page }); else if (manual) showCard({ state: 'latest' }); manual = false }
+    lookForUpdate = async () => { if (manual) showCard({ state: 'checking' }); const r = await release(); if (!r) { if (manual) showCard({ state: 'error' }); manual = false; return } if (!r.none && newer(r.version, app.getVersion())) showCard({ state: 'download', next: r.version, notes: r.notes, link: r.dmg || r.page }); else if (manual) showCard({ state: 'latest' }); manual = false }
   }
   setTimeout(() => lookForUpdate(), 12000); setInterval(() => lookForUpdate(), 4 * 3600 * 1000)
 }
