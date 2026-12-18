@@ -1,8 +1,12 @@
 # Desk desktop installers for Windows, macOS and Linux, built on GitHub's machines.
 #
 # Runs when a version tag is pushed (git tag v0.5.0 && git push origin v0.5.0), or by hand from the Actions tab.
-# The installers land in a draft GitHub release for that version; publish the draft when you're happy, and the
-# Windows app will offer the update to everyone on the previous version.
+# The installers land in a draft GitHub release for that version. Write what's new in the release notes (a short
+# bullet list: the update card shows up to four lines), then publish it: everyone on Windows gets the update in the
+# background and a card to restart into it; on a Mac (until it's signed) the card offers the download.
+#
+# A default server: set the repository variable DESK_SERVER_URL (Settings > Secrets and variables > Actions >
+# Variables), such as https://desk.example.com, and the app opens it straight away instead of asking.
 #
 # Unsigned until these repository secrets exist (nothing else needs changing):
 #   Windows:  WIN_CSC_LINK (base64 .pfx), WIN_CSC_KEY_PASSWORD
@@ -42,6 +46,9 @@ jobs:
       - run: npm ci
 
       - name: Build the web app and the desktop files
+        env:
+          DESK_DEFAULT_SERVER: ${{ vars.DESK_SERVER_URL }}
+          DESK_UPDATE_REPO: ${{ github.repository }}
         run: |
           npm run build
           node desktop/build.mjs
@@ -66,6 +73,7 @@ jobs:
         with:
           name: desk-${{ matrix.os }}
           path: |
+            release/squirrel-windows/*
             release/*.exe
             release/*.dmg
             release/*.zip

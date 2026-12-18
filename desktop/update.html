@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Desk update</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #f4f2ee; -webkit-font-smoothing: antialiased; user-select: none; }
+  /* The card: deep silk, a light from the upper left, a fine edge; the window itself is transparent around it. */
+  .card { position: absolute; inset: 16px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; padding: 30px 28px 24px; -webkit-app-region: drag;
+    background: radial-gradient(120% 80% at 18% 0%, #2a3d80 0%, transparent 60%), radial-gradient(90% 70% at 100% 100%, #141d44 0%, transparent 65%), #0b1024;
+    border: 1px solid rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 40px -12px rgba(0,0,0,.65);
+    animation: in .55s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes in { from { opacity: 0; transform: translateY(10px) scale(.975); } }
+  .card::before { content: ''; position: absolute; inset: -40% -60%; background: linear-gradient(105deg, transparent 40%, rgba(160,180,240,.07) 50%, transparent 60%); animation: sheen 9s ease-in-out infinite; pointer-events: none; }
+  @keyframes sheen { from { transform: translateX(-30%); } to { transform: translateX(30%); } }
+  .mark { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 0 40px rgba(232,173,46,.18); }
+  #body { flex: 1 1 auto; min-height: 0; }
+  .eyebrow { display: inline-block; margin-top: 22px; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #ffe3a3; background: rgba(232,173,46,.14); border: 1px solid rgba(232,173,46,.25); }
+  .eyebrow:empty { display: none; }
+  h1 { margin: 14px 0 4px; font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; }
+  .sub { margin: 0; color: rgba(255,255,255,.72); }
+  .line { position: relative; height: 2px; margin: 26px 0 4px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; display: none; }
+  .line::after { content: ''; position: absolute; top: 0; bottom: 0; width: 38%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); animation: glide 1.6s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes glide { from { left: -40%; } to { left: 100%; } }
+  .working .line { display: block; }
+  ul { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 9px; overflow: hidden; }
+  li { position: relative; padding-left: 22px; color: rgba(255,255,255,.86); font-size: 13.5px; animation: in .5s cubic-bezier(.2,.8,.2,1) both; }
+  li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 7px; height: 7px; border-radius: 50%; background: #e8ad2e; box-shadow: 0 0 10px rgba(232,173,46,.6); }
+  .acts { flex: none; margin-top: 22px; display: grid; gap: 6px; -webkit-app-region: no-drag; }
+  button { height: 46px; border: 0; border-radius: 14px; font: inherit; font-weight: 600; cursor: pointer; transition: transform .12s, opacity .2s; }
+  button:active { transform: scale(.98); }
+  .go { background: linear-gradient(#fff, #e9e9ee); color: #14131a; box-shadow: inset 0 1px 0 #fff, 0 10px 24px -10px rgba(0,0,0,.7); }
+  .later { background: none; color: rgba(255,255,255,.7); height: 38px; }
+  .later:hover { color: #fff; }
+  button:focus-visible { outline: 2px solid rgba(255,255,255,.35); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .swap { animation: in .4s cubic-bezier(.2,.8,.2,1) both; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="mark"><svg viewBox="4 4 56 56" width="26" height="26" aria-hidden="true"><path fill="#f4f2ee" d="M9 10a3 3 0 0 1 3-3h18a25 25 0 0 1 0 50h-18a3 3 0 0 1-3-3z"/><path fill="#e8ad2e" d="M13.86 19.99L40.71 17.16L42.23 31.58A12.5 12.5 0 0 1 31.11 45.32L16.69 46.84z"/><path fill="#fbdc8a" d="M42.23 31.58A12.5 12.5 0 0 1 31.11 45.32C30.81 40.07 35.79 32.51 42.23 31.58z"/></svg></div>
+  <div id="body">
+    <span class="eyebrow" id="eyebrow"></span>
+    <h1 id="title">Desk</h1>
+    <p class="sub" id="sub"></p>
+    <div class="line" aria-hidden="true"></div>
+    <ul id="notes"></ul>
+  </div>
+  <div class="acts">
+    <button class="go" id="go">Continue</button>
+    <button class="later" id="later">Later</button>
+  </div>
+</div>
+<script>
+  const $ = id => document.getElementById(id)
+  let act = 'later'
+  const say = s => {
+    const v = s.next || s.version, notes = s.notes || []
+    const TABLE = {
+      checking:  ['', 'Looking for updates', 'One moment.', null, null, true],
+      downloading: ['Update', `Desk ${v}`, 'Downloading in the background. Keep working.', null, 'Hide', true],
+      ready:     ['Ready', `Desk ${v}`, 'A fresh version of Desk is ready.', ['Restart to update', 'restart'], 'Later', false],
+      download:  ['New', `Desk ${v}`, 'A new version of Desk is available.', ['Download', 'download'], 'Later', false],
+      whatsnew:  ['Updated', `Desk ${s.version}`, notes.length ? 'Here’s what’s new.' : 'You’re on the newest Desk.', ['Continue', 'close'], null, false],
+      latest:    ['', 'You’re up to date', `Desk ${s.version} is the newest version.`, ['Done', 'close'], null, false],
+      error:     ['', 'Couldn’t check', 'Desk couldn’t reach its updates. It will try again later.', ['Close', 'close'], null, false],
+    }
+    const T = TABLE[s.state] || TABLE.latest
+    const [eyebrow, title, sub, go, later, working] = T
+    $('body').classList.remove('swap'); void $('body').offsetWidth; $('body').classList.add('swap')
+    $('card').classList.toggle('working', !!working)
+    $('eyebrow').textContent = eyebrow; $('title').textContent = title; $('sub').textContent = sub
+    $('notes').innerHTML = ''; notes.slice(0, 4).forEach((n, i) => { const li = document.createElement('li'); li.textContent = n; li.style.animationDelay = `${80 + i * 60}ms`; $('notes').append(li) })
+    $('go').hidden = !go; if (go) { $('go').textContent = go[0]; act = go[1] }
+    $('later').hidden = !later; if (later) $('later').textContent = later
+  }
+  window.deskUpdate.onState(say)
+  $('go').onclick = () => window.deskUpdate.act(act)
+  $('later').onclick = () => window.deskUpdate.act('later')
+  addEventListener('keydown', e => { if (e.key === 'Escape') window.deskUpdate.act('later'); if (e.key === 'Enter' && !$('go').hidden && document.activeElement?.tagName !== 'BUTTON') $('go').click() })
+</script>
+</body>
+</html>

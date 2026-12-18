@@ -266,9 +266,13 @@ Nothing to install, no accounts to open, no keys to buy. Details in [docs/api.md
 ## What's in Phase 4: desktop, AI and integrations
 
 ### Desktop apps (Windows and macOS, Electron, `desktop/`)
-- **A real installer.** Windows: a full wizard (welcome, licence, just you or everyone, folder, shortcuts, run
-  Desk), an uninstaller in Settings > Apps, x64 and ARM. macOS: a disk image to drag into Applications, one
-  universal build for Apple silicon and Intel.
+- **One-click install.** Windows: double-click, an animated Desk splash while it installs (a few seconds, no admin
+  prompt), then Desk opens; shortcuts on the desktop and Start menu, an uninstaller in Settings > Apps. macOS: a
+  disk image to drag into Applications, one universal build for Apple silicon and Intel.
+- **It updates itself, like a game launcher.** Desk looks for a new version, fetches it in the background, then a
+  small card says what's new with *Restart to update* (or it opens in the new version next time). After an update,
+  the card shows what changed, once. *Check for updates…* is in the tray and the Help menu. On a Mac the card
+  offers the download until the app is signed. Updates come from published GitHub releases.
 - **Where Desk lives, chosen on first run.** *On this computer*: a private Desk server runs inside the app, on
   127.0.0.1 only, with its data in the app's own folder; the first account made there looks after it. *My team's
   server*: the window opens your team's Desk address, so the app is always the same version as the server.
@@ -278,7 +282,8 @@ Nothing to install, no accounts to open, no keys to buy. Details in [docs/api.md
   Closing the window keeps Desk running there.
 - Native notifications, one running copy, the window reopens where you left it, links open in your browser, and
   camera, microphone and screen sharing are allowed only for Desk's own pages.
-- **Updates** (Windows): published GitHub releases are downloaded in the background and offered on restart.
+- **A default server**: build with `DESK_DEFAULT_SERVER=https://…` (or the `DESK_SERVER_URL` repository variable in
+  CI) and the app opens it straight away. A free one on Oracle Cloud: [docs/hosting-oracle.md](docs/hosting-oracle.md).
 
 ```bash
 npm run desktop        # build, then open the app from this checkout
@@ -286,7 +291,7 @@ npm run desktop:dist   # installers for the machine you're on, in release/
 ```
 
 Installers for Windows, macOS and Linux are built by `.github/workflows/desktop.yml` when you push a tag like
-`v0.5.0`, into a draft GitHub release. They're unsigned until you add the signing secrets listed in the workflow:
+`v0.5.0`, into a draft GitHub release; publishing it ships the update. They're unsigned until you add the signing secrets listed in the workflow:
 until then Windows shows a SmartScreen notice (More info > Run anyway) and macOS asks you to allow Desk once in
 System Settings > Privacy & Security.
 

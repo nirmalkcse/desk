@@ -21,3 +21,4 @@ desktop/out
 release
 # sound tools
 tools/sound/__pycache__/
+desktop/config.json

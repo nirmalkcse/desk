@@ -1,5 +1,6 @@
 # Desk desktop installers (electron-builder). Build: npm run desktop:dist
 # Unsigned for now. To sign, add the secrets listed in .github/workflows/desktop.yml; nothing here changes.
+# Windows installs and updates with Squirrel; macOS from a disk image (self-updating once signed).
 appId: app.desk.desktop
 productName: Desk
 copyright: Copyright © 2026 Desk contributors
@@ -11,6 +12,8 @@ files:
   - desktop/out/main.cjs
   - desktop/out/preload.cjs
   - desktop/setup.html
+  - desktop/update.html
+  - desktop/config.json
   - desktop/assets/**
   - package.json
   - "!node_modules/**"
@@ -24,32 +27,16 @@ electronLanguages: [en-US, en-GB]
 
 win:
   icon: desktop/build/icon.ico
+  # One click, like Discord or Slack: an animated splash while it installs, then Desk opens. Updates apply in place.
   target:
-    - target: nsis
-      arch: [x64, arm64]
-  artifactName: Desk-Setup-${version}-${arch}.${ext}
-  # Signing: set WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD (or Azure Trusted Signing) in CI.
-nsis:
-  # A full wizard: welcome, licence, just me or everyone, folder, progress, finish.
-  oneClick: false
-  perMachine: false
-  allowElevation: true
-  allowToChangeInstallationDirectory: true
-  license: LICENSE
-  installerIcon: desktop/build/icon.ico
-  uninstallerIcon: desktop/build/icon.ico
-  installerHeaderIcon: desktop/build/icon.ico
-  installerSidebar: desktop/build/installerSidebar.bmp
-  uninstallerSidebar: desktop/build/installerSidebar.bmp
-  installerHeader: desktop/build/installerHeader.bmp
-  createDesktopShortcut: always
-  createStartMenuShortcut: true
-  shortcutName: Desk
-  uninstallDisplayName: Desk
-  runAfterFinish: true
-  deleteAppDataOnUninstall: false
-  menuCategory: false
-  buildUniversalInstaller: false
+    - target: squirrel
+      arch: [x64]
+  # Signing: set WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD in CI.
+squirrelWindows:
+  name: Desk
+  loadingGif: desktop/build/install-splash.gif
+  iconUrl: https://raw.githubusercontent.com/nirmalkcse/desk/main/desktop/build/icon.ico
+  artifactName: Desk-Setup-${version}.${ext}
 
 mac:
   icon: desktop/build/icon.icns

@@ -7,7 +7,7 @@
  *
  * Also here: one running copy, the window remembered where you left it, the tray (open, quick add, timer, quit),
  * a global shortcut for quick add, native notifications, a menu with the usual shortcuts, links opening in your
- * browser, camera/microphone/screen only for Desk itself, logs, and (Windows) updates from GitHub releases.
+ * browser, camera/microphone/screen only for Desk itself, logs, and updates like a game launcher's (see below).
  */
 const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, Notification, globalShortcut, utilityProcess, dialog, session, desktopCapturer, screen } = require('electron')
 const path = require('node:path')
@@ -16,8 +16,22 @@ const net = require('node:net')
 
 const NAME = 'Desk'
 app.setName(NAME)
-if (process.platform === 'win32') app.setAppUserModelId('app.desk.desktop')
-if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0) }
+if (process.platform === 'win32') app.setAppUserModelId('com.squirrel.desk.Desk')
+
+/* The Windows installer (Squirrel) runs Desk with one of these when it installs, updates or removes it: make or
+   remove the shortcuts, then leave. */
+const squirrel = (() => {
+  if (process.platform !== 'win32') return false
+  const cmd = process.argv[1] ?? ''
+  if (!cmd.startsWith('--squirrel-') || cmd === '--squirrel-firstrun') return false
+  const update = path.resolve(path.dirname(process.execPath), '..', 'Update.exe'), exe = path.basename(process.execPath)
+  const run = args => { try { require('node:child_process').spawn(update, args, { detached: true, stdio: 'ignore' }).unref() } catch { /* fine */ } }
+  if (cmd === '--squirrel-install' || cmd === '--squirrel-updated') run(['--createShortcut', exe, '--shortcut-locations', 'Desktop,StartMenu'])
+  if (cmd === '--squirrel-uninstall') run(['--removeShortcut', exe, '--shortcut-locations', 'Desktop,StartMenu'])
+  setTimeout(() => app.quit(), 1200)
+  return true
+})()
+if (!squirrel && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0) }
 
 const HERE = __dirname // desktop/out when bundled
 const RES = app.isPackaged ? path.join(process.resourcesPath, 'desk') : path.resolve(HERE, '..', '..')
@@ -29,11 +43,18 @@ const LOGS = path.join(USER, 'logs')
 fs.mkdirSync(LOGS, { recursive: true })
 const log = (...a) => { try { fs.appendFileSync(path.join(LOGS, 'main.log'), `${new Date().toISOString()} ${a.join(' ')}\n`) } catch { /* fine */ } }
 
+// ---- what the build says: a default server, and where updates come from (desktop/build.mjs writes it) ----
+let CONFIG = {}
+try { CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'config.json'), 'utf8')) } catch { /* none */ }
+const REPO = process.env.DESK_UPDATE_REPO || CONFIG.repo || 'nirmalkcse/desk'
+
 // ---- settings ----
 const SETTINGS = path.join(USER, 'settings.json')
 let settings = {}
 try { settings = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')) } catch { /* first run */ }
 const save = () => { try { fs.writeFileSync(SETTINGS, JSON.stringify(settings, null, 2)) } catch (e) { log('settings', e) } }
+// A build with a default server opens it straight away; "Change where Desk lives" still offers the other choices.
+if (!settings.mode && CONFIG.server) { settings.mode = 'remote'; settings.url = CONFIG.server.replace(/\/?$/, '/'); save() }
 
 // ---- the built-in server ----
 let child = null, quitting = false
@@ -157,6 +178,7 @@ function trayMenu() {
     { label: trayLabel ? `Focus: ${trayLabel}` : 'Start or pause the timer', click: () => win?.webContents.send('timer-toggle') },
     { type: 'separator' },
     { label: 'Change where Desk lives…', click: () => { show(); win.loadFile(SETUP, { query: { change: '1' } }) } },
+    { label: 'Check for updates…', click: checkNow },
     { type: 'separator' },
     { label: 'Quit Desk', role: 'quit' },
   ]))
@@ -170,7 +192,7 @@ function menu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Open logs', click: () => shell.openPath(LOGS) }, { label: `Desk ${app.getVersion()}`, enabled: false }] },
+    { role: 'help', submenu: [{ label: 'Check for updates…', click: checkNow }, { label: 'Open logs', click: () => shell.openPath(LOGS) }, { type: 'separator' }, { label: `Desk ${app.getVersion()}`, enabled: false }] },
   ]))
 }
 const go = route => { show(); if (origin()) win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(route)}`).catch(() => {}) }
@@ -189,20 +211,63 @@ ipcMain.on('notify', (e, n) => {
   note.on('click', show); note.show()
 })
 
-// ---- updates (Windows; a Mac build must be signed for this, so it's off there for now) ----
-function updates() {
-  if (!app.isPackaged || process.platform !== 'win32') return
+// ---- updates: like a game launcher. Desk checks for a new version, fetches it in the background, then shows a
+// small card: what's new, and "Restart to update". On Windows the new version is staged by Squirrel and opens next
+// time even if you choose Later. A Mac can only update itself once Desk is signed, so there the card offers a
+// download instead. The first time a new version opens, the card shows its notes once. ----
+let card = null, cardState = null, updateReady = false
+const semver = v => String(v ?? '').replace(/^v/, '').split(/[.-]/).map(n => parseInt(n, 10) || 0)
+const newer = (a, b) => { const x = semver(a), y = semver(b); for (let k = 0; k < 3; k++) if ((x[k] ?? 0) !== (y[k] ?? 0)) return (x[k] ?? 0) > (y[k] ?? 0); return false }
+async function release(tag) { // the release's title, notes and Mac download, from GitHub
   try {
-    const { autoUpdater } = require('electron-updater')
-    autoUpdater.logger = { info: m => log('update', m), warn: m => log('update', m), error: m => log('update', m), debug: () => {} }
-    autoUpdater.on('update-downloaded', i => {
-      dialog.showMessageBox({ type: 'info', title: NAME, message: `Desk ${i.version} is ready`, detail: 'It will be used the next time Desk starts, or now if you restart.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 })
-        .then(r => { if (r.response === 0) { quitting = true; autoUpdater.quitAndInstall() } })
-    })
-    const look = () => autoUpdater.checkForUpdates().catch(e => log('update check', e.message))
-    setTimeout(look, 15000); setInterval(look, 6 * 3600 * 1000)
-  } catch (e) { log('updater', e) }
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/${tag ? `tags/${tag}` : 'latest'}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) })
+    if (!r.ok) return null
+    const j = await r.json(), dmg = (j.assets ?? []).find(a => /\.dmg$/i.test(a.name))
+    const notes = String(j.body ?? '').split(/\r?\n/).map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !/^#/.test(l)).slice(0, 5)
+    return { version: String(j.tag_name ?? '').replace(/^v/, ''), notes, page: j.html_url, dmg: dmg?.browser_download_url }
+  } catch { return null }
 }
+function showCard(state) {
+  cardState = { version: app.getVersion(), ...state }
+  // Tall when there's news to read, compact otherwise; always centred on Desk's window.
+  const W = 400, H = ['ready', 'download', 'whatsnew'].includes(cardState.state) && (cardState.notes ?? []).length ? 500 : 350, b = win && win.isVisible() ? win.getBounds() : screen.getPrimaryDisplay().workArea
+  if (card && !card.isDestroyed()) { card.setBounds({ width: W, height: H, x: Math.round(b.x + (b.width - W) / 2), y: Math.round(b.y + (b.height - H) / 2) }); card.webContents.send('update:state', cardState); card.show(); return }
+  card = new BrowserWindow({ width: W, height: H, x: Math.round(b.x + (b.width - W) / 2), y: Math.round(b.y + (b.height - H) / 2), parent: win?.isVisible() ? win : undefined,
+    frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, show: false, hasShadow: false,
+    backgroundColor: '#00000000', webPreferences: { preload: path.join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true } })
+  card.loadFile(path.join(HERE, '..', 'update.html'))
+  card.webContents.once('did-finish-load', () => { card.webContents.send('update:state', cardState); card.show() })
+  card.on('closed', () => { card = null })
+}
+ipcMain.on('update:act', (e, act) => {
+  if (!card || e.sender !== card.webContents) return
+  if (act === 'restart' && updateReady) { quitting = true; stopLocal(); require('electron').autoUpdater.quitAndInstall() }
+  else if (act === 'download' && cardState?.link) external(cardState.link)
+  if (act !== 'restart') card?.close()
+})
+let manual = false
+function updates() {
+  if (!app.isPackaged && !process.env.DESK_UPDATE_FEED) return
+  // After an update: what's new, once.
+  if (settings.lastVersion && settings.lastVersion !== app.getVersion()) release(`v${app.getVersion()}`).then(r => showCard({ state: 'whatsnew', notes: r?.notes ?? [] }))
+  settings.lastVersion = app.getVersion(); save()
+  const squirrelled = process.platform === 'win32' && fs.existsSync(path.resolve(path.dirname(process.execPath), '..', 'Update.exe'))
+  if (squirrelled) {
+    const { autoUpdater } = require('electron')
+    autoUpdater.setFeedURL({ url: process.env.DESK_UPDATE_FEED || `https://github.com/${REPO}/releases/latest/download` })
+    autoUpdater.on('checking-for-update', () => { if (manual) showCard({ state: 'checking' }) })
+    autoUpdater.on('update-available', () => { release().then(r => { latest = r; if (manual) showCard({ state: 'downloading', next: r?.version }) }) })
+    autoUpdater.on('update-not-available', () => { if (manual) showCard({ state: 'latest' }); manual = false })
+    autoUpdater.on('update-downloaded', (_e, notes, name) => { updateReady = true; manual = false; showCard({ state: 'ready', next: latest?.version || String(name ?? '').replace(/^Desk\s*/i, ''), notes: latest?.notes ?? [] }) })
+    autoUpdater.on('error', e => { log('update', e?.message ?? e); if (manual) showCard({ state: 'error' }); manual = false })
+    lookForUpdate = () => { if (!updateReady) autoUpdater.checkForUpdates() }
+  } else if (process.platform === 'darwin' || process.platform === 'linux') {
+    lookForUpdate = async () => { if (manual) showCard({ state: 'checking' }); const r = await release(); if (r && newer(r.version, app.getVersion())) showCard({ state: 'download', next: r.version, notes: r.notes, link: r.dmg || r.page }); else if (manual) showCard({ state: 'latest' }); manual = false }
+  }
+  setTimeout(() => lookForUpdate(), 12000); setInterval(() => lookForUpdate(), 4 * 3600 * 1000)
+}
+let latest = null, lookForUpdate = () => { if (manual) showCard({ state: 'latest' }); manual = false }
+const checkNow = () => { manual = true; lookForUpdate() }
 
 // ---- life ----
 app.on('second-instance', show)
@@ -210,7 +275,10 @@ app.on('activate', show)
 app.on('before-quit', () => { quitting = true })
 app.on('will-quit', () => { globalShortcut.unregisterAll(); stopLocal() })
 app.whenReady().then(() => {
+  if (squirrel) return
   permissions(); menu(); createWindow(); makeTray(); updates()
+  // Development only: DESK_CARD_DEMO='{"state":"ready",...}' shows the update card in any state.
+  if (!app.isPackaged && process.env.DESK_CARD_DEMO) setTimeout(() => showCard(JSON.parse(process.env.DESK_CARD_DEMO)), 1500)
   if (!globalShortcut.register(SHORTCUT, () => { show(); win.webContents.send('quickadd') })) log('shortcut taken', SHORTCUT)
 })
 process.on('uncaughtException', e => log('uncaught', e.stack ?? e))
