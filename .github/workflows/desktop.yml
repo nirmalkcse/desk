@@ -64,8 +64,10 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # Settings that are empty must be absent: an empty CSC_LINK reads as "the certificate is at ''".
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do [ -z "${!v}" ] && unset $v; done
           EXTRA=""
-          if [ -z "$CSC_LINK" ]; then
+          if [ -z "${CSC_LINK:-}" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No certificate: building unsigned."
             # A Mac refuses a completely unsigned app as "damaged"; an ad-hoc signature (free, no Apple account)
             # gives the ordinary "unidentified developer" prompt instead, cleared once in Privacy & Security.
