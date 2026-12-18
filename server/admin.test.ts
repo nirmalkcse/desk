@@ -62,6 +62,8 @@ describe.each(makers)('server admins, on %s', (_n, make) => {
     expect((await s.call('POST', 'auth/signup', { name: 'Out', email: 'out@else.test', password: 'a long password' })).status).toBeGreaterThanOrEqual(400)
     expect((await s.call('POST', 'auth/signup', { name: 'In', email: 'in@acme.test', password: 'a long password' })).status).toBe(201)
     expect((await s.call('GET', 'auth/ways')).body.signup).toBe('invite')
+    // The app opens on the front door unless the server says otherwise (DESK_DOOR=off).
+    expect((await s.call('GET', 'auth/ways')).body.door).toBe(process.env.DESK_DOOR !== 'off')
     await s.call('PATCH', 'admin/joining', { mode: 'open' }, boss.token)
   })
 

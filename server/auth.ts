@@ -100,7 +100,7 @@ async function secondStep(userId: string, code: string) {
 
 // ---------- in and out ----------
 
-open.get('auth/ways', async () => ({ signup: (await joining()).mode === 'open' ? 'open' : 'invite', mail: canMail(), ways: config.oidc.map(p => ({ id: p.id, name: p.name })) }))
+open.get('auth/ways', async () => ({ signup: (await joining()).mode === 'open' ? 'open' : 'invite', mail: canMail(), door: config.door, ways: config.oidc.map(p => ({ id: p.id, name: p.name })) }))
 open.post('auth/signup', async a => {
   // Per address, generous enough for a class signing up together on campus Wi-Fi (one shared address).
   slow(`signup:${a.ip}`, 30)

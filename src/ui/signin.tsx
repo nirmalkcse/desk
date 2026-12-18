@@ -2,6 +2,7 @@
  * Getting in, and keeping others out. The form shows only what this server offers: a password always,
  * a passkey if your browser has them, and other companies' sign-in if it's been set up.
  */
+import { useWays as useWaysOf } from '../lib/ways'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, AUTH_MESSAGE, enter, signOut, useAuth, type Session } from '../lib/auth'
 import { feel } from '../lib/feel'
@@ -12,9 +13,7 @@ import { toast } from './ui'
 import { Wait } from './States'
 
 export const why = (e: unknown) => AUTH_MESSAGE[e instanceof ApiError ? e.code : 'failed'] ?? AUTH_MESSAGE.failed
-interface Ways { signup: 'open' | 'invite'; mail: boolean; ways: { id: string; name: string }[] }
-let known: Ways | null = null
-const useWays = () => { const [w, set] = useState(known); useEffect(() => { if (!known) void api<Ways>('auth/ways').then(x => { known = x; set(x) }, () => {}) }, []); return w }
+const useWays = () => { const w = useWaysOf(); return w || null }
 const canPasskey = () => typeof PublicKeyCredential !== 'undefined' && isSecureContext
 /** Where to go once signed in: kept through a trip to another company's page. */
 const THEN = 'desk:then'
@@ -24,13 +23,16 @@ const place = () => { try { const t = sessionStorage.getItem(THEN); sessionStora
 type Answer = Session | { need: 'code'; ticket: string }
 
 /** Sign in or create an account. `why` explains what it's for (sharing, joining). */
-export function AccountForm({ why: reason, onDone, start = 'up' }: { why?: string; onDone?: () => void; start?: 'in' | 'up' }) {
+export function AccountForm({ why: reason, onDone, start = 'up', logo = true, minimal = false }: { why?: string; onDone?: () => void; start?: 'in' | 'up'; logo?: boolean; /** On the front door: only the tabs, the fields and the button; words only where they say something. */ minimal?: boolean }) {
   const ways = useWays()
   const [mode, setMode] = useState<'in' | 'up' | 'forgot' | 'sent'>(start), [ticket, setTicket] = useState<string | null>(null), [code, setCode] = useState('')
   const [f, setF] = useState({ name: '', email: '', password: '', color: Math.floor(Math.random() * 8) }), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const box = useRef<HTMLFormElement>(null), [left, setLeft] = useState<{ email?: boolean; password?: boolean }>({})
+  const box = useRef<HTMLFormElement>(null), [tried, setTried] = useState(false)
   // Checked when you leave a field, never while you're still typing.
-  const badEmail = !!left.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim()), shortPass = mode === 'up' && !!left.password && f.password.length > 0 && f.password.length < 8
+  // Nothing is flagged while you type or move between fields: only once you press the button. From then on a
+  // message goes the moment what you've typed is right.
+  const emailWrong = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim()), passShort = mode === 'up' && f.password.length < 8
+  const badEmail = tried && emailWrong, shortPass = tried && passShort
   const attempt = async (f: () => Promise<void>) => { setBusy(true); setErr(''); try { await f() } catch (e) { setErr(why(e)); shake(box.current) } setBusy(false) }
   const take = (a: Answer, hello: string) => { if ('need' in a) { setTicket(a.ticket); setCode(''); return } enter(a); feel('success'); toast(hello); onDone?.() }
   const submit = () => attempt(async () => {
@@ -47,31 +49,62 @@ export function AccountForm({ why: reason, onDone, start = 'up' }: { why?: strin
   const up = mode === 'up', mail = f.email.trim(), [firm, setFirm] = useState<{ go?: string; name?: string; only?: boolean }>({})
   // An address at a company with its own sign-in is shown the way there.
   useEffect(() => { if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) { setFirm({}); return } let on = true; const t = setTimeout(() => void api<typeof firm>('auth/where', 'POST', { email: mail }).then(x => { if (on) setFirm(x) }, () => {}), 350); return () => { on = false; clearTimeout(t) } }, [mail])
-  if (mode === 'sent') return <div className="acct"><Wordmark height={25} /><h2>Check your email</h2><p className="sub">If there’s an account for {f.email.trim()}, a link is on its way. It works once, for 45 minutes.</p><button className="btn ghost wide" onClick={() => setMode('in')}>Back</button></div>
+  const to = (m: 'in' | 'up') => { if (m === mode) return; feel('tap'); setTicket(null); setErr(''); setTried(false); setMode(m) }
+  if (mode === 'sent') return <div className="acct">{logo && <Wordmark height={25} />}<h2>Check your email</h2><p className="sub">If there’s an account for {f.email.trim()}, a link is on its way. It works once, for 45 minutes.</p><button className="btn ghost wide" onClick={() => setMode('in')}>Back to sign in</button></div>
+  const tabs = !ticket && mode !== 'forgot'
   return (
-    <form ref={box} className="acct" onSubmit={e => { e.preventDefault(); void submit() }}>
-      <Wordmark height={25} />
-      <h2>{ticket ? 'One more step' : mode === 'forgot' ? 'Forgot your password?' : up ? 'Create your account' : 'Welcome back'}</h2>
-      {ticket ? <>
-        <p className="sub">The six digits from your authenticator app, or one of your spare codes.</p>
-        <input className="input num codebox" autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="000 000" aria-label="Code" value={code} onChange={e => setCode(e.target.value)} />
-      </> : <>
-        {reason && mode !== 'forgot' && <p className="sub">{reason}</p>}
-        {mode !== 'forgot' && !!ways?.ways.length && <div className="ways">{ways.ways.map(w => <a key={w.id} className="btn wide" href={`./api/auth/sso/${w.id}`} onClick={keepPlace}>Continue with {w.name}</a>)}<span className="or">or</span></div>}
-        {up && <input className="input" autoFocus placeholder="Your name" aria-label="Your name" autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}
-        <input className={'input' + (left.email && !badEmail && f.email ? ' ok' : '')} type="email" autoFocus={!up} placeholder="Email" aria-label="Email" autoComplete="email" aria-invalid={badEmail} aria-describedby={badEmail ? 'acct-email-err' : undefined} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} onBlur={() => setLeft(l => ({ ...l, email: !!f.email }))} />
-        {badEmail && <small className="field-err" id="acct-email-err">That doesn’t look like an email address yet.</small>}
-        {mode !== 'forgot' && firm.go && <a className={'btn wide' + (firm.only ? ' primary' : '')} href={`./api/${firm.go}`} onClick={keepPlace}>Continue with {firm.name}</a>}
-        {mode !== 'forgot' && !firm.only && <input className="input" type="password" placeholder={up ? 'Password (8+ characters)' : 'Password'} aria-label="Password" autoComplete={up ? 'new-password' : 'current-password'} aria-invalid={shortPass} aria-describedby={shortPass ? 'acct-pass-err' : undefined} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} onBlur={() => setLeft(l => ({ ...l, password: true }))} />}
-        {shortPass && <small className="field-err" id="acct-pass-err">At least 8 characters, so it’s hard to guess.</small>}
+    <form ref={box} className="acct" noValidate onSubmit={e => {
+      e.preventDefault()
+      if (!ticket && (emailWrong || (passShort && !firm.only))) { setTried(true); shake(box.current); requestAnimationFrame(() => box.current?.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus()); return }
+      void submit()
+    }}>
+      {logo && <Wordmark height={25} />}
+      {tabs && <div className="acct-tabs" role="tablist" aria-label="Sign in or create an account" data-on={up ? 'up' : 'in'}>
+        <button type="button" role="tab" aria-selected={!up} onClick={() => to('in')}>Sign in</button>
+        <button type="button" role="tab" aria-selected={up} onClick={() => to('up')}>Create account</button>
+      </div>}
+      {(!minimal || !tabs) && <header className="acct-say">
+        <h2>{ticket ? 'One more step' : mode === 'forgot' ? 'Forgot your password?' : up ? 'Create your account' : 'Welcome back'}</h2>
+        <p className="sub">{ticket ? 'The six digits from your authenticator app, or one of your spare codes.' : mode === 'forgot' ? 'We’ll email you a link to choose a new one.' : up ? (reason ?? 'Share spaces, join your team, and pick up where you left off on any device.') : 'Sign in to pick up where you left off.'}</p>
+      </header>}
+      {ticket ? <input className="input num codebox" autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="000 000" aria-label="Code" value={code} onChange={e => setCode(e.target.value)} /> : <>
+        {mode !== 'forgot' && !!ways?.ways.length && <div className="ways">{ways.ways.map(w => <a key={w.id} className="btn wide acct-sso" href={`./api/auth/sso/${w.id}`} onClick={keepPlace}><ProviderMark id={w.id} />Continue with {w.name}</a>)}{mode === 'in' && canPasskey() && <button type="button" className="btn wide acct-sso" onClick={() => void passkey()} disabled={busy}><Icon n="keys" s={16} />Use a passkey</button>}<span className="acct-or" aria-hidden="true">or</span></div>}
+        <div className="acct-fields" key={mode}>
+          {up && <Field label="Your name" autoFocus autoComplete="name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />}
+          <Field label="Email" type="email" autoFocus={!up} autoComplete="email" aria-invalid={badEmail} aria-describedby={badEmail ? 'acct-email-err' : undefined} value={f.email} onChange={e => setF({ ...f, email: e.target.value })}
+            after={badEmail && <small className="field-err" id="acct-email-err">That doesn’t look like an email address yet.</small>} />
+          {mode !== 'forgot' && firm.go && <a className={'btn wide' + (firm.only ? ' primary' : '')} href={`./api/${firm.go}`} onClick={keepPlace}>Continue with {firm.name}</a>}
+          {mode !== 'forgot' && !firm.only && <Field label="Password" eye autoComplete={up ? 'new-password' : 'current-password'} aria-invalid={shortPass} aria-describedby={shortPass ? 'acct-pass-err' : up ? 'acct-pass-hint' : undefined} value={f.password} onChange={e => setF({ ...f, password: e.target.value })}
+            after={shortPass ? <small className="field-err" id="acct-pass-err">At least 8 characters, so it’s hard to guess.</small> : up ? <small className="fl-hint" id="acct-pass-hint">At least 8 characters</small> : ways?.mail ? <button type="button" className="fl-forgot" onClick={() => { setErr(''); setMode('forgot') }}>Forgot password?</button> : null} />}
+        </div>
       </>}
       {err && <p className="ai-err" role="alert">{err}</p>}
-      {!(firm.only && !ticket && mode !== 'forgot') && <button className="btn primary wide" disabled={busy}>{busy ? 'One moment…' : ticket ? 'Continue' : mode === 'forgot' ? 'Send me a link' : up ? 'Create account' : 'Sign in'}</button>}
-      {!ticket && mode === 'in' && canPasskey() && <button type="button" className="btn wide" onClick={() => void passkey()} disabled={busy}><Icon n="keys" s={16} />Use a passkey</button>}
-      <button type="button" className="btn ghost wide" onClick={() => { setTicket(null); setErr(''); setMode(up || mode === 'forgot' || ticket ? 'in' : 'up') }}>{ticket ? 'Start again' : mode === 'forgot' ? 'Back to sign in' : up ? 'I already have an account' : 'Create a new account'}</button>
-      {mode === 'in' && !ticket && ways?.mail && <button type="button" className="linkish quiet centre" onClick={() => { setErr(''); setMode('forgot') }}>Forgot your password?</button>}
-      {up && <p className="ai-note">Only shared spaces leave this device</p>}
+      {!(firm.only && !ticket && mode !== 'forgot') && <button className="btn primary wide acct-go" disabled={busy}>{busy ? <span className="acct-dots" aria-label="One moment"><i /><i /><i /></span> : ticket ? 'Continue' : mode === 'forgot' ? 'Send me a link' : up ? 'Create account' : 'Sign in'}</button>}
+      {!ticket && mode === 'in' && canPasskey() && !ways?.ways.length && <><span className="acct-or" aria-hidden="true">or</span><button type="button" className="btn wide acct-alt" onClick={() => void passkey()} disabled={busy}><Icon n="keys" s={16} />Use a passkey</button></>}
+      {(ticket || mode === 'forgot') && <button type="button" className="btn ghost wide" onClick={() => { setTicket(null); setErr(''); setMode('in') }}>{ticket ? 'Start again' : 'Back to sign in'}</button>}
     </form>
+  )
+}
+
+/** The provider's own mark on its button, as its sign-in guidelines ask: Google's G, Microsoft's four squares. */
+function ProviderMark({ id }: { id: string }) {
+  if (id === 'google') return <svg className="acct-sso-mark" viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>
+  if (id === 'microsoft') return <svg className="acct-sso-mark" viewBox="0 0 21 21" width="16" height="16" aria-hidden="true"><path fill="#F25022" d="M0 0h10v10H0z" /><path fill="#7FBA00" d="M11 0h10v10H11z" /><path fill="#00A4EF" d="M0 11h10v10H0z" /><path fill="#FFB900" d="M11 11h10v10H11z" /></svg>
+  return <Icon n="keys" s={16} />
+}
+
+/** A field whose label rests inside it and floats up once you type; a password one has an eye to show what you typed. */
+function Field({ label, eye, after, className, type, ...p }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; eye?: boolean; after?: ReactNode }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className={'fl' + (eye ? ' has-eye' : '')}>
+      <label className="fl-box">
+        <input {...p} className={'input' + (className ? ' ' + className : '')} type={eye ? (show ? 'text' : 'password') : type} placeholder=" " aria-label={label} spellCheck={eye || type === 'email' ? false : undefined} autoCapitalize={eye || type === 'email' ? 'off' : undefined} />
+        <span className="fl-label" aria-hidden="true">{label}</span>
+        {eye && <button type="button" className="fl-eye" aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} onMouseDown={e => e.preventDefault()} onClick={() => { setShow(!show); feel('tap') }}><Icon n={show ? 'eyeoff' : 'eye'} s={18} /></button>}
+      </label>
+      {after}
+    </div>
   )
 }
 export function Colours({ value, pick }: { value: number; pick: (n: number) => void }) {

@@ -25,6 +25,14 @@ export function usePhoto(id?: string, v?: string | null): string | null {
 /** After uploading, show the new photo at once without asking the server again. */
 export function seedPhoto(id: string, v: string, blob: Blob) { got.set(keyOf(id, v), URL.createObjectURL(blob)); tell() }
 
+/** The part of a photo you framed (in the photo's own pixels), as a square for your badge. */
+export async function cropPhoto(img: ImageBitmap, r: { x: number; y: number; side: number }, size = 320): Promise<Blob> {
+  const c = new OffscreenCanvas(size, size), g = c.getContext('2d')!
+  g.imageSmoothingQuality = 'high'; g.drawImage(img, r.x, r.y, r.side, r.side, 0, 0, size, size)
+  const webp = await c.convertToBlob({ type: 'image/webp', quality: 0.88 })
+  return webp.type === 'image/webp' ? webp : c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })
+}
+
 /** Square, 256 px, as WebP (JPEG where WebP can't be made): small enough to send, sharp enough for any avatar. */
 export async function squarePhoto(file: File, size = 256): Promise<Blob> {
   const img = await createImageBitmap(file), side = Math.min(img.width, img.height), c = new OffscreenCanvas(size, size), g = c.getContext('2d')!

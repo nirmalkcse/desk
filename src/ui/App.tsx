@@ -29,7 +29,9 @@ import { go, useRoute } from './route'
 import { Menu } from './ViewBar'
 import { FieldsDialog } from './Fields'
 import { touchRecent } from '../lib/recent'
-import { api, getAuth } from '../lib/auth'
+import { api, getAuth, useAuth } from '../lib/auth'
+import { useWays } from '../lib/ways'
+import { Door } from './Door'
 import { Wait } from './States'
 import { rememberBack } from './back'
 import { examplesIn, forgetExamples, useExamples } from '../lib/examples'
@@ -61,7 +63,7 @@ const named = <T,>(p: Promise<T>, k: keyof T) => p.then(m => ({ default: m[k] as
 const AskPage = lazy(() => named(import('./Forms'), 'AskPage')), FormPage = lazy(() => named(import('./Forms'), 'FormPage'))
 const StatusPage = lazy(() => named(import('./Status'), 'StatusPage')), Timeline = lazy(() => named(import('./Timeline'), 'Timeline')), Overview = lazy(() => named(import('./Overview'), 'Overview'))
 const TableView = lazy(() => named(import('./Table'), 'TableView')), ImportExport = lazy(() => named(import('./ImportExport'), 'ImportExport'))
-const FrontDoor = lazy(() => named(import('./profile'), 'FrontDoor')), ProfilePage = lazy(() => named(import('./profile'), 'ProfilePage')), AdminPage = lazy(() => named(import('./AdminPage'), 'AdminPage'))
+const ProfilePage = lazy(() => named(import('./profile'), 'ProfilePage')), AdminPage = lazy(() => named(import('./AdminPage'), 'AdminPage'))
 const CallBar = lazy(() => named(import('../rooms/CallBar'), 'CallBar')), SpaceCall = lazy(() => named(import('../rooms/CallBar'), 'SpaceCall')), FloatingPlayer = lazy(() => named(import('../rooms/Music'), 'FloatingPlayer'))
 const warm = () => { void import('../rooms/CallBar'); void import('../rooms/Music') }
 if (typeof window !== 'undefined') ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 4000 }) : setTimeout(warm, 2500))
@@ -248,7 +250,14 @@ export function App() {
     document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach(m => { m.content = s.prefs.theme === 'system' ? (m.media.includes('dark') ? '#131211' : '#f8f7f4') : isDark() ? '#131211' : '#f8f7f4' })
   }, [s.prefs.theme])
 
+  // Signing in is required: signed out, Desk opens on the front door (Door.tsx). Only pages meant for people
+  // without an account get past it: a public form or question, a reset or confirm link, an invitation (which has
+  // its own sign-in). A server can turn the door off (DESK_DOOR=off). The wait for its answer is the logo's entrance.
+  const auth = useAuth(), ways = useWays()
+  const linkIn = /^(join-|team-|form-|ask-|reset-|verify-|signed|status$)/.test(route)
+  const gate = !auth && !linkIn && (ways === null || ways === false || ways.door !== false)
   const view: View = space && viewsFor(s, space.id).includes(s.prefs.views[space.id] ?? 'board') ? s.prefs.views[space.id] ?? 'board' : 'board'
+  if (gate || (route === 'signin' && !auth)) return <Door gate={gate} />
   return (
     <div className={'app' + (/^(form-|ask-|status$)/.test(route) ? ' bare' : '')}>
       <main className="main">
@@ -272,7 +281,6 @@ export function App() {
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
           {route === 'status' && <StatusPage />}
-          {route === 'signin' && <FrontDoor />}
           {(route === 'me' || route.startsWith('me-')) && <ProfilePage part={route.slice(3)} />}
           {route === 'admin' && <AdminPage />}
           {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}

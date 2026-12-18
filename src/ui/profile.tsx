@@ -6,10 +6,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, refreshMe, signOut, updateMe, useAuth, type Me } from '../lib/auth'
 import { setPref, useAppState } from '../lib/store'
 import { feel, SWITCH } from '../lib/feel'
-import { seedPhoto, squarePhoto } from '../lib/photos'
-import { AccountForm, Colours, Security } from './signin'
+import { seedPhoto } from '../lib/photos'
+import { PhotoCrop } from './PhotoCrop'
+import { Colours, Security } from './signin'
 import { Avatar } from './account'
-import { applySolid, goBack, solid } from './back'
+import { applySolid, solid } from './back'
 import { RoomSetting } from './Post'
 import { Tools } from './Tools'
 import { Icon } from './bits'
@@ -19,18 +20,6 @@ import { switchTheme } from './daylight'
 import { TONES, type ToneId } from '../lib/tones'
 import { knockSoundOn, ring, setKnockSound, setTone, tap, toneNow } from '../lib/knock-sound'
 import { canPush, pushing, setPushing } from '../lib/push'
-
-
-/** #signin: the front door. A page of its own, not a box over something else. */
-export function FrontDoor() {
-  const auth = useAuth()
-  useEffect(() => { if (auth) goBack() }, [auth])
-  return (
-    <div className="page read front">
-      <AccountForm onDone={goBack} why="Share spaces, join your team, and pick up where you left off on any device." />
-    </div>
-  )
-}
 
 
 /** The sections of your account, each its own address (#me-<part>), so links and Back work. */
@@ -60,7 +49,7 @@ export function ProfilePage({ part: asked }: { part?: string }) {
   if (!auth) return null
   const u = auth.user
   return (
-    <div className="page acct">
+    <div className="page settings">
       <nav className="ac-nav" aria-label="Account">
         {parts.map(p => (
           <a key={p.k} href={`#me-${p.k}`} aria-current={p.k === part.k ? 'page' : undefined} className={p.k === 'profile' ? 'ac-you' : undefined} onClick={() => feel('tap')}>
@@ -84,12 +73,11 @@ export function ProfilePage({ part: asked }: { part?: string }) {
 
 /** You: your photo and name first, then the rest of how people see you. */
 function Profile({ me }: { me: Me | null }) {
-  const auth = useAuth()!, u = auth.user, [name, setName] = useState(u.name), [busy, setBusy] = useState(false), pick = useRef<HTMLInputElement>(null)
+  const auth = useAuth()!, u = auth.user, [name, setName] = useState(u.name), [busy, setBusy] = useState(false), [framing, setFraming] = useState<File | null>(null), pick = useRef<HTMLInputElement>(null)
   useEffect(() => { setName(u.name) }, [u.name])
-  const upload = async (f: File) => {
-    setBusy(true)
+  const upload = async (blob: Blob) => {
+    setFraming(null); setBusy(true)
     try {
-      const blob = await squarePhoto(f)
       const r = await fetch(`./api/me/photo`, { method: 'POST', headers: { authorization: `Bearer ${auth.token}`, 'content-type': blob.type }, body: blob })
       if (!r.ok) throw new Error(r.status === 413 ? 'That photo is too large, even made smaller' : 'That file isn’t a photo Desk can use')
       const { photo } = await r.json() as { photo: string }; seedPhoto(u.id, photo, blob); await refreshMe(); feel('success'); toast('Photo updated')
@@ -102,7 +90,8 @@ function Profile({ me }: { me: Me | null }) {
       <button type="button" className="badge-face" aria-label={u.photo ? 'Change your photo' : 'Add a photo'} onClick={() => pick.current?.click()} disabled={busy}>
         <Avatar u={u} size={80} /><span className="badge-cam"><Icon n="plus" s={13} /></span>
       </button>
-      <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f) }} />
+      <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setFraming(f) }} />
+      {framing && <PhotoCrop file={framing} cancel={() => setFraming(null)} done={b => void upload(b)} />}
       <div className="badge-text">
         <b>{u.name}</b>
         <span>{u.email}{me && <em className={me.verified ? 'ok' : ''}>{me.verified ? 'Confirmed' : 'Not confirmed yet'}</em>}</span>

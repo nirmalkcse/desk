@@ -36,6 +36,8 @@ export const config = {
   /** Other places people can sign in with. See sso.ts. */
   oidc: oidcFromEnv(process.env),
   aiOpen: on(process.env.DESK_AI_OPEN),
+  /** Open on the front door (sign in or create an account) when you're signed out. DESK_DOOR=off opens straight on your desk. */
+  door: process.env.DESK_DOOR !== 'off',
   livekit: { url: process.env.LIVEKIT_URL ?? '', key: process.env.LIVEKIT_API_KEY ?? '', secret: process.env.LIVEKIT_API_SECRET ?? '' },
   origins: (process.env.DESK_ORIGINS ?? '').split(',').filter(Boolean),
 }
