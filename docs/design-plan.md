@@ -504,6 +504,8 @@ Each phase is a commit on its own, with screenshots at 360, 390, 768, 1024, 1440
 | **D5. The world** | The timer dial, the drawer, the shredder, the letter tray, the notebook ribbon, the key tag, the door, the ID badge, receipt slips, empty-state drawings | each moment works with a keyboard and under reduced motion |
 | **D6. Speed and the details pass** | Split the first load, virtual rows, preloading on intent, content-visibility, the little things list, a final second-nature critique | the speed budgets pass on a 4× slowed CPU; axe 0; audit 0 *feels cheap* |
 
+**Where D2 landed.** Built: the one-row space header with ⋯, labelled view tabs; the Desk home (quiet overdue, one Start, the week strip); one switch, one menu surface, one segmented control, one button family; the Drawer with Restore alone; the room door naming its room; the command menu opening on what you touched last and forgiving one typo; the states pass with its own browser suite; templates with a live preview, "Make it yours", nine templates and examples you clear in one go. **Moved to D6:** typed filters in the find field ("urgent", "due fri"), the avatar fan-out, the card sheet's "More", and splitting the rest of `styles.css` while folding its 42 tangled repeats.
+
 **The states pass (D2).** Every screen gets every state designed, not left to chance, and checked by a browser suite that captures each one at phone and desktop sizes, light and dark:
 - **Loading:** nothing for the first 300 ms; then a skeleton in the shape of what's coming (cards, rows, a document's lines), never a spinner where the shape is known; the old view stays, dimmed slightly, while a view switch finishes.
 - **Empty:** one quiet drawing from Desk's world, one true sentence about this place, one action. Never a blank page.
@@ -526,4 +528,4 @@ How it *feels* in the hand, and whether it works in Firefox and Linux's WebKitGT
 2. **Interface sounds** (paper, pencil, drawer): off until turned on (recommended), or on quietly by default. *Knock sounds* (calls, mentions) are on by default with their own switch, because a call you can't hear is a missed call.
 3. **Phone navigation:** keep the dock with a Places sheet (recommended, fewer bars on screen), or a bottom tab bar with four places.
 4. **How much character:** behaviour and a few illustrations (recommended), or richer drawn objects (a real drawer, a real dial) on the screens that have them.
-5. **Profile photos:** allow uploads stored on your own server (recommended, small and resized in the browser), or initials and colour only.
+5. **Profile photos:** *Decided:* yes. People name themselves once, on their account, and can upload a photo (resized in the browser, kept on their own server) that shows wherever their avatar does: rooms, cards, presence, notes. Signed in, nothing asks for a name again.

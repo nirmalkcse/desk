@@ -83,5 +83,5 @@ describe('however carelessly you throw it', () => {
       if (!s.still()) odd.push(`${n}: ${s.phase}, ${s.off().toFixed(3)} off, speed ${s.speed().toFixed(2)}`)
     }
     expect(odd).toEqual([])
-  })
+  }, 30_000) // eight full throws of the paper simulation: a few seconds alone, longer when every test file runs at once
 })

@@ -8,17 +8,19 @@
 import { canSeal, newPrivateId } from '../rooms/sealed'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Space } from '../lib/types'
-import { addSpace, cardsIn, cardsOf, colsOf, countOf, dueBetween, finishedBetween, inDrawer, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'
+import { addSpaceFrom, cardsIn, cardsOf, colsOf, countOf, dueBetween, finishedBetween, inDrawer, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'
 import { addDays, dateOf, formatDue, keyOf, todayKey, WEEKDAYS } from '../lib/dates'
 import { Icon, capture, lab, shake } from './bits'
 import { go } from './route'
 import { Glyph, PAGE_COLOR, type GlyphKind } from './Glyph'
 import { kindOf } from '../lib/kinds'
 import { toast } from './ui'
-import { feel, pulse } from '../lib/feel'
+import { feel, pulse, SWITCH } from '../lib/feel'
 import { Lamp } from './Lamp'
 import { Mark } from './Logo'
-import { PRESETS } from '../lib/presets'
+import { PRESETS, choicesFrom, type Choices } from '../lib/presets'
+import { rememberExamples } from '../lib/examples'
+import { createPortal } from 'react-dom'
 import { usePost } from '../lib/post'
 
 type Peek = { key: string; top: number }
@@ -65,7 +67,7 @@ export function Rail({ route }: { route: string }) {
   }
 
   return (
-    <nav className="rail" aria-label="Places" ref={rail} onPointerLeave={hide} onPointerEnter={keep} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) hide() }}>
+    <nav className="rail" aria-label="Places" ref={rail} onPointerLeave={() => { if (!document.querySelector('.ns-sheet')) hide() }} onPointerEnter={keep} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !document.querySelector('.ns-sheet')) hide() }}>
       <span className={'rail-light' + (light ? ' on' : '')} style={light ? { '--y': `${light.top}px`, '--h': `${light.h}px` } as CSSProperties : undefined} aria-hidden="true" />
       <div className="rail-deck">
         <a className="brand" href="#desk" aria-label="Desk, home" onClick={() => feel('tap')}><Mark size={27} /></a>
@@ -188,20 +190,55 @@ function QuickAdd({ spaceId, label }: { spaceId: string | null; label: string })
   )
 }
 
+/** "New space": pick a template on one side, make it yours on the other, and watch the board change as you do. */
 function NewSpace({ close }: { close: () => void }) {
   const ref = useRef<HTMLInputElement>(null), [kind, setKind] = useState('plain')
-  useEffect(() => { ref.current?.focus() }, [])
-  return (
-    <form className="pk-newspace" onSubmit={e => {
-      e.preventDefault()
-      const v = ref.current!.value.trim()
-      if (!v) { shake(ref.current); return }
-      const id = addSpace(v, PRESETS.find(p => p.id === kind)); close(); go(`s-${id}`); feel('success')
-    }}>
-      <b>New space</b>
-      <input ref={ref} className="input" placeholder="Name" aria-label="Space name" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close() } }} />
-      <div className="presets" role="radiogroup" aria-label="Start from">{PRESETS.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => { setKind(p.id); feel('tap'); ref.current?.focus() }}>{p.name}<small>{p.says}</small></button>)}</div>
-      <button className="btn primary">Create</button>
-    </form>
-  )
+  const preset = PRESETS.find(p => p.id === kind) ?? PRESETS[0], [c, setC] = useState<Choices>(() => choicesFrom(PRESETS[0]))
+  const [on, setOn] = useState<Set<string>>(() => new Set((PRESETS[0].fields ?? []).map(f => f.name)))
+  useEffect(() => { ref.current?.focus(); const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }; addEventListener('keydown', esc, true); return () => removeEventListener('keydown', esc, true) }, [close])
+  const choose = (id: string) => { const p = PRESETS.find(x => x.id === id)!; setKind(id); setC(choicesFrom(p)); setOn(new Set((p.fields ?? []).map(f => f.name))); feel('tap') }
+  const setCol = (i: number, v: string) => setC({ ...c, columns: c.columns.map((x, k) => (k === i ? v : x)) })
+  const create = () => {
+    const name = ref.current!.value.trim() || preset.name
+    const made = addSpaceFrom(name, preset, { ...c, fields: (preset.fields ?? []).filter(f => on.has(f.name)) })
+    rememberExamples(made.id, made.examples); close(); go(`s-${made.id}`); feel('success'); toast(`“${name}” is ready`, undo)
+  }
+  const fieldsOn = (preset.fields ?? []).filter(f => on.has(f.name))
+  return createPortal(
+    <div className="overlay ns-overlay" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
+      <form className="dialog ns-sheet pk-newspace" role="dialog" aria-label="New space" onSubmit={e => { e.preventDefault(); create() }}>
+        <header className="ns-head"><b>New space</b><button type="button" className="icon" aria-label="Close" onClick={close}><Icon n="x" s={16} /></button></header>
+        <div className="ns-body">
+          <div className="ns-pick presets" role="radiogroup" aria-label="Start from">
+            {PRESETS.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => choose(p.id)}>{p.name}<small>{p.says}</small></button>)}
+          </div>
+          <div className="ns-make">
+            <input ref={ref} className="input" placeholder={preset.name} aria-label="Space name" />
+            <div className="ns-preview" aria-hidden="true">
+              {c.columns.filter(x => x.trim()).map((col, i) => (
+                <div key={i} className="ns-col"><span>{col}</span>
+                  {c.examples && (preset.examples ?? []).filter(e => e.c === i).slice(0, 3).map((e, k) => <i key={k} className="ns-card">{e.t}{k === 0 && fieldsOn.length > 0 && <em>{fieldsOn.map(f => f.name).join(' · ')}</em>}</i>)}
+                </div>
+              ))}
+            </div>
+            <section className="ns-sec"><h4>Columns</h4>
+              <ol className="ns-cols">{c.columns.map((col, i) => (
+                <li key={i}><input value={col} aria-label={`Column ${i + 1}`} onChange={e => setCol(i, e.target.value)} />
+                  {c.columns.length > 2 && <button type="button" className="mi-x" aria-label={`Remove ${col || 'column'}`} onClick={() => setC({ ...c, columns: c.columns.filter((_, k) => k !== i) })}><Icon n="x" s={13} /></button>}</li>
+              ))}</ol>
+              <button type="button" className="mi-add" onClick={() => setC({ ...c, columns: [...c.columns.slice(0, -1), '', ...c.columns.slice(-1)] })}><Icon n="plus" s={13} />Add a column</button>
+              <small className="ns-note">The last column is where finished cards go.</small>
+            </section>
+            {(preset.fields ?? []).length > 0 && <section className="ns-sec"><h4>Fields</h4>
+              {(preset.fields ?? []).map(f => <label key={f.name} className="ns-sw"><span>{f.name}</span><input type="checkbox" role="switch" {...SWITCH} checked={on.has(f.name)} onChange={e => { const n = new Set(on); if (e.target.checked) n.add(f.name); else n.delete(f.name); setOn(n) }} /></label>)}
+            </section>}
+            <section className="ns-sec">
+              <label className="ns-sw"><span>Team tools<small>Sprints, points, backlog and insights</small></span><input type="checkbox" role="switch" {...SWITCH} checked={c.mode === 'team'} onChange={e => setC({ ...c, mode: e.target.checked ? 'team' : undefined })} /></label>
+              {(preset.examples ?? []).length > 0 && <label className="ns-sw"><span>Start with examples<small>Real-looking work, marked as examples. Clear them in one go.</small></span><input type="checkbox" role="switch" {...SWITCH} checked={c.examples} onChange={e => setC({ ...c, examples: e.target.checked })} /></label>}
+            </section>
+            <button className="btn primary">Create</button>
+          </div>
+        </div>
+      </form>
+    </div>, document.body)
 }

@@ -18,6 +18,7 @@ import { setLook, useLook, useShown } from './look'
 import { setUI, toast } from './ui'
 import { Menu } from './ViewBar'
 import { Windowed } from './Windowed'
+import { Empty } from './States'
 
 export function TableView({ spaceId }: { spaceId: ID }) {
   useSync(); const s = useAppState(), sp = s.spaces.find(x => x.id === spaceId), team = sp?.mode === 'team', fields = sp?.fields ?? [], people = membersOf(spaceId), goals = thingsOf(s, spaceId, 'goal'), cols = colsOf(s, spaceId)
@@ -59,7 +60,9 @@ export function TableView({ spaceId }: { spaceId: ID }) {
           <tbody><Windowed keys={keys} guess={43} as="tr" span={span} row={row} /></tbody>
         </table>
       </div>
-      {!keys.length && <div className="calm"><p>{isEmpty(look.filter) ? 'No cards yet.' : 'Nothing matches'}</p></div>}
+      {!keys.length && (isEmpty(look.filter)
+        ? <Empty draw={{ icon: 'keys' }} says="No cards here yet." action={{ label: 'Add a card', run: () => dispatchEvent(new Event('desk:quickadd')) }} />
+        : <Empty draw={{ icon: 'search' }} says="Nothing matches these filters." action={{ label: 'Clear filters', run: () => setLook(spaceId, { filter: {} }) }} />)}
       {ids.length > 0 && <div className="bulk" role="toolbar" aria-label={`${ids.length} selected`}>
         <b className="num">{ids.length}</b>
         <Menu name="Move" label="Move">{close => <div className="pick list">{cols.map(c => <button key={c.id} onClick={() => { moveMany(ids, c.id); feel('success'); toast(`${ids.length} moved to ${colOf.get(c.id)!.name}`, undo); close() }}>{c.name}</button>)}</div>}</Menu>

@@ -3,6 +3,7 @@ import type { Card, Space } from '../lib/types'
 import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
 import { toggleDone, undo, getState, cardsIn, colsOf, archiveCard } from '../lib/store'
 import { swipeRow } from './swipe'
+import { isExample } from '../lib/examples'
 import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { membersOf, syncOf, useSync } from '../lib/sync'
@@ -66,9 +67,10 @@ function CardLive({ c }: { c: Card }) {
 
 export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: Card; lift?: boolean; ghost?: boolean; i?: number }) {
   return (
-    <div data-card-id={lift ? undefined : c.id} className={'card' + (c.doneAt ? ' done' : '') + (lift ? ' lifting' : '') + (ghost ? ' ghost' : '') + (!c.doneAt && Date.now() - c.updatedAt > 5 * 86400_000 ? ' aged' : '')} style={{ '--i': i } as React.CSSProperties}>
+    <div data-card-id={lift ? undefined : c.id} data-example={isExample(c.id) || undefined} className={'card' + (c.doneAt ? ' done' : '') + (lift ? ' lifting' : '') + (ghost ? ' ghost' : '') + (!c.doneAt && Date.now() - c.updatedAt > 5 * 86400_000 ? ' aged' : '')} style={{ '--i': i } as React.CSSProperties}>
       <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
       <div className="t">{c.title || 'Untitled'}</div>
+      {isExample(c.id) && <span className="ex-tag">Example</span>}
       <Meta c={c} />
       {!lift && c.spaceId && <CardLive c={c} />}
       {!lift && <TraceMark c={c} />}
@@ -80,7 +82,7 @@ export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: C
 export function CardRow({ c, space }: { c: Card; space?: Space }) {
   return (
     <div className="swipe" data-right={c.doneAt ? 'Not done' : 'Done'}>
-    <div data-card-id={c.id} className={'row' + (c.doneAt ? ' done' : '')} role="group" aria-roledescription="card" tabIndex={0}
+    <div data-card-id={c.id} data-example={isExample(c.id) || undefined} className={'row' + (c.doneAt ? ' done' : '')} role="group" aria-roledescription="card" tabIndex={0}
       onPointerDown={e => swipeRow(e, { right: () => finish(c), left: () => { archiveCard(c.id); toast('Put in the drawer', undo) } })}
       onClick={() => setUI({ card: c.id })}
       onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>

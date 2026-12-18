@@ -29,6 +29,7 @@ import { Picture } from './Files'
 import { go } from './route'
 import { why } from './signin'
 import { setUI, toast } from './ui'
+import { Problem } from './States'
 
 type Pick = { id: string; label: string; hint?: string; run?: (e: Editor) => void; kind?: 'person' | 'card' | 'doc' }
 /** The little list that follows what you're typing, for /, @ and [[. */
@@ -67,7 +68,7 @@ function usePaper(id: ID, shared: boolean) {
 
 export default function DocPage({ id }: { id: ID }) {
   const s = useAppState(), d = thingById(s, id), shared = !!s.spaces.find(x => x.id === d?.spaceId)?.shared, paper = usePaper(id, shared)
-  if (!d) return <div className="page"><p className="calm">This document isn’t here. It may have been removed, or its space isn’t shared with you.</p></div>
+  if (!d) return <div className="page"><Problem says="This document isn’t here." fix="It may have been removed, or its space isn’t shared with you yet." action={{ label: 'Back to my desk', run: () => { location.hash = 'desk' } }} /></div>
   return <div className="page read docp" key={id}><DocHead id={id} conn={paper} />{paper && <Paper id={id} conn={paper} shared={shared} />}</div>
 }
 function DocHead({ id, conn }: { id: ID; conn: RoomConn | null }) {

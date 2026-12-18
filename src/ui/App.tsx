@@ -10,8 +10,9 @@ import { ViewBar } from './ViewBar'
 import { OrgPage, TeamPage } from './org'
 import { ResetPage, SignedPage, VerifyPage } from './signin'
 import { NextLine } from './NextLine'
-import { Suspense, lazy, useEffect, useRef } from 'react'
-import { archiveSpace, cardsOf, countOf, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { archiveSpace, removeCards, cardsOf, countOf, hasSample, loadSample, linkRoom, setSpaceMode, newRoomId, redo, rememberRoom, setPref, undo, updateSpace, useAppState } from '../lib/store'
+import { feel } from '../lib/feel'
 import type { View } from '../lib/types'
 import { Board } from './Board'
 import { CardSheet } from './CardSheet'
@@ -33,6 +34,11 @@ import { NotesHand, StuckNotes } from './notes'
 import { Icon } from './bits'
 import { closeCard, dismiss, getUI, setUI, toast, useUI } from './ui'
 import { go, useRoute } from './route'
+import { Menu } from './ViewBar'
+import { FieldsDialog } from './Fields'
+import { touchRecent } from '../lib/recent'
+import { Wait } from './States'
+import { examplesIn, forgetExamples, useExamples } from '../lib/examples'
 
 
 /** Views appear as they become useful (progressive disclosure). */
@@ -107,32 +113,54 @@ function SpaceHeader({ id }: { id: string }) {
  />
       <div className="seg" role="tablist" aria-label="View">
         {views.map(v => {
-          // With many views, inactive tabs show only their icon (name on hover) to keep the header on one line.
-          const compact = views.length > 4 && view !== v
-          return <button key={v} role="tab" aria-selected={view === v} aria-label={LABEL[v][0]} title={compact ? LABEL[v][0] : undefined} className={view === v ? 'on' : ''} onClick={() => setView(v)}><Icon n={LABEL[v][1]} s={15} />{!compact && LABEL[v][0]}</button>
+          // Every tab keeps its name; when there isn't room, the row slides sideways instead of hiding words.
+          return <button key={v} role="tab" aria-selected={view === v} aria-label={LABEL[v][0]} className={view === v ? 'on' : ''} onClick={() => setView(v)}><Icon n={LABEL[v][1]} s={15} /><span>{LABEL[v][0]}</span></button>
         })}
       </div>
       <span className="grow" />
-      <button className={'btn' + (team ? ' on-t' : ' ghost')} aria-pressed={team} title="Points, priority, backlog, sprints and insights"
-        onClick={() => { setSpaceMode(id, team ? 'simple' : 'team'); toast(team ? 'Team tools off' : 'Team tools on', undo) }}>Team tools</button>
       {sp.shared && <SpacePresence id={id} />}
       <SpaceCall id={id} />
-      <button className="btn" onClick={() => setUI({ share: id })}><Icon n="space" s={15} />{sp.shared ? 'People' : 'Share'}</button>
-      <button className="btn" onClick={() => {
-        let rid = sp.roomId
-        if (!rid) { rid = newRoomId(); linkRoom(id, rid) }
-        rememberRoom(rid, sp.name); go(`room-${rid}`)
-      }}><Icon n="sound" s={15} />Room</button>
+      <button className="btn share-btn" onClick={() => setUI({ share: id })}><Icon n="space" s={15} /><span>{sp.shared ? 'People' : 'Share'}</span></button>
+      <SpaceMore id={id} team={team} undo={undo} />
       <div className="space-progress" role="img" aria-label={`${doneN} of ${all} cards done`} title={`${doneN} of ${all} done`}><i style={{ transform: `scaleX(${all ? doneN / all : 0})` }} /></div>
-      <button className="icon" aria-label="Archive space" title="Archive space" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo) }}><Icon n="archive" /></button>
     </>
   )
+}
+
+/** A template's example cards: say what they are, and clear them in one go (or keep them as real work). */
+function ExamplesBar({ id }: { id: string }) {
+  const s = useAppState(); useExamples()
+  const ids = examplesIn(s, id); if (!ids.length) return null
+  return (
+    <div className="examples-bar" role="note">
+      <span>{ids.length === 1 ? 'One card here is an example' : `${ids.length} cards here are examples`}, to show what this space is for.</span>
+      <button className="btn sm" onClick={() => { removeCards(ids); forgetExamples(id); feel('tap'); toast('Examples cleared', undo) }}>Clear the examples</button>
+      <button className="btn sm ghost" onClick={() => { forgetExamples(id); toast('Kept as real cards') }}>Keep them</button>
+    </div>
+  )
+}
+
+/** Everything a space can do that isn't the one thing you came for, in one place. */
+function SpaceMore({ id, team, undo }: { id: string; team: boolean; undo: () => void }) {
+  const s = useAppState(), sp = s.spaces.find(x => x.id === id), [fields, setFields] = useState(false)
+  if (!sp) return null
+  return <>
+    <Menu name="More" label={<Icon n="more" s={17} />}>{close => <div className="pick list more-menu">
+      <button role="menuitemcheckbox" aria-checked={team} onClick={() => { setSpaceMode(id, team ? 'simple' : 'team'); toast(team ? 'Team tools off' : 'Team tools on', undo); close() }}><Icon n="sliders" s={15} />Team tools<span className="grow" />{team && <Icon n="checks" s={14} />}</button>
+      <button role="menuitem" onClick={() => { let rid = sp.roomId; if (!rid) { rid = newRoomId(); linkRoom(id, rid) } rememberRoom(rid, sp.name); go(`room-${rid}`); close() }}><Icon n="sound" s={15} />Room</button>
+      <button role="menuitem" onClick={() => { setFields(true); close() }}><Icon n="keys" s={15} />Fields</button>
+      <hr />
+      <button role="menuitem" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo); close() }}><Icon n="archive" s={15} />Archive space</button>
+    </div>}</Menu>
+    {fields && <FieldsDialog spaceId={id} close={() => setFields(false)} />}
+  </>
 }
 
 export function App() {
   const s = useAppState()
   const ui = useUI()
   let route = useRoute()
+  useEffect(() => { const m = /^(s|d|room)-(.+)$/.exec(route); if (m) touchRecent(m[1] === 's' ? 'space' : m[1] === 'd' ? 'doc' : 'room', m[2]) }, [route])
   const spaceId = route.startsWith('s-') ? route.slice(2) : null
   const space = spaceId ? s.spaces.find(x => x.id === spaceId && !x.archivedAt) : undefined
   if (spaceId && !space) route = 'desk'
@@ -167,6 +195,7 @@ export function App() {
       <main className="main">
         {space && <header className="top"><SpaceHeader id={space.id} /></header>}
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
+          {space && <ExamplesBar id={space.id} />}
           {space && BARS.has(view) && viewsFor(s, space.id).includes('table') && <ViewBar spaceId={space.id} view={view} setView={v => setPref('views', { ...s.prefs.views, [space.id]: v })} canGroup={view !== 'board'} />}
           <Safe reset={`${route}:${view}`}>
           {space && view === 'board' && <Board spaceId={space.id} />}
@@ -175,7 +204,7 @@ export function App() {
           {space && view === 'calendar' && <CalendarView spaceId={space.id} />}
           {space && view === 'timeline' && <Timeline spaceId={space.id} />}
           {space && view === 'docs' && <Suspense fallback={null}><DocList spaceId={space.id} /></Suspense>}
-          {route.startsWith('d-') && <Suspense fallback={<div className="calm">Opening…</div>}><DocPage key={route} id={route.slice(2)} /></Suspense>}
+          {route.startsWith('d-') && <Suspense fallback={<Wait shape="doc" label="Opening the document" />}><DocPage key={route} id={route.slice(2)} /></Suspense>}
           {space && view === 'overview' && <Overview spaceId={space.id} />}
           {space && view === 'backlog' && <Backlog spaceId={space.id} />}
           {space && view === 'insights' && <Insights spaceId={space.id} />}
@@ -193,7 +222,7 @@ export function App() {
           {route.startsWith('reset-') && <ResetPage token={route.slice(6)} />}
           {route.startsWith('verify-') && <VerifyPage token={route.slice(7)} />}
           {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
-          {route.startsWith('room-') && <Suspense fallback={<div className="calm">Opening the room…</div>}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
+          {route.startsWith('room-') && <Suspense fallback={<Wait shape="room" label="Opening the room" />}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
           </Safe>
           <StuckNotes route={route} />
         </div>

@@ -14,9 +14,8 @@ import { cardsIn, dueBetween, finishedBetween, hasSample, loadSample, setDueMany
 import { useAuth } from '../lib/auth'
 import { feel } from '../lib/feel'
 import { go } from './route'
-import { Glyph, PAGE_COLOR } from './Glyph'
 import { CardRow, finish } from './cards'
-import { Icon, lab } from './bits'
+import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { Section } from './views'
 import { Lamp } from './Lamp'
@@ -25,6 +24,7 @@ import { ForYou } from './Post'
 import { StickyNote, stuckIds, tidyUp } from './notes'
 import { useRow } from './stickies'
 import { usePlaces } from './paper/places'
+import { Empty } from './States'
 
 const greeting = (h: number) => (h >= 1 && h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')
 
@@ -66,7 +66,7 @@ export function Desk() {
         <Lamp className="mast-lamp" size={44} />
         <p className="mast-hello">{greeting(h)}.<span> {left ? `${left} ${left === 1 ? 'thing' : 'things'} today.` : total ? 'Today is done.' : 'A clear day.'}</span>
           <OnToday today={today} me={me} />
-          {late.length > 0 && <button className="mast-act" onClick={() => { setDueMany(late.map(c => c.id), today); feel('success'); toast(`${late.length} brought to today`, undo) }}>Bring {late.length} overdue to today</button>}
+          {late.length > 0 && !next && <button className="mast-act" onClick={() => { setDueMany(late.map(c => c.id), today); feel('success'); toast(`${late.length} brought to today`, undo) }}>Bring {late.length} overdue to today</button>}
         </p>
       </header>
 
@@ -76,7 +76,7 @@ export function Desk() {
 
       <ForYou />
       <Handed />
-      {next && <UpNext c={next} late={late.includes(next)} />}
+      {next && <UpNext c={next} late={late.includes(next)} lateIds={late.map(c => c.id)} today={today} />}
 
       {(rest.length > 0 || moved.length > 0) && (
         <section className="sec">
@@ -91,7 +91,7 @@ export function Desk() {
       {soon.length > 0 && <Week cards={soon} today={today} />}
       <Section title="Assigned to me" cards={mine} spaces />
       {inbox.length > 0 && <Tray cards={inbox} today={today} />}
-      {nothing && <div className="calm"><Glyph kind="desk" color={PAGE_COLOR.desk} size={44} /><p>All clear</p></div>}
+      {nothing && <Empty draw={{ page: 'desk' }} says="A clear desk. Type above, or drop a note here, when something comes up." />}
     </div>
   )
 }
@@ -103,8 +103,8 @@ function OnToday({ today, me }: { today: string; me?: string }) {
   const next = [...(on.get(today) ?? []).filter(e => !e.day), ...meets].filter(e => e.end > now).sort((a, b) => a.start - b.start); if (!next.length) return null
   return <span className="mast-on">{next[0].start <= now ? `Now: ${next[0].title}, until ${time(next[0].end)}.` : `${next[0].title} at ${time(next[0].start)}${next[1] ? `, then ${next[1].title} at ${time(next[1].start)}` : ''}.`}{next.length > 2 && ` ${next.length - 2} more.`}</span>
 }
-/** The one card that matters now: set large, with two quiet actions. */
-function UpNext({ c, late }: { c: Card; late: boolean }) {
+/** The one card that matters now: set large, a tick in front like every card, and one thing to do: start. */
+function UpNext({ c, late, lateIds, today }: { c: Card; late: boolean; lateIds: string[]; today: string }) {
   const s = useAppState()
   const sp = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined
   const steps = c.checklist.length ? `${c.checklist.filter(x => x.done).length} of ${c.checklist.length} steps` : ''
@@ -112,14 +112,14 @@ function UpNext({ c, late }: { c: Card; late: boolean }) {
     <section className="upnext" aria-label="Up next">
       <span className="eyebrow">Up next</span>
       <div className="un-row">
+        <Check on={!!c.doneAt} onToggle={() => finish(c)} label="Mark as done" />
         <button className="un-title" data-card-id={c.id} onClick={() => setUI({ card: c.id })}>{c.title || 'Untitled'}</button>
-        <div className="un-actions">
-          <button className="un-link" onClick={() => dispatchEvent(new CustomEvent('desk:focus-on', { detail: { id: c.id, title: c.title || 'Untitled' } }))}><Icon n="play" s={13} />Focus</button>
-          <button className="un-link" onClick={() => finish(c)}><Icon n="checks" s={14} />Done</button>
-        </div>
+        <button className="un-start" onClick={() => dispatchEvent(new CustomEvent('desk:focus-on', { detail: { id: c.id, title: c.title || 'Untitled' } }))}><Icon n="play" s={13} />Start</button>
       </div>
       {c.next && <p className="un-next"><span>Next, I’ll</span> {c.next}</p>}
-      <p className="un-meta">{late ? <em className="late">Overdue · {formatDue(c.due!)}</em> : c.time ? formatTime(c.time) : 'Today'}{sp && <> · {sp.name}</>}{steps && <> · {steps}</>}</p>
+      <p className="un-meta">{late ? <em className="late">Due {formatDue(c.due!).toLowerCase()}</em> : c.time ? formatTime(c.time) : 'Today'}{sp && <> · {sp.name}</>}{steps && <> · {steps}</>}
+        {lateIds.length > 0 && <button className="un-bring" onClick={() => { setDueMany(lateIds, today); feel('success'); toast(`${lateIds.length} brought to today`, undo) }}>Bring {lateIds.length === 1 ? 'it' : `all ${lateIds.length} overdue`} to today</button>}
+      </p>
     </section>
   )
 }
@@ -138,32 +138,32 @@ function Wall({ cards }: { cards: Card[] }) {
   </>
 }
 
-/** The next seven days as quiet columns. */
+/** The next seven days as a strip: a dot for each thing due, and the chosen day's cards beneath. */
 function Week({ cards, today }: { cards: Card[]; today: string }) {
   const s = useAppState()
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1))
+  const [pick, setPick] = useState<string | null>(null)
+  const sel = pick && days.includes(pick) ? pick : days.find(d => cards.some(c => c.due === d)) ?? days[0]
+  const list = cards.filter(c => c.due === sel).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'))
+  const long = (d: string) => dateOf(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric' })
   return (
     <section className="sec">
       <h2>This week<span className="c num">{cards.length}</span></h2>
-      <div className="week">
+      <div className="wk-strip" role="tablist" aria-label="This week">
         {days.map(d => {
-          const list = cards.filter(c => c.due === d), dt = dateOf(d)
+          const on = cards.filter(c => c.due === d), dt = dateOf(d)
           return (
-            <div key={d} className={'day' + (list.length ? '' : ' empty') + (dt.getDay() % 6 === 0 ? ' weekend' : '')}>
-              <div className="dh"><span>{WEEKDAYS[dt.getDay()]}</span><b className="num">{dt.getDate()}</b></div>
-              {list.slice(0, 4).map(c => {
-                const sp = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined
-                return (
-                  <button key={c.id} data-card-id={c.id} className="wk-item" onClick={() => setUI({ card: c.id })}>
-                    <i style={{ background: sp ? lab(sp.color) : 'var(--faint)' }} />
-                    <span>{c.time && <small className="num">{formatTime(c.time)}</small>}{c.title}</span>
-                  </button>
-                )
-              })}
-              {list.length > 4 && <span className="wk-more">+{list.length - 4}</span>}
-            </div>
+            <button key={d} role="tab" aria-selected={sel === d} className={'wk-day' + (dt.getDay() % 6 === 0 ? ' weekend' : '')} data-day={d}
+              aria-label={`${WEEKDAYS[dt.getDay()]} ${dt.getDate()}: ${on.length ? on.slice(0, 12).map(c => c.title || 'Untitled').join(', ') + (on.length > 12 ? ` and ${on.length - 12} more` : '') : 'nothing due'}`} onClick={() => { setPick(d); feel('tap') }}>
+              <span className="wk-n">{WEEKDAYS[dt.getDay()]}</span>{' '}<b className="num">{dt.getDate()}</b>
+              <span className="wk-dots" aria-hidden="true">{on.slice(0, 4).map(c => { const sp = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined; return <i key={c.id} style={{ background: sp ? lab(sp.color) : 'var(--faint)' }} /> })}{on.length > 4 && <em>+</em>}</span>
+            </button>
           )
         })}
+      </div>
+      <div className="wk-list" role="tabpanel" aria-label={long(sel)}>
+        {list.length ? list.slice(0, 8).map(c => <CardRow key={c.id} c={c} />) : <p className="wk-none">Nothing due {long(sel)}.</p>}
+        {list.length > 8 && <p className="wk-none">And {list.length - 8} more due {long(sel)}.</p>}
       </div>
     </section>
   )

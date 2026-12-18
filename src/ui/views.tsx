@@ -7,9 +7,11 @@ import { CardRow } from './cards'
 import { HoldButton, Icon, lab, ago, Roll } from './bits'
 import { toast } from './ui'
 import { useGlide } from './glide'
-import { useLook, useShown } from './look'
+import { setLook, useLook, useShown } from './look'
 import { grouped, isEmpty, sorted } from '../lib/query'
 import { membersOf, useSync } from '../lib/sync'
+import { Menu } from './ViewBar'
+import { Empty } from './States'
 
 export function Section({ title, cards, spaces }: { title: string; cards: Card[]; spaces?: boolean }) {
   const s = useAppState()
@@ -34,7 +36,9 @@ export function ListView({ spaceId }: { spaceId: ID }) {
   return (
     <div className="page glides" ref={box}>
       {parts.map(g => <Section key={g.id} title={g.name} cards={g.cards} />)}
-      {parts.every(g => !g.cards.length) && <div className="calm"><p>{isEmpty(look.filter) ? 'No cards' : 'Nothing matches'}</p></div>}
+      {parts.every(g => !g.cards.length) && (isEmpty(look.filter)
+        ? <Empty draw={{ icon: 'list' }} says="No cards here yet." action={{ label: 'Add a card', run: () => dispatchEvent(new Event('desk:quickadd')) }} />
+        : <Empty draw={{ icon: 'search' }} says="Nothing matches these filters." action={{ label: 'Clear filters', run: () => setLook(spaceId, { filter: {} }) }} />)}
     </div>
   )
 }
@@ -46,11 +50,11 @@ export function Drawer() {
   const away = inDrawer(s), cards = useMemo(() => [...away].sort((a, b) => b.archivedAt! - a.archivedAt!), [away])
   const spaces = s.spaces.filter(x => x.archivedAt)
   const row = (key: string, title: string, sub: string, restore: () => void, del: () => void, color?: number) => (
-    <div className="row" key={key} style={{ alignItems: 'center', cursor: 'default' }}>
+    <div className="row drawer-row" key={key} style={{ alignItems: 'center', cursor: 'default' }}>
       {color != null ? <i className="dot" style={{ background: lab(color) }} /> : <Icon n="archive" s={17} />}
       <div className="body"><div className="t">{title}</div><div className="meta">{sub}</div></div>
       <button className="btn" onClick={restore}>Restore</button>
-      <HoldButton onDone={del}>Hold to delete</HoldButton>
+      <Menu name={`More for ${title}`} label={<Icon n="more" s={17} />}>{() => <div className="pick list"><HoldButton onDone={del}>Hold to delete forever</HoldButton></div>}</Menu>
     </div>
   )
   return (
@@ -62,7 +66,7 @@ export function Drawer() {
       {cards.length > 0 && <section className="sec"><h2>Cards</h2>
         <Windowed keys={cards.map(c => c.id)} guess={62} scroller="page" row={id => { const c = cardById(s, id)!; return row(c.id, c.title || 'Untitled', `Archived ${ago(c.archivedAt!)}`, () => { restoreCard(c.id); toast('Card restored') }, () => { deleteCardForever(c.id); toast('Card deleted') }) }} />
       </section>}
-      {!cards.length && !spaces.length && <div className="calm"><Icon n="drawer" s={34} /><p>The drawer is empty.</p></div>}
+      {!cards.length && !spaces.length && <Empty draw={{ page: 'drawer' }} says="Nothing put away. Archived cards and spaces wait here until you bring them back." />}
     </div>
   )
 }

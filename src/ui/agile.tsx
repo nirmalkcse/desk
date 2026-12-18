@@ -7,6 +7,7 @@ import { CardRow } from './cards'
 import { Icon } from './bits'
 import { ChartCard, LineChart, StackedArea } from './charts'
 import { setUI, toast } from './ui'
+import { Empty } from './States'
 
 export const POINTS = [1, 2, 3, 5, 8, 13]
 export const PRIORITY = ['None', 'Low', 'Medium', 'High', 'Urgent']
@@ -118,7 +119,7 @@ export function Backlog({ spaceId }: { spaceId: ID }) {
       <section className="sec">
         <h2>Backlog<span className="c num">{backlog.length} cards{pts ? ` · ${pts} pts` : ''}</span></h2>
         {backlog.map(c => <SprintRow key={c.id} c={c} sprints={open} />)}
-        {!backlog.length && <div className="calm"><p>The backlog is clear.</p></div>}
+        {!backlog.length && <Empty draw={{ icon: 'checks' }} says="The backlog is clear. Everything waiting has a sprint." />}
       </section>
       {closed.length > 0 && (
         <section className="sec">

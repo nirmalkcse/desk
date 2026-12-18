@@ -13,6 +13,7 @@ import { feel } from '../lib/feel'
 import { lab } from './bits'
 import { isBlocked, useLook, useShown } from './look'
 import { setUI, toast } from './ui'
+import { Empty } from './States'
 
 const ROW = 36, HEAD = 30, ZOOM: [string, number][] = [['Weeks', 26], ['Months', 9], ['Quarters', 3.6]]
 type Drag = { id: ID; how: 'move' | 'start' | 'end'; x: number; by: number }
@@ -46,7 +47,7 @@ function TimelineIn({ spaceId }: { spaceId: ID }) {
   const marks = useMemo(() => { const out: { x: number; label: string; big: boolean }[] = []; for (let i = 0; i < days; i++) { const k = addDays(from, i), d = dateOf(k); if (d.getDate() === 1) out.push({ x: i * px, label: MONTHS[d.getMonth()].slice(0, px < 5 ? 1 : undefined) + (d.getMonth() ? '' : ` ${d.getFullYear()}`), big: true }); else if (px > 15 && d.getDay() === 1) out.push({ x: i * px, label: String(d.getDate()), big: false }) } return out }, [from, days, px])
   const seen = rows.slice(win[0], win[1]), colour = (c: Card) => (c.labels.length ? lab(c.labels[0]) : sp ? lab(sp.color) : 'var(--lake)')
   const wires = seen.flatMap(r => ('id' in r && r.blockedBy ? r.blockedBy.flatMap(b => { const f = cardById(s, b), i = at.get(b), j = at.get(r.id)!; if (!f || i === undefined || !span(f)) return []; const x1 = X(span(f)![1]) + px, y1 = HEAD + i * ROW + ROW / 2, x2 = X((drag?.id === r.id ? shift(r, drag) : span(r)!)[0]), y2 = HEAD + j * ROW + ROW / 2, late = !f.doneAt && x2 < x1 - 1; return [{ k: b + r.id, late, d: x2 - x1 > 20 ? `M${x1} ${y1}h8v${y2 - y1}h${x2 - x1 - 8}` : `M${x1} ${y1}h8v${y2 > y1 ? ROW / 2 : -ROW / 2}H${x2 - 10}V${y2}h10` }] }) : []))
-  if (!rows.length && !loose.length) return <div className="page"><div className="calm"><p>Give cards a date and they’ll line up here.</p></div></div>
+  if (!rows.length && !loose.length) return <div className="page"><Empty draw={{ icon: 'sliders' }} says="Give cards a start and a due date, and they line up here as bars you can drag." /></div>
   return (
     <div className="page wide tlp">
       <div className="tl-top"><div className="seg" role="radiogroup" aria-label="Zoom">{ZOOM.map(([l], i) => <button key={l} role="radio" aria-checked={zoom === i} className={zoom === i ? 'on' : ''} onClick={() => setZoom(i)}>{l}</button>)}</div><button className="btn ghost" onClick={() => box.current?.scrollTo({ left: X(today) - box.current.clientWidth * 0.3, behavior: 'smooth' })}>Today</button></div>

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Card, Column, Field, FieldValue, ID, LogEvent, Prefs, Space, Sprint, State, EventKind, Thing, ThingType } from './types'
 import { addDays, daysBetween, todayKey } from './dates'
 import { nextDay } from './repeat'
-import type { Preset } from './presets'
+import type { Choices, Preset } from './presets'
 import { hasSample, withSample, withoutSample } from './sample'
 import { load, nothing, save } from './db'
 import { cardById, cardsIn, changed, follow, inSprint, type Pair } from './find'
@@ -278,6 +278,25 @@ export function addSpace(name: string, preset?: Preset): ID {
   commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...columns] })
   return space.id
 }
+/**
+ * A new space from a template and what the person chose in "Make it yours": columns, fields, team tools, and
+ * (if they kept them) the template's example cards, all in one step so one Undo takes it back.
+ * Returns the space and the ids of its example cards, so they can be cleared together later.
+ */
+export function addSpaceFrom(name: string, preset: Preset, c: Choices): { id: ID; examples: ID[] } {
+  const s = state, today = todayKey()
+  const { space: base } = spaceWithColumns(name.trim(), freshColor(s), (liveSpaces(s).at(-1)?.order ?? -1) + 1)
+  const space: Space = { ...base, ...(c.mode ? { mode: c.mode } : {}), ...(c.fields.length ? { fields: c.fields.map(f => ({ ...f, id: uid().slice(0, 8) })) } : {}) }
+  const names = c.columns.map(n => n.trim()).filter(Boolean), cols = (names.length ? names : ['To do', 'Done'])
+  const columns: Column[] = cols.map((n, i) => ({ id: uid(), spaceId: space.id, name: n, order: i, done: i === cols.length - 1 }))
+  const now = Date.now()
+  const cards: Card[] = !c.examples ? [] : (preset.examples ?? []).filter(e => e.c < columns.length).map((e, i) => makeCard({
+    title: e.t, spaceId: space.id, columnId: columns[e.c].id, due: e.d != null ? addDays(today, e.d) : null, order: i,
+    doneAt: columns[e.c].done ? now - 3600_000 : null,
+  }, now - (i + 1) * 60_000))
+  commit({ ...s, spaces: [...s.spaces, space], columns: [...s.columns, ...columns], cards: [...s.cards, ...cards], ...(c.view ? { prefs: { ...s.prefs, views: { ...s.prefs.views, [space.id]: c.view } } } : {}) })
+  return { id: space.id, examples: cards.map(x => x.id) }
+}
 export const patchSpace = (id: ID, p: { key: string }) => commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, ...p } : x)) })
 export function updateSpace(id: ID, p: Partial<Pick<Space, 'name' | 'color' | 'kind'>>) {
   commit({ ...state, spaces: state.spaces.map(x => (x.id === id ? { ...x, ...p } : x)) }, `space:${id}`)
@@ -419,6 +438,8 @@ export function restoreCard(id: ID) {
 export function deleteCardForever(id: ID) {
   commit({ ...state, cards: state.cards.filter(c => c.id !== id) })
 }
+/** Remove several cards in one step (one Undo brings them all back). */
+export function removeCards(ids: ID[]) { const out = new Set(ids); commit({ ...state, cards: state.cards.filter(c => !out.has(c.id)) }) }
 
 /** Reschedule several cards at once (one undo step). */
 export function setDueMany(ids: ID[], due: string) {

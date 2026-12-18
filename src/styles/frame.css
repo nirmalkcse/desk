@@ -87,3 +87,26 @@
 .roll-d > span::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; white-space: pre; display: block; }
 .roll-ch::before { content: attr(data-ch); }
 @media (prefers-reduced-motion: reduce) { .roll-d > span { transition: none; } }
+
+/* A space's header: one row. The view switch keeps every name and slides sideways when there isn't room;
+   Share is the one filled action; everything else waits in ⋯. On a phone the switch gets its own row. */
+.top { flex-wrap: nowrap; }
+.top .seg { display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.top .seg::-webkit-scrollbar { display: none; }
+.top .seg button { flex: none; }
+.top .btn.share-btn { color: var(--ink); background: light-dark(rgba(28,26,23,.06), rgba(255,255,255,.08)); border-radius: var(--r-full); padding: 0 var(--sp-4); }
+.top .vmenu > .vb { width: 34px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: var(--r-full); }
+.more-menu { min-width: 220px; }
+.more-menu button { display: flex; align-items: center; gap: var(--sp-3); }
+.more-menu hr { border: 0; border-top: 1px solid var(--line); margin: var(--sp-1) 0; }
+.top .vpop { right: 0; left: auto; }
+@media (max-width: 700px) {
+  .top { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .top .seg { order: 10; flex-basis: 100%; }
+  .top .btn.share-btn { padding: 0; width: 34px; justify-content: center; }
+  .top .btn.share-btn span { display: none; }
+  .top .top-title { flex: 1 1 0; width: 0; min-width: 0; text-overflow: ellipsis; }
+  .top > .grow { display: none; }
+  .top .vpop { left: auto; right: 0; }
+}
+@media (max-width: 700px) { .viewbar .vb-q { flex: 1 1 auto; min-width: 0; } .viewbar .vb-q input, .viewbar .vb-q:focus-within input { width: 100%; } }

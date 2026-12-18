@@ -10,6 +10,7 @@ import { HoldButton, Icon } from './bits'
 import { Wordmark } from './Logo'
 import { why } from './signin'
 import { toast } from './ui'
+import { Wait } from './States'
 
 interface Q { id: ID; label: string; type: 'text' | 'long' | 'choice' | 'date' | 'number'; options?: string[]; need?: boolean; field?: string | null }
 const TYPES: [Q['type'], string][] = [['text', 'Short answer'], ['long', 'Long answer'], ['choice', 'Choices'], ['date', 'Date'], ['number', 'Number']]
@@ -43,7 +44,7 @@ export function FormPage({ id }: { id: ID }) {
   useEffect(() => { api<typeof f>(`forms/${id}`).then(setF, e => setErr(e instanceof ApiError && e.status === 404 ? 'This form is closed.' : why(e))) }, [id])
   if (sent) { const l = `${location.origin}${location.pathname}#ask-${sent}`; return <Sheet><h2>Thank you. It’s with them now.</h2><p className="sub">Keep this link to see how it’s going. Only people who have it can.</p><div className="row-c start"><input className="input" readOnly value={l} aria-label="Your link" onFocus={e => e.target.select()} /><button className="btn primary" onClick={() => void navigator.clipboard.writeText(l).then(() => toast('Link copied'))}>Copy</button></div></Sheet> }
   if (err) return <Sheet><h2>{err}</h2></Sheet>
-  if (!f) return <Sheet><p className="calm">Opening…</p></Sheet>
+  if (!f) return <Sheet><Wait label="Opening the form" /></Sheet>
   const set = (q: Q) => (e: { target: { value: string } }) => setV({ ...v, [q.id]: e.target.value })
   return <Sheet><form className="acct" onSubmit={e => { e.preventDefault(); setBusy(true); api<{ token: string }>(`forms/${id}`, 'POST', { answers: v, name, website: web }).then(r => { feel('success'); setSent(r.token) }, x => toast(x instanceof ApiError && x.code === 'missing' ? 'A needed answer is missing' : why(x))).finally(() => setBusy(false)) }}>
     <h2>{f.name}</h2>{f.intro && <p className="sub">{f.intro}</p>}
@@ -56,7 +57,7 @@ export function AskPage({ token }: { token: string }) {
   const [a, setA] = useState<{ title: string | null; state: 'received' | 'working' | 'done' | 'closed'; at: number; due: string | null } | null>(null), [err, setErr] = useState('')
   useEffect(() => { const go = () => void api<typeof a>(`asks/${token}`).then(setA, e => setErr(why(e))); go(); const t = setInterval(go, 30_000); return () => clearInterval(t) }, [token])
   if (err) return <Sheet><h2>This link doesn’t lead anywhere.</h2></Sheet>
-  if (!a) return <Sheet><p className="calm">Looking…</p></Sheet>
+  if (!a) return <Sheet><Wait label="Looking it up" /></Sheet>
   const steps = ['received', 'working', 'done'], at = steps.indexOf(a.state)
   return <Sheet><h2>{a.title ?? 'Your request'}</h2>{a.state === 'closed' ? <p className="sub">This one was closed.</p> : <ol className="asteps">{['Received', 'Being worked on', 'Done'].map((l, i) => <li key={l} className={i < at ? 'past' : i === at ? 'now' : ''}>{l}</li>)}</ol>}<p className="sub">Sent {new Date(a.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}{a.due && ` · expected ${formatDue(a.due)}`}</p></Sheet>
 }

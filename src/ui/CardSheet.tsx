@@ -23,6 +23,7 @@ import { canSay, loadMembers, membersOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
 import { animate, projectedProgress, rubberband, SPRINGS, VelocityTracker } from '../lib/physics'
+import { touchRecent } from '../lib/recent'
 
 /** On a phone the card is a sheet from the bottom you can pull down (docs/design-plan.md §5). */
 const asSheet = () => matchMedia('(max-width: 700px)').matches
@@ -128,6 +129,7 @@ export function CardSheet({ id }: { id: string }) {
   const shared = !!c?.spaceId && !!s.spaces.find(x => x.id === c.spaceId)?.shared
   useEffect(() => { if (shared && c?.spaceId) loadMembers(c.spaceId) }, [shared, c?.spaceId])
 
+  useEffect(() => { touchRecent('card', id) }, [id])
   // On a shared board, the others see you have this card open.
   useEffect(() => { const sy = shared && c?.spaceId ? syncOf(c.spaceId) : undefined; sy?.look(id); return () => sy?.look(null) }, [id, shared, c?.spaceId])
 

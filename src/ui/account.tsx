@@ -9,6 +9,7 @@ import { AccountForm, Colours, Security } from './signin'
 import { Face, RoomSetting } from './Post'
 import { go } from './route'
 import { Tools } from './Tools'
+import { Wait } from './States'
 
 export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
   return <span role="img" aria-label={u.name} className={'av' + (ring ? ' ring' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }} data-i={initials(u.name)} />
@@ -52,7 +53,7 @@ export function JoinPage({ token }: { token: string }) {
     <div className="gate"><div className="dialog">
       {!auth ? <AccountForm why="You've been invited to a shared space. Create an account or sign in to join." />
         : err ? <><h2>Couldn’t join</h2><p className="sub">{err}</p><button className="btn" onClick={() => go('desk')}>Back to my desk</button></>
-          : <p className="calm">Joining…</p>}
+          : <Wait label="Joining" />}
     </div></div>
   )
 }

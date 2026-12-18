@@ -601,7 +601,7 @@ input.wb-text{background:var(--surface);outline:1px solid var(--ring-soft)}
 .rise-row svg{color:var(--muted);flex:none}
 .rise-row.strong{color:var(--lake);font-weight:var(--w-semi)}.rise-row.strong svg{color:var(--lake)}
 .rise-row.who{min-height:54px}.rise-row.who small{display:block;color:var(--muted);font-size:var(--t-foot)}
-.rise-row.toggle input{margin-left:auto;width:34px;height:20px;accent-color:var(--lake)}
+
 .rise-seg{display:flex;gap:2px;background:var(--sunken);border-radius:var(--r-sm);padding:var(--sp-1);margin:var(--sp-2) 2px var(--sp-2)}
 .rise-seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);height:32px;border:0;border-radius:var(--r-sm);background:none;color:var(--muted);font:var(--w-medium) var(--t-foot) var(--font);cursor:pointer}
 .rise-seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--sh1),var(--edge)}
@@ -947,13 +947,7 @@ input.wb-text{background:var(--surface);outline:1px solid var(--ring-soft)}
 .note:hover .ix-snooze{opacity:1;transform:none}}
 @media (pointer:coarse){.ix-snooze{opacity:1;transform:none}}
 .ring-btn{display:grid;place-items:center;padding:0;border:0;background:none;color:inherit;cursor:pointer;border-radius:50%;corner-shape:round;transition:transform .25s var(--spring)}
-.ts-toggle input[role=switch]{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:36px;height:22px;margin:0;border-radius:var(--r-full);cursor:pointer;
-  background:light-dark(rgba(28,26,23,.14),rgba(255,255,255,.16));box-shadow:inset 0 1px 2px light-dark(rgba(28,26,23,.12),rgba(0,0,0,.4));transition:background .25s var(--out)}
-.ts-toggle input[role=switch]::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;corner-shape:round;background:linear-gradient(180deg,#fff,#f1eee8);
-  box-shadow:0 1px 2px rgba(0,0,0,.22),0 0 0 .5px rgba(0,0,0,.06);transition:transform .35s var(--spring)}
-.ts-toggle input[role=switch]:checked{background:var(--lake)}
-.ts-toggle input[role=switch]:checked::after{transform:translateX(14px)}
-.ts-toggle input[role=switch]:focus-visible{outline:1.5px solid var(--ring);outline-offset:2px}
+/* switches: src/styles/screens.css */
 
 /* ── Board: a calm header, editorial sprint line, airy lanes, porcelain cards ── */
 .top{padding:var(--sp-5) var(--sp-8) var(--sp-3);gap:var(--sp-3)}
@@ -1599,8 +1593,8 @@ html:has(.mu-float.on) .callmini{right:392px}
 .hs-a{display:flex;gap:var(--sp-2);margin-left:-8px}.un-link.quiet{color:var(--muted)}.hs-t{display:block;border:0;background:none;padding:0;margin:0 0 var(--sp-1);color:var(--ink);font:var(--w-semi) var(--t-body) var(--font);cursor:pointer;text-align:left}
 .handed .handslip{margin:0 0 var(--sp-3)}.give{width:270px;display:grid;gap:var(--sp-2);padding:var(--sp-3)}.give-to{display:flex;align-items:center;gap:var(--sp-2)}.give .ai-note{margin:0}
 .row-c.start{justify-content:flex-start;flex-wrap:wrap}
-.set input[role=switch]{appearance:none;-webkit-appearance:none;width:42px;height:25px;margin:0;border-radius:var(--r-full);background:light-dark(#d9d5cd,#46433d);position:relative;cursor:pointer;transition:background .28s var(--out)}.set input[role=switch]::after{content:'';position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;corner-shape:round;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:translate .32s var(--spring)}
-.set input[role=switch]:checked{background:var(--sage)}.set input[role=switch]:checked::after{translate:17px 0}.set input[role=switch]:disabled{opacity:.45;cursor:default}
+
+
 
 /* ── Looking: the line above a busy space (ViewBar.tsx) ── */
 .viewbar{display:flex;align-items:center;gap:var(--sp-1);padding:2px var(--sp-8) var(--sp-3);flex-wrap:wrap;min-height:40px}.viewbar .grow{flex:1}

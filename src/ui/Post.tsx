@@ -14,6 +14,7 @@ import { ago, Icon, shake } from './bits'
 import { go } from './route'
 import { why } from './signin'
 import { setUI, toast } from './ui'
+import { Empty } from './States'
 
 function Line({ n }: { n: Notice }) {
   const s = useAppState(), c = cardById(s, n.card), sp = s.spaces.find(x => x.id === n.space), talk = n.kind === 'slip' || n.kind === 'knock', [back, setBack] = useState(false)
@@ -40,9 +41,9 @@ export function ForYou() {
 export function InboxPage() {
   const { list, waiting } = usePost(), auth = useAuth()
   useEffect(() => { void refreshPost() }, [])
-  return <div className="page"><h1 className="hello">For you</h1>{!auth ? <p className="sub">Sign in to hear from people you share spaces with.</p> : <>
+  return <div className="page"><h1 className="hello">For you</h1>{!auth ? <Empty draw={{ page: 'inbox' }} says="Notes from people you share spaces with arrive here once you’re signed in." action={{ label: 'Sign in', run: () => setUI({ account: true }) }} /> : <>
     {waiting > 0 && <p className="sub">{waiting} {waiting === 1 ? 'thing is' : 'things are'} waiting for your break.</p>}
-    <ul className="plist">{list.map(n => <Line key={n.id} n={n} />)}</ul>{!list.length && <div className="calm"><p>Nothing’s waiting for you.</p></div>}</>}</div>
+    <ul className="plist">{list.map(n => <Line key={n.id} n={n} />)}</ul>{!list.length && <Empty draw={{ page: 'inbox' }} says="No notes under the door. When someone leaves you one, it waits here." />}</>}</div>
 }
 /** Leave a note for someone. */
 export function Slip({ to, space, card, done }: { to: { id: string; name: string }; space?: ID | null; card?: ID | null; done: () => void }) {

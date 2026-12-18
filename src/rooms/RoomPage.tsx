@@ -7,7 +7,7 @@ import { Music } from './Music'
 import { Stage } from './Stage'
 import { closeRoom, openRoom, type Door, type Msg, type Peer, type RoomSession } from './session'
 import { Icon, lab, shake } from '../ui/bits'
-import { toast } from '../ui/ui'
+import { setUI, toast } from '../ui/ui'
 import { feel } from '../lib/feel'
 import { addCard, forgetRoom, getState, rememberRoom, uid } from '../lib/store'
 import { go } from '../ui/route'
@@ -17,6 +17,8 @@ import { Recap, Sparkle } from '../ui/ai'
 import { links, reactionsFor, toggleReaction } from './chat'
 import { canSeal, isPrivate } from './sealed'
 import { Captions } from './CaptionLine'
+import { Wait } from '../ui/States'
+import { useAuth } from '../lib/auth'
 
 interface Res { id: string; url: string; title: string; by: string; name: string; at: number; votes: string[] }
 const noop = () => () => {}
@@ -44,20 +46,23 @@ function Avatar({ u, size = 34 }: { u: Me; size?: number }) {
 
 // ---------- gates ----------
 
-function NameGate({ onDone }: { onDone: (m: Me) => void }) {
-  const [m, setM] = useState(getMe)
+function NameGate({ id, onDone }: { id: string; onDone: (m: Me) => void }) {
+  const [m, setM] = useState(getMe), room = getState().rooms.find(r => r.id === id)?.name
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div className="gate">
       <form className="dialog" onSubmit={e => { e.preventDefault(); if (!m.name.trim()) return shake(ref.current); const x = { ...m, name: m.name.trim().slice(0, 40) }; saveMe(x); onDone(x) }}>
-        <h2>Join the room as…</h2>
-        <input ref={ref} className="input" autoFocus placeholder="Your name" aria-label="Your name" value={m.name} onChange={e => setM({ ...m, name: e.target.value })} />
+        <p className="gate-eyebrow">{room ? 'You’re walking into' : 'You’re walking into a room'}</p>
+        {room && <h2 className="gate-room">{room}</h2>}
+        <label className="gate-label" htmlFor="gate-name">Your name, so people know who’s here</label>
+        <input ref={ref} id="gate-name" className="input" autoFocus placeholder="Your name" autoComplete="name" value={m.name} onChange={e => setM({ ...m, name: e.target.value })} />
         <div className="fline" style={{ margin: '14px 0 18px' }} role="group" aria-label="Your colour">
           {Array.from({ length: 8 }, (_, i) => (
             <button type="button" key={i} className={'lab' + (m.color === i ? ' on' : '')} aria-label={`Colour ${i + 1}`} aria-pressed={m.color === i} onClick={() => setM({ ...m, color: i })}><i style={{ background: lab(i) }} /></button>
           ))}
         </div>
         <button className="btn primary" style={{ width: '100%', height: 44, justifyContent: 'center' }}>Walk in</button>
+        <p className="gate-alt">Have an account? <button type="button" className="linkish" onClick={() => setUI({ account: true })}>Sign in instead</button>, and you’ll walk in as yourself.</p>
       </form>
     </div>
   )
@@ -198,9 +203,11 @@ function Notes({ text, ses, onMakeCard }: { text: Y.Text; ses: RoomSession; onMa
 // ---------- the room ----------
 
 export default function RoomPage({ id }: { id: string }) {
-  const [me, setMe] = useState<Me | null>(() => { const m = getMe(); return m.name ? m : null })
+  // Signed in, you are your account: no door to name yourself at. Follows sign-in as it happens.
+  const auth = useAuth(), [guest, setGuest] = useState<Me | null>(() => { const m = getMe(); return m.name ? m : null })
+  const me: Me | null = auth ? { id: auth.user.id, name: auth.user.name, color: auth.user.color } : guest, setMe = setGuest
   if (isPrivate(id) && (!canSeal() || !/^priv-[a-z0-9]+\.[\w-]{43}$/.test(id))) return <Message title={canSeal() ? 'This link isn’t whole' : 'Private rooms need a secure address'}>{canSeal() ? 'The key is the part after the dot, and some of it is missing. Ask for the link again.' : 'Open Desk over https.'}</Message>
-  if (!me) return <NameGate onDone={setMe} />
+  if (!me) return <NameGate id={id} onDone={setMe} />
   return <Room id={id} me={me} />
 }
 
@@ -220,10 +227,10 @@ function Room({ id, me }: { id: string; me: Me }) {
   const T = ses.timer(), tm = doc.getMap<unknown>('timer')
   const now = conn.now(), left = T.endAt ? T.endAt - now : T.left
   const muteInFocus = meta.get('muteInFocus') !== false
-  if (!ready) return <div className="calm" style={{ paddingTop: '20vh' }}>Opening the door…</div>
+  if (!ready) return <Wait shape="room" label="Opening the door" />
   if (!member && door === 'closed') return <Message title="The door is closed"><p>Ask someone inside to open it.</p><button className="btn" onClick={() => { forgetRoom(id); go('desk') }}>Back to my desk</button></Message>
   if (!member && door === 'knock') return <Message title="Knock, knock…"><p>We've let the people in <b>{name}</b> know you're here.</p><span className="knock-dots" aria-hidden="true"><i /><i /><i /></span></Message>
-  if (!member) return <div className="calm" style={{ paddingTop: '20vh' }}>Walking in…</div>
+  if (!member) return <Wait shape="room" label="Walking in" />
 
   const everyone = ses.people()
   const peers = everyone.filter(p => allowed.get(p.user.id))

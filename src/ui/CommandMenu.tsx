@@ -12,6 +12,7 @@ import { stuckIds, tidyUp } from './notes'
 import { getPlaces } from './paper/places'
 import { call, canShare } from '../rooms/call'
 import { askShare } from '../rooms/Stage'
+import { forgiving, recent } from '../lib/recent'
 
 export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; sub?: ReactNode; run: () => void }
 
@@ -103,7 +104,16 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
     { group: 'Actions', label: 'Redo', icon: 'undo', run: () => { close(); if (!redo()) toast('Nothing to redo') } },
   ]
   const spaces: Item[] = liveSpaces(s).map(x => ({ group: 'Spaces', label: x.name, color: x.color, kind: kindOf(x), run: () => { go(`s-${x.id}`); close() } }))
-  if (!t) return [...inCall, ...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
+  if (!t) {
+    // Open on what you touched last.
+    const st = getState(), recents: Item[] = recent().flatMap((r): Item[] => {
+      if (r.k === 'card') { const c = cardById(st, r.id); return c && !c.archivedAt ? [{ group: 'Recent', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => setUI({ cmd: false, card: c.id }) }] : [] }
+      if (r.k === 'space') { const x = liveSpaces(st).find(y => y.id === r.id); return x ? [{ group: 'Recent', label: x.name, color: x.color, kind: kindOf(x), run: () => { go(`s-${x.id}`); close() } }] : [] }
+      if (r.k === 'room') { const x = st.rooms.find(y => y.id === r.id); return x ? [{ group: 'Recent', label: x.name, icon: 'sound', run: () => { go(`room-${x.id}`); close() } }] : [] }
+      const d = st.things.find(y => y.id === r.id); return d ? [{ group: 'Recent', label: d.name || 'Untitled document', icon: 'note', run: () => { go(`d-${d.id}`); close() } }] : []
+    }).slice(0, 5)
+    return [...inCall, ...recents, ...actions.slice(0, 5), ...spaces, ...actions.slice(5)]
+  }
   // APO-12 finds that very card.
   const k = /^([a-z][a-z0-9]{0,7})-(\d+)$/.exec(t), keyed = k ? new Set(s.spaces.filter(x => x.key?.toLowerCase() === k[1]).map(x => x.id)) : null, isKey = (c: { spaceId: string | null; n?: number }) => !!keyed && c.n === Number(k![2]) && keyed.has(c.spaceId ?? '')
   const cards: Item[] = getState().cards
@@ -114,6 +124,12 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
   const create = actions[1]
   const ask = actions.find(i => i.label.startsWith('Ask Claude'))!
   const rest = [...inCall, ...actions].filter(i => i !== create && i !== ask && match(i.label, t))
+  let found = [...spaces.filter(i => match(i.label, t)), ...rest, ...cards]
+  // Nothing exact? Forgive one typo per word (only then, so the usual search stays as fast as it was).
+  if (!found.length && t.length >= 4) found = [
+    ...spaces.filter(i => forgiving(i.label, t)), ...[...inCall, ...actions].filter(i => i !== create && i !== ask && forgiving(i.label, t)),
+    ...getState().cards.filter(c => !c.archivedAt && forgiving(c.title, t)).slice(0, 8).map(c => ({ group: 'Cards', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => { setUI({ cmd: false, card: c.id }) } })),
+  ]
   // Asking Claude and creating something new are always offered, but never ahead of what already exists.
-  return [...spaces.filter(i => match(i.label, t)), ...rest, ...cards, ask, create]
+  return [...found, ask, create]
 }

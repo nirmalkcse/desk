@@ -9,6 +9,7 @@ import { Icon, ago, lab, shake } from './bits'
 import { Wordmark } from './Logo'
 import { go } from './route'
 import { toast } from './ui'
+import { Wait } from './States'
 
 export const why = (e: unknown) => AUTH_MESSAGE[e instanceof ApiError ? e.code : 'failed'] ?? AUTH_MESSAGE.failed
 interface Ways { signup: 'open' | 'invite'; mail: boolean; ways: { id: string; name: string }[] }
@@ -86,7 +87,7 @@ const FAILED: Record<string, string> = {
 export function SignedPage({ hash }: { hash: string }) {
   const [err, setErr] = useState(hash.startsWith('signin-failed-') ? FAILED[hash.slice(14)] ?? FAILED.problem : ''), tried = useRef(false)
   useEffect(() => { if (err || tried.current) return; tried.current = true; api<Session>('auth/exchange', 'POST', { ticket: hash.slice(7) }).then(s => { enter(s); toast(`Hello, ${s.user.name.split(' ')[0]}`); go(place()) }, e => setErr(why(e))) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return <Gate>{err ? <><h2>Couldn’t sign in</h2><p className="sub">{err}</p><button className="btn" onClick={() => go('desk')}>Back to my desk</button></> : <p className="calm">Signing you in…</p>}</Gate>
+  return <Gate>{err ? <><h2>Couldn’t sign in</h2><p className="sub">{err}</p><button className="btn" onClick={() => go('desk')}>Back to my desk</button></> : <Wait label="Signing you in" />}</Gate>
 }
 export function ResetPage({ token }: { token: string }) {
   const [v, setV] = useState(''), [err, setErr] = useState(''), [ticket, setTicket] = useState(''), box = useRef<HTMLFormElement>(null)

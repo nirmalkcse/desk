@@ -13,6 +13,7 @@ import { Company } from './Company'
 import { apiUrl } from '../lib/server'
 import { go } from './route'
 import { setUI, toast } from './ui'
+import { Wait } from './States'
 
 type Role = OrgRef['role']
 interface Org { id: string; name: string; role: Role; people: number; guests: number; teams: number; spaces: number; settings?: { twoStep?: boolean; ssoOnly?: boolean; guests?: boolean; create?: string; keepDays?: number; hold?: boolean } }
@@ -38,7 +39,7 @@ const copy = (t: string, what = 'Link copied') => navigator.clipboard.writeText(
 export function OrgPage({ id }: { id: string }) {
   useSync(); const auth = useAuth(), [org, load] = useGet<Org>(auth ? `orgs/${id}` : null), [tab, setTab] = useState('people')
   if (!auth) return <div className="gate"><div className="dialog"><AccountForm start="in" /></div></div>
-  if (!org) return <div className="page"><p className="calm">Opening…</p></div>
+  if (!org) return <div className="page"><Wait shape="page" label="Opening the organisation" /></div>
   const admin = isAdmin(org.role), need = myOrgs().find(o => o.id === id)?.needs
   const tabs: [string, string][] = [['people', 'People'], ['teams', 'Teams'], ['spaces', 'Spaces'], ...(admin ? [['rules', 'Rules'], ['company', 'Sign-in'], ['record', 'Record']] as [string, string][] : [])]
   return (
@@ -154,7 +155,7 @@ function Record({ org }: { org: Org }) {
 export function TeamPage({ token }: { token: string }) {
   const auth = useAuth(), [err, setErr] = useState(''), tried = useRef(false)
   useEffect(() => { if (!auth || tried.current) return; tried.current = true; api<OrgRef>('orgs/join', 'POST', { token }).then(async o => { await refreshSpaces(); toast(`You’re in ${o.name}`); go(`org-${o.id}`) }, e => setErr(e instanceof ApiError && e.code === 'invite-invalid' ? 'This invitation has expired, or was meant for a different email address.' : why(e))) }, [auth, token])
-  return <div className="gate"><div className="dialog">{!auth ? <AccountForm why="You’ve been invited. Create an account or sign in to join." /> : err ? <><h2>Couldn’t join</h2><p className="sub">{err}</p><button className="btn" onClick={() => go('desk')}>Back to my desk</button></> : <p className="calm">Joining…</p>}</div></div>
+  return <div className="gate"><div className="dialog">{!auth ? <AccountForm why="You’ve been invited. Create an account or sign in to join." /> : err ? <><h2>Couldn’t join</h2><p className="sub">{err}</p><button className="btn" onClick={() => go('desk')}>Back to my desk</button></> : <Wait label="Joining" />}</div></div>
 }
 /** In your menu: the organisations you're in, and a way to start one. */
 export function OrgMenu({ close }: { close: () => void }) {

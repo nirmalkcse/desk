@@ -12,6 +12,7 @@ import { setUI, toast } from './ui'
 import { Glyph } from './Glyph'
 import { kindOf } from '../lib/kinds'
 import { feel, pulse } from '../lib/feel'
+import { Empty } from './States'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase()
 const mins = (m: number) => (m >= 60 ? `${Math.round(m / 6) / 10} h` : `${m} min`)
@@ -127,7 +128,7 @@ export function Logbook() {
           )
         })}
       </ol>
-      {!days.length && <div className="calm"><Icon n="book" s={34} /><p>Finished work lands here</p></div>}
+      {!days.length && <Empty draw={{ page: 'logbook' }} says="Finish a card and it’s written in here, on the day you did it." action={{ label: 'Go to my desk', run: () => { location.hash = 'desk' } }} />}
     </div>
   )
 }

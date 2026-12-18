@@ -10,7 +10,6 @@ import { membersOf, useSync } from '../lib/sync'
 import type { ID, View } from '../lib/types'
 import { PRIORITY } from './agile'
 import { Icon, lab, LABEL_NAMES } from './bits'
-import { FieldsDialog } from './Fields'
 import { setFilter, setLook, useLook } from './look'
 import { TraceStart } from './trace'
 import { toast } from './ui'
@@ -29,7 +28,7 @@ const flip = <T,>(l: T[] | undefined, v: T) => (l?.includes(v) ? l.filter(x => x
 const Chip = ({ on, pick, children }: { on: boolean; pick: () => void; children: ReactNode }) => <button className={'pickchip' + (on ? ' on' : '')} aria-pressed={on} onClick={pick}>{children}</button>
 
 export function ViewBar({ spaceId, view, setView, canGroup }: { spaceId: ID; view: View; setView: (v: View) => void; canGroup: boolean }) {
-  useSync(); const s = useAppState(), look = useLook(spaceId), f = look.filter, sp = s.spaces.find(x => x.id === spaceId), people = membersOf(spaceId), goals = thingsOf(s, spaceId, 'goal'), views = thingsOf(s, spaceId, 'view'), fields = sp?.fields ?? [], [edit, setEdit] = useState(false)
+  useSync(); const s = useAppState(), look = useLook(spaceId), f = look.filter, sp = s.spaces.find(x => x.id === spaceId), people = membersOf(spaceId), goals = thingsOf(s, spaceId, 'goal'), views = thingsOf(s, spaceId, 'view'), fields = sp?.fields ?? []
   if (!sp) return null
   const set = (p: Filter) => { setFilter(spaceId, p); feel('tap') }, empty = isEmpty(f), n = Object.entries(f).filter(([k, v]) => k !== 'q' && (Array.isArray(v) ? v.length : typeof v === 'object' ? !isEmpty({ f: v } as Filter) : v)).length
   const Row = (t: string, c: ReactNode) => <div className="frow"><span>{t}</span><div className="chips">{c}</div></div>
@@ -55,8 +54,6 @@ export function ViewBar({ spaceId, view, setView, canGroup }: { spaceId: ID; vie
       {(view === 'board' || view === 'timeline') && <TraceStart space={spaceId} />}
       <span className="grow" />
       {views.map(v => <Menu key={v.id} name={v.name} on={now === v} label={v.name}>{close => <div className="pick list"><button onClick={() => { setLook(spaceId, { filter: {}, group: undefined, sort: undefined, ...v.data.look }); setView(v.data.view); close() }}>Show</button><button onClick={() => { updateThing(v.id, { data: { look, view } }); toast('Updated', undo); close() }}>Replace with what I see now</button><button onClick={() => { deleteThing(v.id); toast('View removed', undo); close() }}>Remove</button></div>}</Menu>)}
-      <button className="vb quiet" onClick={() => setEdit(true)}>Fields</button>
-      {edit && <FieldsDialog spaceId={spaceId} close={() => setEdit(false)} />}
     </div>
   )
 }
