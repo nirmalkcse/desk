@@ -111,7 +111,7 @@ export function Logbook() {
                     <div key={c.id} data-card-id={c.id} role="group" aria-roledescription="card" tabIndex={0} className={'lb-item' + (going.includes(c.id) ? ' going' : '')}
                       style={{ '--c': sp ? lab(sp.color) : 'var(--muted)', '--j': Math.min(j, 8) } as CSSProperties}
                       onClick={() => setUI({ card: c.id })} onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
-                      <svg className="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 10.8c1.4 1.2 2.6 2.5 3.7 3.9C10 10.6 12.6 7.4 16 4.8" /></svg>
+                      <svg className="lb-tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 10.8c1.4 1.2 2.6 2.5 3.7 3.9C10 10.6 12.6 7.4 16 4.8" /></svg>
                       <span className="lb-t">{c.title || 'Untitled'}</span>
                       {!only && <span className="lb-sp">{sp?.name ?? 'Inbox'}</span>}
                       <span className="lb-end">

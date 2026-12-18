@@ -68,7 +68,7 @@ function usePaper(id: ID, shared: boolean) {
 export default function DocPage({ id }: { id: ID }) {
   const s = useAppState(), d = thingById(s, id), shared = !!s.spaces.find(x => x.id === d?.spaceId)?.shared, paper = usePaper(id, shared)
   if (!d) return <div className="page"><p className="calm">This document isn’t here. It may have been removed, or its space isn’t shared with you.</p></div>
-  return <div className="page docp" key={id}><DocHead id={id} conn={paper} />{paper && <Paper id={id} conn={paper} shared={shared} />}</div>
+  return <div className="page read docp" key={id}><DocHead id={id} conn={paper} />{paper && <Paper id={id} conn={paper} shared={shared} />}</div>
 }
 function DocHead({ id, conn }: { id: ID; conn: RoomConn | null }) {
   const s = useAppState(), d = thingById(s, id)!, sp = s.spaces.find(x => x.id === d.spaceId), can = !sp?.shared || canEdit(sp.id), [, again] = useState(0)

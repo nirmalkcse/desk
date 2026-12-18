@@ -1,0 +1,48 @@
+/* The page frame (docs/design-plan.md §4). Loaded after styles.css, so it settles layout in one place:
+ * three widths, one left edge, the same gutter everywhere, and room for the dock and what floats above it. */
+
+:root {
+  /* Where things that float above the dock sit, and how they stack. */
+  --dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
+  --above-dock: calc(var(--dock-bottom) + var(--dock-h) + var(--sp-2));
+  --bulk-h: 52px; --call-h: 56px;
+}
+
+/* The rail takes its own width, and the dock centres in what's left. */
+@media (min-width: 900px) {
+  .app { padding-left: var(--rail-w); }
+  .dock, .callbar, .nextline, .bulk, .toasts { left: calc(50% + var(--rail-w) / 2); }
+}
+
+/* Every page reserves the dock's room, once. */
+.content { padding-bottom: var(--dock-space); }
+.page { max-width: var(--w-work); margin-inline: auto; padding: var(--sp-8) var(--gutter) var(--sp-8); }
+.page.desk, .page.wide, .lb { max-width: var(--w-work); }
+.page.wider { max-width: var(--w-wide); }
+
+/* Reading pages: the same left edge as a working page, a shorter line. */
+.page.read, .page.docp { max-width: var(--w-work); }
+.page.read > *, .page.docp > * { max-width: var(--w-read); }
+
+/* One page head: the same title on every page (the Desk date and the Logbook count keep their hero size). */
+.page h1:not(.lb-big) { font-size: var(--t-title1); font-weight: var(--w-bold); letter-spacing: var(--tr-title); line-height: 1.15; }
+.page > h1:first-child, .page > header:first-child, .page > .title-ic:first-child { margin-top: 0; }
+
+/* A space: the header and its bars share the gutter, and line up with whatever view is below. */
+.top { padding-inline: var(--gutter); }
+.viewbar { padding-inline: var(--gutter); }
+.sprintbar, .tracebar { margin-inline: var(--gutter); }
+.space-progress { left: var(--gutter); right: var(--gutter); }
+.board { padding: var(--sp-1) var(--gutter) var(--dock-space); scroll-padding-left: var(--gutter); }
+.main:has(.content .page) .top { width: 100%; max-width: var(--w-work); margin-inline: auto; }
+.content:has(.page) > .viewbar { max-width: var(--w-work); margin-inline: auto; }
+
+/* What floats above the dock stacks upward instead of colliding. */
+.toasts, .nextline, .bulk, .callbar { bottom: var(--above-dock); }
+.app:has(.bulk) .toasts, .app:has(.nextline) .toasts { bottom: calc(var(--above-dock) + var(--bulk-h) + var(--sp-2)); }
+.app:has(.callbar) .toasts { bottom: calc(var(--above-dock) + var(--call-h) + var(--sp-2)); }
+.app:has(.callbar):has(.bulk) .toasts { bottom: calc(var(--above-dock) + var(--call-h) + var(--bulk-h) + var(--sp-4)); }
+.app:has(.callbar) .bulk, .app:has(.callbar) .nextline { bottom: calc(var(--above-dock) + var(--call-h) + var(--sp-2)); }
+
+/* Under a space's find-and-filter bar the view needs less air above it. */
+.content:has(> .viewbar) .page { padding-top: var(--sp-4); }

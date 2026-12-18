@@ -1,0 +1,70 @@
+/* Desk's design scales: one for each kind of value, used everywhere (docs/design-plan.md §3).
+ * Spring curves are from second-nature's tokens.css (MIT, github.com/nirmalkcse/second-nature).
+ * Colour roles live in styles.css's first :root block; the older names there (--r1, --sh1, --fast…)
+ * now point at these scales. */
+:root {
+  /* Space: a 4 px base. Inside a group is always smaller than around it. */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px; --sp-20: 80px; --sp-24: 96px;
+
+  /* Shape. Nested corners: inner = outer − gap. */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-2xl: 38px; --r-full: 999px;
+  --corner: round;
+
+  /* Type: Geist, one scale (size / weight / tracking). */
+  --t-cap2: 11px; --t-cap: 12px; --t-foot: 13px; --t-sub: 15px; --t-body: 16px; --t-head: 17px;
+  --t-title3: 20px; --t-title2: 22px; --t-title1: 28px; --t-large: 34px;
+  --t-hero: 48px; --t-hero2: 64px; --t-hero3: 80px;
+  --w-light: 300; --w-book: 450; --w-medium: 500; --w-semi: 600; --w-bold: 650;
+  --tr-cap: .06em; --tr-head: -.01em; --tr-title: -.02em; --tr-hero: -.04em;
+
+  /* Depth: four levels, tinted toward the paper, never grey. */
+  --d-1: 0 1px 1px light-dark(rgba(28,26,23,.05),rgba(0,0,0,.3)), 0 1px 3px light-dark(rgba(28,26,23,.07),rgba(0,0,0,.35));
+  --d-2: 0 1px 2px light-dark(rgba(28,26,23,.05),rgba(0,0,0,.3)), 0 6px 16px light-dark(rgba(28,26,23,.09),rgba(0,0,0,.42));
+  --d-3: 0 2px 6px light-dark(rgba(28,26,23,.06),rgba(0,0,0,.32)), 0 16px 40px light-dark(rgba(28,26,23,.14),rgba(0,0,0,.52));
+  --d-4: 0 4px 12px light-dark(rgba(28,26,23,.07),rgba(0,0,0,.36)), 0 32px 80px light-dark(rgba(28,26,23,.2),rgba(0,0,0,.6));
+  --glass: blur(24px) saturate(1.8);
+
+  /* Motion. Springs for what you touch, a decelerating curve for the rest, never ease-in on a response. */
+  --instant: 100ms; --press-scale: .97;
+  --ease-out: cubic-bezier(.22,1,.36,1);
+  --spring-micro: linear(0, 0.0281 2.78%, 0.0952 5.56%, 0.1821 8.33%, 0.3699 13.89%, 0.4584 16.67%, 0.5393 19.44%, 0.6114 22.22%, 0.6745 25%, 0.729 27.78%, 0.7756 30.56%, 0.815 33.33%, 0.8481 36.11%, 0.8986 41.67%, 0.9331 47.22%, 0.9563 52.78%, 0.9716 58.33%, 0.9906 72.22%, 1);
+  --spring-micro-dur: 296ms;
+  --spring-swift: linear(0, 0.0136 1.89%, 0.0484 3.77%, 0.0974 5.66%, 0.1552 7.55%, 0.3452 13.21%, 0.4656 16.98%, 0.5719 20.75%, 0.6189 22.64%, 0.7009 26.42%, 0.7676 30.19%, 0.821 33.96%, 0.8631 37.74%, 0.8959 41.51%, 0.9317 47.17%, 0.9556 52.83%, 0.9713 58.49%, 0.9842 66.04%, 0.9914 73.58%, 1);
+  --spring-swift-dur: 442ms;
+  --spring-smooth: linear(0, 0.0051 1.12%, 0.0189 2.25%, 0.0397 3.37%, 0.0965 5.62%, 0.1659 7.87%, 0.3552 13.48%, 0.4627 16.85%, 0.5589 20.22%, 0.6422 23.6%, 0.7125 26.97%, 0.7709 30.34%, 0.8186 33.71%, 0.8572 37.08%, 0.897 41.57%, 0.9263 46.07%, 0.9519 51.69%, 0.9715 58.43%, 0.9832 65.17%, 0.9918 74.16%, 1);
+  --spring-smooth-dur: 737ms;
+  --spring-snappy: linear(0, 0.0052 1.19%, 0.0195 2.38%, 0.0413 3.57%, 0.1018 5.95%, 0.1773 8.33%, 0.4297 15.48%, 0.5094 17.86%, 0.6177 21.43%, 0.6812 23.81%, 0.7374 26.19%, 0.8083 29.76%, 0.8644 33.33%, 0.9076 36.9%, 0.9399 40.48%, 0.9696 45.24%, 0.988 50%, 0.9984 54.76%, 1.0063 66.67%, 1);
+  --spring-snappy-dur: 700ms;
+  --spring-release: linear(0, 0.008 1.54%, 0.0298 3.08%, 0.0624 4.62%, 0.1034 6.15%, 0.2017 9.23%, 0.421 15.38%, 0.5257 18.46%, 0.621 21.54%, 0.7048 24.62%, 0.7763 27.69%, 0.8358 30.77%, 0.8841 33.85%, 0.9381 38.46%, 0.9637 41.54%, 0.9898 46.15%, 1.0049 50.77%, 1.0124 55.38%, 1.0147 64.62%, 1);
+  --spring-release-dur: 542ms;
+
+  /* Layers, lowest to highest. */
+  --z-raised: 10; --z-rail: 40; --z-dock: 50; --z-veil: 55; --z-overlay: 60; --z-sheet: 65; --z-toast: 80; --z-top: 90;
+
+  /* The page frame: three widths and one left edge. */
+  --w-read: 680px; --w-work: 1040px; --w-wide: 1800px;
+  --gutter: 24px; --rail-w: 68px;
+  --dock-h: 60px; --dock-gap: 16px;
+  --dock-space: calc(var(--dock-h) + var(--dock-gap) * 2 + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 700px) { :root { --gutter: 16px; } }
+
+/* Continuous corners where the browser can draw them; the radius grows so it looks as soft. */
+@supports (corner-shape: superellipse(1.8)) {
+  :root {
+    --corner: superellipse(1.8);
+    --r-xs: 8px; --r-sm: 14px; --r-md: 20px; --r-lg: 28px; --r-xl: 39px; --r-2xl: 53px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale: 1;
+    --spring-micro: ease-out; --spring-micro-dur: 120ms;
+    --spring-swift: ease-out; --spring-swift-dur: 160ms;
+    --spring-smooth: ease-out; --spring-smooth-dur: 200ms;
+    --spring-snappy: ease-out; --spring-snappy-dur: 200ms;
+    --spring-release: ease-out; --spring-release-dur: 200ms;
+  }
+}

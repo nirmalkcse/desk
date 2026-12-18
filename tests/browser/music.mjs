@@ -30,6 +30,10 @@ let d = await until(async () => { const v = await real(A); return v?.d > 1000 &&
 await until(async () => !(await real(A)).paused && (await real(A)).t > .2)
 const s = M(A).locator('.mu-scrub'), r = await s.boundingBox(); await A.mouse.move(r.x + r.width * .2, r.y + 13); await A.mouse.down(); await A.mouse.move(r.x + r.width * .5, r.y + 13, { steps: 8 }); await A.waitForTimeout(250); await M(A).screenshot({ path: `.shots/k2.png` }); await A.mouse.up()
 ok('dragging the line seeks', await until(async () => Math.abs((await real(A)).t / d - .5) < .02, 5000), `${((await real(A)).t / d * 100).toFixed(1)}%`)
+// Some stretches of this video never finish loading in headless Chrome, and where a drag lands depends on the layout.
+// The clock check is about keeping time while the sound plays, so if the sought spot doesn't play, go back to the start, which always does.
+{ const t0 = (await real(A)).t; if (!await until(async () => (await real(A)).t > t0 + .4, 5000)) { await s.focus(); await A.keyboard.press('Home'); await until(async () => { const v = await real(A); return v.t > .5 && v.t < 30 }, 10000) } }
+await A.waitForTimeout(1500) // let Desk's clock re-anchor to the video once it plays
 const l1 = await M(A).locator('.mu-line .num').first().textContent(); await A.waitForTimeout(2100); const l2 = await M(A).locator('.mu-line .num').first().textContent(), v = await real(A); const sec = x => x.split(':').reduce((a, y) => a * 60 + +y, 0); ok('the clock keeps time with the sound', Math.abs(sec(l2) - v.t) < 1.5 && l1 !== l2, `${l2} vs ${v.t.toFixed(1)}s`)
 await s.focus(); const t0 = (await real(A)).t; await A.keyboard.press('ArrowRight'); ok('arrow keys move 5 seconds', await until(async () => (await real(A)).t - t0 > 4, 3000))
 await btn(A, 'Next').click(); ok('next plays the next one', await until(async () => { const v = await real(A); return v.d < 60 && !v.paused }, 8000)); ok('in the same player', (await frames(A)) === 1)

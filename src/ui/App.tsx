@@ -123,7 +123,7 @@ function SpaceHeader({ id }: { id: string }) {
         if (!rid) { rid = newRoomId(); linkRoom(id, rid) }
         rememberRoom(rid, sp.name); go(`room-${rid}`)
       }}><Icon n="sound" s={15} />Room</button>
-      <div className="space-progress" role="img" aria-label={`${doneN} of ${all} cards done`} title={`${doneN} of ${all} done`}><i style={{ width: `${all ? (doneN / all) * 100 : 0}%` }} /></div>
+      <div className="space-progress" role="img" aria-label={`${doneN} of ${all} cards done`} title={`${doneN} of ${all} done`}><i style={{ transform: `scaleX(${all ? doneN / all : 0})` }} /></div>
       <button className="icon" aria-label="Archive space" title="Archive space" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo) }}><Icon n="archive" /></button>
     </>
   )

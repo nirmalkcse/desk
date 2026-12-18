@@ -48,7 +48,7 @@ All styling lives in one file, `src/styles.css` (1,583 lines, 180 kB), plus 142 
 | Corner radii | 41 values; tokens used for 8 % | 7 steps, concentric |
 | Gaps and padding | 31 gap values, 174 padding combinations; about a third on a 4 px grid | 12 steps, all on 4 px |
 | Text sizes | about 38, including 12 between 10 and 15.5 px in half-pixel steps | 8 roles |
-| Font weights | 12 (300 to 750, including 560, 620, 670) | 4 (300, 450, 600, 650) |
+| Font weights | 12 (300 to 750, including 560, 620, 670) | 5 (300, 450, 500, 600, 650) |
 | Shadows | 97 different, 86 used once | 4 levels |
 | Transitions | 30 durations; **49 % name no curve**, so they get the browser's default | 6 motion tokens, all named |
 | Press scale | 9 different values; about half the buttons have none | one: 0.97 |
@@ -258,6 +258,82 @@ Each screen is asked: remove, let the system decide, wait until asked, or merge.
 ### Account
 - The Account dialog that holds everything becomes a **Profile page** (section 9).
 
+### Templates: see it before you start, make it yours in one sheet
+Desk has six starting points today (Plain, Software team, Product roadmap, Client work, Content calendar, Hiring), but each is only a name and a list of columns: you can't see what you'll get, and you can't adjust it before it's made.
+
+**1. A gallery that shows, not tells.** "New space" opens a row of templates, the centred one forward and the others falling back (the carousel depth from the reels). Each is a **live miniature of the real board**, drawn with Desk's own cards and its example work, so you know what it is before reading a word. Arrow keys and swipes move through it; Enter picks.
+
+**2. "Make it yours": one sheet, a live preview beside it.** Every choice already has a good default, so **Create** works straight away. Each change shows in the preview as you make it:
+- **Name, object and colour.** The name is suggested from the template; the object comes from the rail's set.
+- **Columns.** Rename in place, drag to reorder, add or remove. Desk keeps a Done column, and says so.
+- **Fields.** Switches for what this template suggests (Priority, Points, Client, Due, Owner…), each shown on the preview's cards.
+- **Views.** Board, List, Table, Calendar, Timeline: tick what you want; the first is where the space opens.
+- **Team tools** (sprints, points, insights) on or off.
+- **Start with examples** on or off. Examples are marked as examples on each card, and one "Clear the examples" slip removes them all at once.
+- **Who it's for:** just me, my team, or with a client. "With a client" sets the client up as a commenter, who sees cards but can't move them.
+
+**3. Templates for the people Desk is for** (product and tech teams of 10–200, their clients and executives). The example cards in each read like real work in that kind of team, never placeholder text:
+
+| Template | What it gives you |
+|---|---|
+| Plain | To do, Doing, Done. Nothing else |
+| Sprint | Backlog to Done, points, a two-week sprint, review column |
+| Product roadmap | Ideas to Launched, area and confidence fields, timeline view |
+| Bug triage | New, Confirmed, Fixing, Shipped; severity; a request form for reporting bugs |
+| Launch checklist | Grouped steps with owners and a launch date; calendar view |
+| Client project | Briefed to Done, a "With the client" column, client as commenter, weekly hand-over |
+| Weekly update for leaders | Wins, risks and asks as three columns, a one-click summary for executives |
+| Goals | Goals with progress rings and the cards that serve them (the Overview view) |
+| Hiring | Applied to Decided, role and stage fields, interview kit as a document |
+| Content calendar | Ideas to Published, channel field, calendar first |
+
+**4. Your own templates.** "Save as a template" on any space keeps its columns, fields, views, rules and (optionally) its cards. In an organisation, admins can share templates with everyone and choose which one new spaces start from.
+
+**5. Documents too.** New documents offer a few starting pages (meeting notes, a spec, a retro, a decision record) with the same live preview.
+
+This lands in **D2** (gallery, sheet, the new templates) and **D3** (shared organisation templates, which need the admin pages).
+
+### Knocks: invites and notifications
+A notification in Desk is a **knock**: someone at your door. It should be rare, unmistakable and calm.
+
+**What counts as a knock.** Only what's addressed to *you*, with sound reserved for what can't wait:
+| Kind | Sound | Where it shows |
+|---|---|---|
+| Someone calls you into a room or a call | the ring (below), up to 30 s | the knock slip, the computer's own notification |
+| Someone mentions you, assigns you, asks for your approval | one soft tap | the knock slip, then *For you* |
+| A card you follow changes, someone joins your space | none | *For you* only, gathered into the digest |
+| Your focus timer ends | the timer's own brass tick | the dock |
+
+**The knock slip.** One small paper slip, the same one every time, drops into the bottom stack above the dock: the caller's face, one line ("Asha is calling you into **Strategy room**"), who's already inside, and two plain buttons, **Join** and **Not now**. While it rings, the slip's edge drains like a fuse, and the slip leaves on its own after 30 s. "Not now" offers a quick reply ("In 5 minutes", "Can't today") that the caller sees at once. A missed call becomes a folded note in *For you*. No bell icon, no red badges: unread notes show as a note peeking under the rail's door.
+
+**On your computer, even when Desk is closed.**
+- **While Desk is open** (even in a background tab): a native notification on macOS (Notification Center) and Windows (Action Center), with **Join** and **Not now** buttons where the browser supports them (Chrome and Edge do; Safari shows the banner only). Desk plays its own sound and marks the system banner silent, so you never hear two.
+- **When Desk is closed:** web push, the browser's own free push channel (Chrome, Edge, Firefox, and Safari on macOS 13+). The server signs each push with its own key and encrypts it end to end, so the browser maker's push service carries it but can't read it. A server admin can turn web push off entirely.
+- **In the desktop app:** native notifications through Tauri, with Desk's own sound where the system allows it (macOS yes; Windows only plays system sounds for unpackaged apps).
+- **Honest limit:** browsers don't let a website choose the system notification's sound. When Desk is fully closed, the computer plays its standard notification sound; Desk's own tone plays whenever Desk is open in any tab, or in the desktop app.
+- Permission is asked **at the moment it matters**: the first time someone calls you, or when you turn on "Tell me when I'm away", never on page load.
+
+**Calm by default.**
+- **Focus holds knocks.** While the kitchen timer runs, knocks wait until your break, except calls from people you mark as "always let through".
+- **Quiet hours** (from your profile), and **mute a space** or **mute a room** for a day, a week or for good.
+- Everything else gathers into the calm inbox and the daily digest.
+
+**The sound: Desk's own.** Not a synth blip, not a marimba chime, not a hotel desk bell. Desk's rail is a row of porcelain keys, and its rooms have doors, so the sounds come from those two objects:
+- **The tap** (mentions, approvals): a felt-tipped mallet on a small porcelain bowl. One strike, its inharmonic ring decaying naturally over about 600 ms, a little warm wood in the transient, a hint of the room around it.
+- **The ring** (calls): two soft knuckle knocks on a wooden door, then the porcelain answers. It repeats gently every 4 seconds, a little quieter each time, and stops after 30 s or as soon as you answer.
+
+How it's made: rendered by Desk's own foley engine (`src/rooms/sound/foley.ts`), which already models struck objects from measured vibration modes. Nothing is a sample, so there are no audio files to license. The rules:
+- Nothing above about 6 kHz (no sparkle that pierces), with the fundamental of the bowl around 700–900 Hz.
+- A natural decay, never a hard cut-off; peaks around −18 dB so it sits under music rather than over it.
+- No two notifications in a row sound identical: each strike varies very slightly in force and position, the way a real one would.
+- On Safari the audio session is *ambient*, so it respects the silent switch and mixes with your music.
+- Rendered once into a buffer when Desk starts, so it plays the instant it's needed.
+- Exported as WAV for the desktop app.
+
+**I can't hear what I make.** So this phase renders **three candidate tones** (different bowls, mallets and rooms) to WAV files and a small listening page. You choose by ear, and the chosen one becomes Desk's sound.
+
+**Server work.** An `invite` that the server sends to a person (to a room or a call, signed like today's call passes), push subscriptions per device, VAPID keys generated and kept by the server, and delivery that follows each person's quiet hours, focus and mutes. All free: web push needs no paid service.
+
 ---
 
 ## 8. The world of Desk: real-world metaphors
@@ -288,6 +364,14 @@ The rule: **metaphors live in behaviour and in a few quiet illustrations, never 
 | Undo | **an eraser** | The undo slip carries a small eraser mark; Ctrl+Z works everywhere |
 | Empty states | **a clean desk** | One line drawing, one sentence, one button |
 | Loading | **paper sliding in** | Skeletons in the shape of what's coming; no spinners where the shape is known |
+
+### A second lens: antialgorithm
+[antialgorithm](https://github.com/mankidev/antialgorithm) (MIT) checks every open creative choice against the first, most average pick. For Desk that means:
+- **Each look comes from Desk's own world, with a reason.** The warm paper ground is earned because Desk *is* a desk of paper things. It doesn't become the answer for everything: a room takes its ground from the room (its light at that hour), the Logbook from ink, the server admin from the plant room. Paper chosen only because it reads as "not made by a machine" is a default too.
+- **No default app shell.** No top bar with search, bell and avatar; no row of stat cards. The server admin's overview is one plain statement in large type ("Everything's running", or what isn't) with the exact figures small beside it.
+- **Options that differ in kind.** Every moment in D5 is checked with one question: could it belong to any other product? If yes, it's reworked.
+- **Words that only Desk could say.** No "seamless", "supercharge" or "unlock"; empty states say something true about that place.
+- **Working parts stay plain.** Buttons, fields, labels and data are never roughened or themed. Character lives in the surfaces and the moments.
 
 ---
 
@@ -340,7 +424,7 @@ For whoever runs this Desk server. **Invisible to everyone else:** no menu item,
 | **Setup checks** | Email, AI, captions, calls (LiveKit), HTTPS address: each says *working*, *not set up*, or *failing, and why*, with a "Send a test" button |
 | **Backups** | The nightly copies, and "Back up now" |
 
-**Who is a server admin** (decision 1 below): the plan recommends a one-time setup code printed in the server's log on first start, which the first person enters to claim the server, plus a `DESK_ADMINS` list of emails for people who deploy with settings files. Server-side, this is one migration (a `server_admins` table), one `server/admin.ts` route file, every action written to the audit record, and tests that a non-admin gets 404 from every admin route.
+**Who is a server admin** (decision 1, decided): the people listed by email in `DESK_ADMINS`, once their account has proved it owns that email. Server admins can make others admins from the People section. Server-side, this is one migration (a `server_admins` table), one `server/admin.ts` route file, every action written to the audit record, and tests that a non-admin gets 404 from every admin route.
 
 ---
 
@@ -378,6 +462,32 @@ For whoever runs this Desk server. **Invisible to everyone else:** no menu item,
 - Right-to-left mirrors the layout but not the clock or the timer dial.
 - Printing a board or the Logbook gives a clean page.
 
+### From the two reference reels
+Two short videos of craft details, each mapped to where it belongs in Desk, and changed where a straight copy wouldn't suit a calm desk.
+
+| Idea | In Desk | Phase |
+|---|---|---|
+| Dark-mode wipe | Already there: the lamp peels the dark away like a film. Stays | — |
+| Number odometer | Counts that change (Logbook total, column counts, the timer) roll digit by digit, tabular figures, no blur | D1 |
+| Text decode | Not the scramble (it reads as a terminal, not a desk). Its idea, text arriving visibly, becomes **ink settling** for words the AI writes on tracing paper | D5 |
+| Drag lift | Already there (−1.6°, lift); gets the depth level and the landing spring from §5 | D1 |
+| Avatar fan-out | The stacked faces on a shared space or room spread apart on hover or focus, each with its name | D2 |
+| Toast stack | Already there; becomes the one bottom stack above the dock | D0 |
+| Swipe actions | On phones, swipe a row: right to finish, left to put it in the drawer. Long-press menu as the visible twin | D1 |
+| Checkmark draw | The tick draws itself (180 ms), then the row glides | D1 |
+| Carousel depth | The starting-points gallery for a new space, and the room ambience picker: the centred one forward, the others falling back | D2, D5 |
+| Delete collapse | Archiving or deleting closes the gap with a spring, the way finished rows already glide | D1 |
+| Sticky action bar | The card sheet on a phone keeps its one action (Done) pinned above the home bar; request forms keep Send in reach | D2 |
+| One primary button | §3.4 and §7: one accent action per view | D0–D2 |
+| Total price upfront | No prices in Desk, but the same honesty: say the whole effect before committing. "Archive 12 cards", the import preview, tracing paper showing exactly what pressing down will change | D2 |
+| Live preview | Space icon and colour, your badge colour, rules showing which cards match right now as you edit them | D2–D3 |
+| Forgiving search | The command menu and smart search tolerate typos and partial words, ranked locally, no new package | D2 |
+| Icons need labels | The view switch stops hiding names on inactive tabs; the rail names each object in its peek; icon-only buttons get visible labels on phones | D2 |
+| Inline validation | Sign-in and forms check each field when you leave it, with a quiet tick when it's right | D3 |
+| Autocomplete | Every sign-in and profile field gets its `autocomplete` value (email, name, current and new password, one-time code), so password managers and passkeys just work | D3 |
+| Smart defaults | Dates read from what you type (exists), a colour picked for you, the last view you used, the room settings you chose last time | D2–D3 |
+| Recently viewed | The command menu opens on what you touched last: cards, spaces, rooms, documents | D2 |
+
 ---
 
 ## 12. Phases
@@ -386,12 +496,13 @@ Each phase is a commit on its own, with screenshots at 360, 390, 768, 1024, 1440
 
 | Phase | What | Done when |
 |---|---|---|
-| **D0. Foundations** | Split `styles.css` into tokens, base, components and screens, folding the "passes" back into one rule each; tokens (space, radius, type, colour roles, depth, motion, z-index), continuous corners, the page frame (three widths, one left edge, page head), the dock inset, hover gated to mice, 16 px fields, `dvh`, no `ease-in` on responses, the tracing-paper mark as a button, the bugs in 2b, one bottom stack | audit: 0 *breaks trust*, under 10 *feels cheap*; all pages share one left edge in screenshots |
+| **D0. Foundations** | Tokens in `src/styles/tokens.css` and the page frame in `src/styles/frame.css`; the repeats that fold safely folded (the rest, tangled with phone overrides, fold screen by screen in D2, where the rest of `styles.css` is split up); tokens (space, radius, type, colour roles, depth, motion, z-index), continuous corners, the page frame (three widths, one left edge, page head), the dock inset, hover gated to mice, 16 px fields, `dvh`, no `ease-in` on responses, the tracing-paper mark as a button, the bugs in 2b, one bottom stack | audit: 0 *breaks trust*, under 10 *feels cheap*; all pages share one left edge in screenshots |
 | **D1. Physics and feedback** | `physics.ts`, one press behaviour, springs as CSS, sheets with detents, rubber bands, View Transitions between pages and card ↔ sheet, the feedback vocabulary, sound (off by default) | the drag, sheet and travel tests pass; no long frames during a drag |
-| **D2. Screens** | Desk home, the one-row space header and smart search, board, card sheet, list and table, calendar, Logbook, Drawer, Rooms join, command menu, slips above the dock | each screen matches its section above at every width |
-| **D3. Accounts and admin** | Front door, profile page (with photo, time zone, notifications, appearance), organisation admin restyled and hidden from members, server admin with setup code, setup checks | non-admins get 404 from every admin route (tests); sign-in, reset and invite flows pass in the browser on both databases |
-| **D4. The world** | The timer dial, the drawer, the shredder, the letter tray, the notebook ribbon, the key tag, the door, the ID badge, receipt slips, empty-state drawings | each moment works with a keyboard and under reduced motion |
-| **D5. Speed and the details pass** | Split the first load, virtual rows, preloading on intent, content-visibility, the little things list, a final second-nature critique | the speed budgets pass on a 4× slowed CPU; axe 0; audit 0 *feels cheap* |
+| **D2. Screens** | Desk home, the one-row space header and smart search, board, card sheet, list and table, calendar, Logbook, Drawer, Rooms join, command menu, slips above the dock, **the template gallery and "Make it yours" sheet, and the new templates** | each screen matches its section above at every width |
+| **D3. Accounts and admin** | Front door, profile page (with photo, time zone, notifications, appearance), organisation admin restyled and hidden from members, server admin (owner's email from `DESK_ADMINS`), setup checks, **shared organisation templates** | non-admins get 404 from every admin route (tests); sign-in, reset and invite flows pass in the browser on both databases |
+| **D4. Knocks** | Invites to rooms and calls, the knock slip, native notifications (open tab, web push, desktop app), focus and quiet hours, mutes, three candidate tones for you to choose by ear | an invite reaches another signed-in browser in under a second and its computer's notification centre; nothing sounds while focusing; push can be turned off by a server admin |
+| **D5. The world** | The timer dial, the drawer, the shredder, the letter tray, the notebook ribbon, the key tag, the door, the ID badge, receipt slips, empty-state drawings | each moment works with a keyboard and under reduced motion |
+| **D6. Speed and the details pass** | Split the first load, virtual rows, preloading on intent, content-visibility, the little things list, a final second-nature critique | the speed budgets pass on a 4× slowed CPU; axe 0; audit 0 *feels cheap* |
 
 Order matters: subtraction and foundations first, so motion and metaphors land on a structure that won't move again.
 
@@ -402,8 +513,8 @@ How it *feels* in the hand, and whether it works in Firefox and Linux's WebKitGT
 
 ## 13. Decisions to make first
 
-1. **Who is the server admin?** Recommended: a one-time setup code in the server log claims the first admin, plus a `DESK_ADMINS` email list. Alternative: the first account ever created becomes admin (simpler, but whoever signs up first on a public server wins).
-2. **Sound:** off until turned on (recommended, and what browsers expect), or on quietly by default.
+1. **Who is the server admin?** *Decided:* the owner's own account, named by email in `DESK_ADMINS` in the server's local settings (`.env`, never committed; the server learns to read it in D3). That email only counts once the account has proved it owns it (verified email or company sign-in), so nobody can claim it by signing up first.
+2. **Interface sounds** (paper, pencil, drawer): off until turned on (recommended), or on quietly by default. *Knock sounds* (calls, mentions) are on by default with their own switch, because a call you can't hear is a missed call.
 3. **Phone navigation:** keep the dock with a Places sheet (recommended, fewer bars on screen), or a bottom tab bar with four places.
 4. **How much character:** behaviour and a few illustrations (recommended), or richer drawn objects (a real drawer, a real dial) on the screens that have them.
 5. **Profile photos:** allow uploads stored on your own server (recommended, small and resized in the browser), or initials and colour only.

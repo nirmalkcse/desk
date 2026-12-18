@@ -29,7 +29,7 @@ function Meta({ c, space }: { c: Card; space?: Space }) {
       {wait && <span className="waits" title="Waiting on something that isn’t finished">Waiting</span>}
       <Due c={c} />{c.repeat && <span title={saysRepeat(c.repeat)}><Icon n="reset" s={12} /></span>}
       {c.files && c.files.length > 0 && <span className="num" title={`${c.files.length} attached`}><Icon n="clip" s={13} />{c.files.length}</span>}
-      {n > 0 && <span className="num steps"><span className="mbar"><i style={{ width: `${(k / n) * 100}%` }} /></span>{k}/{n}</span>}
+      {n > 0 && <span className="num steps"><span className="mbar"><i style={{ transform: `scaleX(${k / n})` }} /></span>{k}/{n}</span>}
       {c.notes && <Icon n="note" s={13} />}
       {c.points != null && c.points > 0 && <span className="pts num">{c.points}<small>pt</small></span>}
       {c.assignee && (() => { const m = c.spaceId ? membersOf(c.spaceId).find(x => x.id === c.assignee) : undefined; return m ? <span className="av mini" title={`Assigned to ${m.name}`} style={{ background: lab(m.color) }}>{initials(m.name)}</span> : null })()}

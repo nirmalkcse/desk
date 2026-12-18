@@ -351,7 +351,7 @@ function Goal({ conn }: { conn: RoomSession['conn'] }) {
   const goal = (conn.awareness.getLocalState()?.goal as string) ?? ''
   const [v, setV] = useState(goal)
   return (
-    <form className="goal" onSubmit={e => { e.preventDefault(); conn.awareness.setLocalStateField('goal', v.trim().slice(0, 80)); (document.activeElement as HTMLElement)?.blur(); if (v.trim()) toast('Goal set') }}>
+    <form className="room-goal" onSubmit={e => { e.preventDefault(); conn.awareness.setLocalStateField('goal', v.trim().slice(0, 80)); (document.activeElement as HTMLElement)?.blur(); if (v.trim()) toast('Goal set') }}>
       <input className="input" value={v} onChange={e => setV(e.target.value)} placeholder="This block’s goal" aria-label="Your goal for this focus block" />
     </form>
   )

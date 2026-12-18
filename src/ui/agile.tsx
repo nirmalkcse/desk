@@ -12,7 +12,7 @@ export const POINTS = [1, 2, 3, 5, 8, 13]
 export const PRIORITY = ['None', 'Low', 'Medium', 'High', 'Urgent']
 
 function Progress({ done, total }: { done: number; total: number }) {
-  return <div className="progress" style={{ margin: 0, flex: 1, minWidth: 80 }}><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
+  return <div className="progress" style={{ margin: 0, flex: 1, minWidth: 80 }}><i style={{ transform: `scaleX(${total ? done / total : 0})` }} /></div>
 }
 
 /** Thin header above the board while a sprint runs. */
@@ -66,7 +66,7 @@ function CompleteDialog({ sp, onClose }: { sp: Sprint; onClose: () => void }) {
             </select>
           </div>
         )}
-        <h3 style={{ fontSize: 13.5, color: 'var(--muted)', margin: '14px 0 6px' }}>Retro</h3>
+        <h3 style={{ fontSize: 'var(--t-foot)', color: 'var(--muted)', margin: 'var(--sp-4) 0 var(--sp-2)' }}>Retro</h3>
         <textarea className="notes" style={{ minHeight: 110 }} value={retro} onChange={e => setRetro(e.target.value)} placeholder={'Went well…\nTo improve…\nActions…'} aria-label="Retro notes" />
         <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
           <button className="btn ghost" onClick={onClose}>Cancel</button>

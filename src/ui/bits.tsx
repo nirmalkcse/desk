@@ -131,7 +131,7 @@ export function QuickAdd({ spaceId = null, placeholder, autoFocus, onAdded }: { 
         onChange={e => { setV(e.target.value); e.target.classList.remove('err') }}
         onKeyDown={e => { if (e.key === 'Escape') { setV(''); ref.current?.blur() } }}
       />
-      <div className="chips" aria-live="polite">
+      <div className="chips live" aria-live="polite">
         {p.due && <span className="chip"><Icon n="cal" s={13} />{formatDue(p.due)}</span>}
         {p.time && <span className="chip"><Icon n="clock" s={13} />{formatTime(p.time)}</span>}
         {p.space && (sp ? <span className="chip"><Icon n="space" s={13} />{sp.name}</span> : <span className="chip miss">No space called “{p.space}”</span>)}

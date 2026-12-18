@@ -23,6 +23,11 @@ import { canSay, loadMembers, membersOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
 
+/** A radius token's value now (it grows where continuous corners are drawn). */
+const radius = (t: string) => getComputedStyle(document.documentElement).getPropertyValue(t).trim() || '14px'
+/** The card's corner as seen through a scale, so it stays round while the paper grows out of it. */
+const cornerAt = (sx: number, sy: number) => { const r = parseFloat(radius('--r-md')); return `${r / sx}px / ${r / sy}px` }
+
 const said: Record<LogEvent['kind'], (t: string) => string> = {
   create: () => 'Created', move: t => `Moved to ${t}`, done: () => 'Finished', reopen: () => 'Reopened',
   archive: () => 'Archived', restore: () => 'Restored', rename: () => 'Renamed', focus: t => `${t} min focus`, assign: () => 'Assigned', handoff: t => t, due: t => (t ? `Due ${formatDue(t)}` : 'No due date'), points: t => (t ? `${t} points` : 'No points'),
@@ -87,7 +92,7 @@ function Steps({ c, autoFocus }: { c: Card; autoFocus: boolean }) {
   const n = c.checklist.length, k = c.checklist.filter(x => x.done).length
   return (
     <section className="steps-sec">
-      {n > 0 && <div className="mini-progress" aria-label={`${k} of ${n} done`}><i style={{ width: `${(k / n) * 100}%` }} /></div>}
+      {n > 0 && <div className="mini-progress" aria-label={`${k} of ${n} done`}><i style={{ transform: `scaleX(${k / n})` }} /></div>}
       {c.checklist.map(it => (
         <div key={it.id} className={'cl' + (it.done ? ' done' : '')}>
           <Check on={it.done} label={it.done ? 'Untick step' : 'Tick step'} onToggle={() => set(c.checklist.map(x => (x.id === it.id ? { ...x, done: !x.done } : x)))} />
@@ -127,13 +132,13 @@ export function CardSheet({ id }: { id: string }) {
     const el = paper.current!
     origin.current = originOf(id)
     origin.current?.classList.add('lifted-from')
-    veil.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
+    veil.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
     const from = origin.current?.getBoundingClientRect()
     if (!from || reduced()) { el.animate([{ opacity: 0, transform: 'translateY(8px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23,1,.32,1)' }); return }
-    const to = el.getBoundingClientRect()
+    const to = el.getBoundingClientRect(), sx = from.width / to.width, sy = from.height / to.height
     el.animate([
-      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, borderRadius: '12px', boxShadow: '0 1px 3px rgba(0,0,0,.08)' },
-      { transform: 'none', borderRadius: '22px' },
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`, borderRadius: cornerAt(sx, sy), boxShadow: '0 1px 3px rgba(0,0,0,.08)' },
+      { transform: 'none', borderRadius: radius('--r-lg') },
     ], { duration: 440, easing: 'cubic-bezier(.2,.9,.22,1)' })
     inner.current?.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 170, easing: 'ease-out', fill: 'backwards' })
     return () => { origin.current?.classList.remove('lifted-from') }
@@ -149,13 +154,13 @@ export function CardSheet({ id }: { id: string }) {
     if (back !== origin.current) { origin.current?.classList.remove('lifted-from'); back?.classList.add('lifted-from'); origin.current = back }
     const to = back && back.isConnected ? back.getBoundingClientRect() : null
     const at = el.getBoundingClientRect()
-    veil.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' })
+    veil.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
     inner.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, fill: 'forwards' })
     const anim = !to || reduced() || to.width === 0
-      ? el.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' })
+      ? el.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.97)' }], { duration: 160, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
       : el.animate([
-          { transform: 'none', borderRadius: '22px' },
-          { transform: `translate(${to.left - at.left}px, ${to.top - at.top}px) scale(${to.width / at.width}, ${to.height / at.height})`, borderRadius: '12px' },
+          { transform: 'none', borderRadius: radius('--r-lg') },
+          { transform: `translate(${to.left - at.left}px, ${to.top - at.top}px) scale(${to.width / at.width}, ${to.height / at.height})`, borderRadius: cornerAt(to.width / at.width, to.height / at.height) },
         ], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
     anim.finished.then(finish, finish)
   }, [ui.cardClosing, id])

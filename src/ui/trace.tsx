@@ -83,7 +83,7 @@ export function TraceMark({ c }: { c: Card }) {
   const d = dataOf(t), real = cardById(s, c.id), p = d.cards[c.id], says = real && p ? differs(s, real, p) : real ? [] : ['new']
   if (!says.length) return null
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  return <div className="tmark" onPointerDown={stop} onClick={stop} onKeyDown={stop}><span>{says.join(', ')}</span><button aria-label="Press this one down" title="Press this one down" onClick={() => press(t, c.id)}><Icon n="checks" s={13} /></button><button aria-label="Put this one back" title="Put this one back" onClick={() => { updateThing(t.id, { data: real ? { cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => id !== c.id)) } : { added: byId(d.added.filter(x => x.id !== c.id)) } }); feel('peel') }}><Icon n="undo" s={13} /></button></div>
+  return <div className="tmark" role="group" aria-label="Changed on tracing paper"><span>{says.join(', ')}</span><button aria-label="Press this one down" title="Press this one down" onPointerDown={stop} onKeyDown={stop} onClick={e => { stop(e); press(t, c.id) }}><Icon n="checks" s={13} /></button><button aria-label="Put this one back" title="Put this one back" onPointerDown={stop} onKeyDown={stop} onClick={e => { stop(e); updateThing(t.id, { data: real ? { cards: Object.fromEntries(Object.entries(d.cards).filter(([id]) => id !== c.id)) } : { added: byId(d.added.filter(x => x.id !== c.id)) } }); feel('peel') }}><Icon n="undo" s={13} /></button></div>
 }
 function TraceBar({ sheet }: { sheet: Thing }) {
   const s = useAppState(), d = dataOf(sheet), n = changedIn(s, d).length + d.added.length, can = !s.spaces.find(x => x.id === sheet.spaceId)?.shared || canEdit(sheet.spaceId!)
