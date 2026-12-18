@@ -1,6 +1,10 @@
 /* Settings, all from the environment. Everything has a safe default, so `npm start` just works. */
 import path from 'node:path'
 
+// A local .env (written by setup.sh, or by hand) is read too; what's already in the environment wins.
+// Tests skip it, so a developer's own settings never leak into them.
+if (!process.env.VITEST && !process.env.DESK_NO_ENVFILE) { try { process.loadEnvFile(path.resolve('.env')) } catch { /* no .env: fine */ } }
+
 const on = (v: string | undefined) => /^(1|on|true|yes)$/i.test(v ?? '')
 export interface Oidc { id: string; name: string; issuer: string; client: string; secret: string }
 /** Pure: Google and Microsoft need only an id and a secret; anyone else who speaks OpenID Connect needs an address too. */

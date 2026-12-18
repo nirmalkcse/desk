@@ -23,7 +23,10 @@ export interface Settings {
   keepDays?: number
   /** Nothing may be deleted at the moment. */
   hold?: boolean
+  /** Starting points for new spaces, shared with everyone in the organisation. */
+  templates?: SharedTemplate[]
 }
+export interface SharedTemplate { id: string; name: string; says: string; columns: string[]; fields: { name: string; type: string; options?: { id: string; name: string; color: number }[]; unit?: string }[]; mode?: 'team'; view?: string; examples: { t: string; c: number; d?: number }[]; by: string; at: number }
 export const settingsOf = (s: string | null | undefined): Settings => { const base: Settings = { guests: true, create: 'members' }; try { return { ...base, ...JSON.parse(s ?? '{}') } } catch { return base } }
 
 const best = (roles: (Role | null | undefined)[]): Role | null => roles.reduce<Role | null>((a, b) => (b && (!a || RANK[b] > RANK[a]) ? b : a), null)

@@ -2,7 +2,7 @@
 import { bearer, clientIp, HttpError, json, readBody, type Req, type Res } from './http'
 import type { Db } from './db'
 
-export interface User { id: string; email: string; name: string; color: number }
+export interface User { id: string; email: string; name: string; color: number; /** The version of their uploaded photo, if any. */ photo?: string | null }
 export interface Ask { req: Req; res: Res; url: URL; ip: string; params: string[]; me: User; token: string; body: () => Promise<any>; q: (k: string) => string }
 export class Reply { constructor(public status: number, public body: unknown) {} }
 type Handler = (a: Ask) => unknown

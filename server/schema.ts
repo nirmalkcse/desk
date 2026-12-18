@@ -103,6 +103,10 @@ const STEPS: string[] = [
   // 11. Private rooms: boxes this server can't open.
   `CREATE TABLE blind_rooms (id TEXT PRIMARY KEY, proof TEXT NOT NULL, at BIGINT NOT NULL, last BIGINT NOT NULL DEFAULT 0);
    CREATE TABLE blind_log (room TEXT NOT NULL REFERENCES blind_rooms(id) ON DELETE CASCADE, seq BIGINT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (room, seq))`,
+  // 12. A face for each person, who runs this server, and how it's set up.
+  `ALTER TABLE users ADD COLUMN photo TEXT;
+   CREATE TABLE server_admins (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, by_id TEXT, at BIGINT NOT NULL);
+   CREATE TABLE server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

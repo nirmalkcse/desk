@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
 const PEOPLE = Number(process.env.PEOPLE ?? 1000), CARDS = Number(process.env.CARDS ?? 50_000), home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-load-')), PORT = '8794', base = `http://localhost:${PORT}`
-const env = { ...process.env, PORT, DESK_DATA: home, DESK_AI: 'off', DESK_BACKUPS: '0' } as NodeJS.ProcessEnv; delete env.DB_PATH; delete env.DATA_DIR
+const env = { ...process.env, DESK_NO_ENVFILE: '1', PORT, DESK_DATA: home, DESK_AI: 'off', DESK_BACKUPS: '0' } as NodeJS.ProcessEnv; delete env.DB_PATH; delete env.DATA_DIR
 const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env, stdio: ['ignore', 'ignore', 'inherit'] }), wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 for (let i = 0; i < 80 && !await fetch(`${base}/healthz`).then(r => r.ok, () => false); i++) await wait(150)
 const call = async (m: string, p: string, b?: unknown, t?: string) => (await fetch(`${base}/api/${p}`, { method: m, headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: b ? JSON.stringify(b) : undefined })).json() as any

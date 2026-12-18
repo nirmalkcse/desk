@@ -6,6 +6,7 @@
 import crypto from 'node:crypto'
 import { promisify } from 'node:util'
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server'
+import { isServerAdmin } from './admin'
 import { app, del, get, no, open, patch, post, Reply, type Ask, type User } from './api'
 import { config } from './config'
 import { tooMany } from './http'
@@ -33,7 +34,7 @@ const goodPass = (p: unknown) => { const s = String(p ?? ''); if (s.length < 8 |
 
 // ---------- sessions ----------
 
-export const publicUser = (u: User) => ({ id: u.id, name: u.name, color: u.color, email: u.email })
+export const publicUser = (u: User) => ({ id: u.id, name: u.name, color: u.color, email: u.email, photo: u.photo ?? null })
 const deviceOf = (ua = '') => { const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser', o = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : ''; return o ? `${b} on ${o}` : b }
 export async function newSession(userId: string, a: Pick<Ask, 'ip' | 'req'>, via: string) {
   const t = secret(), now = Date.now()
@@ -43,11 +44,11 @@ export async function newSession(userId: string, a: Pick<Ask, 'ip' | 'req'>, via
 /** The signed-in person for a token, or null. Expired sessions are removed; people who've been switched off are out at once. */
 export async function userFor(t: string | null | undefined, ip?: string): Promise<User | null> {
   if (!t || t.length > 100) return null
-  const row = await app.db.get('SELECT u.id, u.email, u.name, u.color, u.off_at, s.seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?', sha(t))
+  const row = await app.db.get('SELECT u.id, u.email, u.name, u.color, u.photo, u.off_at, s.seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?', sha(t))
   if (!row || row.off_at) return null
   if (Date.now() - row.seen > SESSION_DAYS * 86400_000) { await app.db.run('DELETE FROM sessions WHERE hash = ?', sha(t)); return null }
   if (Date.now() - row.seen > 3600_000) await app.db.run('UPDATE sessions SET seen = ?, ip = COALESCE(?, ip) WHERE hash = ?', Date.now(), ip ?? null, sha(t))
-  return { id: row.id, email: row.email, name: row.name, color: row.color }
+  return { id: row.id, email: row.email, name: row.name, color: row.color, photo: row.photo ?? null }
 }
 /** Set by the live part: drop someone's open connections. */
 export const live = { dropUser: (_id: string) => {}, dropSession: (_hash: string) => {} }
@@ -99,7 +100,7 @@ async function secondStep(userId: string, code: string) {
 
 // ---------- in and out ----------
 
-open.get('auth/ways', async () => ({ signup: config.signup, mail: canMail(), ways: config.oidc.map(p => ({ id: p.id, name: p.name })) }))
+open.get('auth/ways', async () => ({ signup: (await joining()).mode === 'open' ? 'open' : 'invite', mail: canMail(), ways: config.oidc.map(p => ({ id: p.id, name: p.name })) }))
 open.post('auth/signup', async a => {
   // Per address, generous enough for a class signing up together on campus Wi-Fi (one shared address).
   slow(`signup:${a.ip}`, 30)
@@ -107,7 +108,7 @@ open.post('auth/signup', async a => {
   if (!EMAIL.test(email)) no(400, 'bad-email')
   if (!name) no(400, 'bad-name')
   const pass = goodPass(b.password)
-  if (config.signup === 'invite' && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE hash = ? AND expires > ?', sha(String(b.invite ?? '')), Date.now()) && !await app.db.get('SELECT 1 AS x FROM invites WHERE hash = ? AND expires > ?', sha(String(b.invite ?? '')), Date.now()) && await app.db.get('SELECT 1 AS x FROM users')) no(403, 'invite-only')
+  if (!await mayJoin(email) && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE hash = ? AND expires > ?', sha(String(b.invite ?? '')), Date.now()) && !await app.db.get('SELECT 1 AS x FROM invites WHERE hash = ? AND expires > ?', sha(String(b.invite ?? '')), Date.now()) && await app.db.get('SELECT 1 AS x FROM users')) no(403, 'invite-only')
   if (await app.db.get('SELECT 1 AS x FROM users WHERE email = ?', email)) no(409, 'email-taken')
   const u: User = { id: crypto.randomUUID(), email, name, color: Number.isInteger(b.color) && b.color >= 0 && b.color < 8 ? b.color : 5 }
   await app.db.run('INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, ?, ?)', u.id, u.email, u.name, u.color, await hashPass(pass), Date.now())
@@ -163,7 +164,7 @@ open.post('auth/verify', async a => { const t = await redeem('verify', (await a.
 
 get('me', async a => {
   const u = await app.db.get('SELECT verified, totp, pass FROM users WHERE id = ?', a.me.id)
-  return { user: publicUser(a.me), spaces: await belongs.spaces(a.me.id), orgs: await belongs.orgs(a.me.id), verified: !!u?.verified, twoStep: !!u?.totp, hasPassword: String(u?.pass).startsWith('scrypt$') }
+  return { admin: await isServerAdmin(a.me), user: publicUser(a.me), spaces: await belongs.spaces(a.me.id), orgs: await belongs.orgs(a.me.id), verified: !!u?.verified, twoStep: !!u?.totp, hasPassword: String(u?.pass).startsWith('scrypt$') }
 })
 patch('me', async a => {
   const b = await a.body(), name = b.name != null ? String(b.name).trim().slice(0, 40) : a.me.name, color = Number.isInteger(b.color) && b.color >= 0 && b.color < 8 ? b.color : a.me.color
@@ -250,3 +251,12 @@ open.post('auth/passkey', async a => {
   const u: User = { id: k.uid, email: k.email, name: k.name, color: k.color }; await auditPerson({ ip: a.ip, me: u }, 'sign-in', { via: 'passkey' })
   return welcome(u, await newSession(u.id, a, 'passkey'))
 })
+
+/** Who may create an account: the server admin's choice, else DESK_SIGNUP. 'domains' also lets in these email domains. */
+export async function joining(): Promise<{ mode: 'open' | 'invite' | 'domains'; domains: string[] }> {
+  const r = await app.db.get<{ value: string }>("SELECT value FROM server_settings WHERE key = 'joining'")
+  if (r) { try { const v = JSON.parse(r.value); if (['open', 'invite', 'domains'].includes(v.mode)) return { mode: v.mode, domains: Array.isArray(v.domains) ? v.domains : [] } } catch { /* fall through */ } }
+  return { mode: config.signup === 'invite' ? 'invite' : 'open', domains: [] }
+}
+/** May this address create an account without an invitation? */
+export async function mayJoin(email: string) { const j = await joining(); return j.mode === 'open' || (j.mode === 'domains' && j.domains.includes(email.split('@')[1]?.toLowerCase() ?? '')) }

@@ -12,7 +12,7 @@ import { config, type Oidc } from './config'
 import { log } from './http'
 import { outside } from './outside'
 import { auditPerson } from './audit'
-import { appUrl, live, newSession, redeem, slow, ticket, welcome } from './auth'
+import { appUrl, live, mayJoin, newSession, redeem, slow, ticket, welcome } from './auth'
 
 interface Found { authorization_endpoint: string; token_endpoint: string; jwks_uri: string; issuer: string; keys: JWTVerifyGetKey }
 const found = new Map<string, Promise<Found>>()
@@ -78,7 +78,7 @@ export async function arrive(a: Pick<Ask, 'ip'>, via: string, subject: string, w
   let id = had?.id as string | undefined
   if (had && !had.verified) await reclaim(had.id)
   if (!id) {
-    if (config.signup === 'invite' && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE email = ? AND expires > ?', who.email, Date.now()) && !via.startsWith('org-')) return 'invite-only'
+    if (!await mayJoin(who.email) && !await app.db.get('SELECT 1 AS x FROM org_invites WHERE email = ? AND expires > ?', who.email, Date.now()) && !via.startsWith('org-')) return 'invite-only'
     id = crypto.randomUUID(); await app.db.run("INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, 'none', ?)", id, who.email, who.name.trim().slice(0, 40) || who.email.split('@')[0], crypto.randomInt(8), Date.now())
   }
   if (who.checked) await app.db.run('UPDATE users SET verified = COALESCE(verified, ?) WHERE id = ?', Date.now(), id)

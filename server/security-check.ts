@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 const PORT = 8795, BASE = `http://localhost:${PORT}`, HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-security-'))
 if (await fetch(`${BASE}/healthz`).then(() => true, () => false)) { console.log(`Something is already running on ${PORT}`); process.exit(1) }
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DESK_|DATA_DIR|DB_PATH|DATABASE_URL)/.test(k))), server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...env, PORT: String(PORT), DESK_DATA: HOME }, stdio: 'ignore' })
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DESK_|DATA_DIR|DB_PATH|DATABASE_URL)/.test(k))), server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...env, PORT: String(PORT), DESK_DATA: HOME, DESK_NO_ENVFILE: '1' }, stdio: 'ignore' })
 const tidy = () => { server.kill(); setTimeout(() => {}, 0); try { fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* the system clears it later */ } }; process.on('exit', tidy)
 for (let i = 0; i < 100 && !await fetch(`${BASE}/healthz`).then(r => r.ok, () => false); i++) await new Promise(r => setTimeout(r, 150))
 let failed = 0

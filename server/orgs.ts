@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { app, del, get, no, patch, post, Reply, type Ask } from './api'
 import { audit } from './audit'
 import { appUrl, secret, signOutFully, sha, slow, ticket } from './auth'
-import { ORG_RANK, orgRole, orgsOf, safeEnough, settingsOf, type OrgRole, type Settings } from './access'
+import { ORG_RANK, orgRole, orgsOf, safeEnough, settingsOf, type OrgRole, type Settings, type SharedTemplate } from './access'
 import { canMail, mail } from './mail'
 import { changed } from './spaces'
 
@@ -205,4 +205,32 @@ get('orgs/:id/audit', async a => {
   a.res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="desk-audit.csv"' })
   a.res.end(['time,who,id,action,target,detail,address', ...rows.map(r => [new Date(r.at).toISOString(), r.actor_name, r.actor, r.action, r.target, r.detail, r.ip].map(cell).join())].join('\n'))
   return undefined
+})
+
+// ---------- templates the organisation shares ----------
+const str = (v: unknown, max: number) => String(v ?? '').replace(/[\0-\x1f]/g, ' ').trim().slice(0, max)
+const TYPES = ['text', 'number', 'select', 'person', 'check', 'link', 'date']
+/** A template as sent: kept only if every part is the shape and size it should be. */
+export function cleanTemplate(b: any, by: string): SharedTemplate {
+  const name = str(b?.name, 60); if (!name) no(400, 'bad-name')
+  const columns = (Array.isArray(b?.columns) ? b.columns : []).map((c: unknown) => str(c, 40)).filter(Boolean).slice(0, 12); if (columns.length < 2) no(400, 'bad-columns')
+  const fields = (Array.isArray(b?.fields) ? b.fields : []).slice(0, 10).filter((f: any) => str(f?.name, 40) && TYPES.includes(f?.type)).map((f: any) => ({
+    name: str(f.name, 40), type: f.type, ...(f.unit ? { unit: str(f.unit, 12) } : {}),
+    ...(Array.isArray(f.options) ? { options: f.options.slice(0, 20).map((o: any, i: number) => ({ id: str(o?.id, 12) || `o${i}`, name: str(o?.name, 40), color: Number.isInteger(o?.color) ? Math.abs(o.color) % 8 : i % 8 })).filter((o: any) => o.name) } : {}),
+  }))
+  const examples = (Array.isArray(b?.examples) ? b.examples : []).slice(0, 20).map((e: any) => ({ t: str(e?.t, 140), c: Math.min(columns.length - 1, Math.max(0, Number.isInteger(e?.c) ? e.c : 0)), ...(Number.isInteger(e?.d) && Math.abs(e.d) <= 365 ? { d: e.d } : {}) })).filter((e: any) => e.t)
+  return { id: str(b?.id, 40) || crypto.randomUUID(), name, says: str(b?.says, 120), columns, fields, ...(b?.mode === 'team' ? { mode: 'team' as const } : {}), ...(['board', 'list', 'table', 'calendar', 'timeline'].includes(b?.view) ? { view: b.view } : {}), examples, by, at: Date.now() }
+}
+get('orgs/:id/templates', async a => { await needOrg(a, 'member'); return settingsOf((await app.db.get('SELECT settings FROM orgs WHERE id = ?', a.params[0]))?.settings).templates ?? [] })
+post('orgs/:id/templates', async a => {
+  await needOrg(a, 'admin'); const id = a.params[0], t = cleanTemplate(await a.body(), a.me.name)
+  const s = settingsOf((await app.db.get('SELECT settings FROM orgs WHERE id = ?', id))!.settings), list = (s.templates ?? []).filter(x => x.id !== t.id)
+  if (list.length >= 30) no(409, 'too-many')
+  await app.db.run('UPDATE orgs SET settings = ? WHERE id = ?', JSON.stringify({ ...s, templates: [t, ...list] }), id)
+  await audit(a, id, 'organisation.template-shared', t.id, { name: t.name }); return new Reply(201, t)
+})
+del('orgs/:id/templates/:tid', async a => {
+  await needOrg(a, 'admin'); const id = a.params[0], s = settingsOf((await app.db.get('SELECT settings FROM orgs WHERE id = ?', id))!.settings)
+  await app.db.run('UPDATE orgs SET settings = ? WHERE id = ?', JSON.stringify({ ...s, templates: (s.templates ?? []).filter(x => x.id !== a.params[1]) }), id)
+  await audit(a, id, 'organisation.template-removed', a.params[1]); return { ok: true }
 })

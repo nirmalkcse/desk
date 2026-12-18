@@ -53,6 +53,9 @@ npm run restore                  # lists them; with the server stopped, add: -- 
 | `DESK_URL` | The address people use, such as `https://desk.example.com`. Turns on strict HTTPS |
 | `DESK_PROXIES` | How many proxies are in front (usually `1`). Without it, everyone behind one shares the same sign-in limit |
 | `DESK_SIGNUP` | `invite`: only people who've been invited, or whose company has its own sign-in, can make an account |
+| `DESK_ADMINS` | Emails of the people who run this server, comma-separated. They get the Admin page (people, who may join, setup checks, backups) once their account has proved the address. A server that can't send email prints a one-time **setup code** in its log instead: sign in, open your profile, and enter it |
+
+Settings can also live in a `.env` file beside `package.json`; anything already in the environment wins.
 | `DESK_DATA` | Where Desk keeps everything |
 | `DESK_BACKUPS`, `BACKUP_DIR` | How many nightly backups to keep (`0` for none), and where |
 | `DATABASE_URL` | Use Postgres (see below) |

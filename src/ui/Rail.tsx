@@ -18,7 +18,9 @@ import { toast } from './ui'
 import { feel, pulse, SWITCH } from '../lib/feel'
 import { Lamp } from './Lamp'
 import { Mark } from './Logo'
-import { PRESETS, choicesFrom, type Choices } from '../lib/presets'
+import { PRESETS, choicesFrom, type Choices, type Preset } from '../lib/presets'
+import { myTemplates, orgTemplates, removeMine } from '../lib/templates'
+import { myOrgs } from '../lib/sync'
 import { rememberExamples } from '../lib/examples'
 import { createPortal } from 'react-dom'
 import { usePost } from '../lib/post'
@@ -193,10 +195,15 @@ function QuickAdd({ spaceId, label }: { spaceId: string | null; label: string })
 /** "New space": pick a template on one side, make it yours on the other, and watch the board change as you do. */
 function NewSpace({ close }: { close: () => void }) {
   const ref = useRef<HTMLInputElement>(null), [kind, setKind] = useState('plain')
-  const preset = PRESETS.find(p => p.id === kind) ?? PRESETS[0], [c, setC] = useState<Choices>(() => choicesFrom(PRESETS[0]))
+  // Yours first, then each organisation's, then Desk's own starting points.
+  const [mine, setMine] = useState<Preset[]>(myTemplates), [shared, setShared] = useState<{ org: string; name: string; list: Preset[] }[]>([])
+  useEffect(() => { let on = true; void Promise.all(myOrgs().filter(o => o.role !== 'guest').map(o => orgTemplates(o.id).then(list => ({ org: o.id, name: o.name, list }), () => null)))
+    .then(r => { if (on) setShared(r.filter((x): x is NonNullable<typeof x> => !!x && x.list.length > 0)) }); return () => { on = false } }, [])
+  const every = [...mine, ...shared.flatMap(g => g.list), ...PRESETS]
+  const preset = every.find(p => p.id === kind) ?? PRESETS[0], [c, setC] = useState<Choices>(() => choicesFrom(PRESETS[0]))
   const [on, setOn] = useState<Set<string>>(() => new Set((PRESETS[0].fields ?? []).map(f => f.name)))
   useEffect(() => { ref.current?.focus(); const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }; addEventListener('keydown', esc, true); return () => removeEventListener('keydown', esc, true) }, [close])
-  const choose = (id: string) => { const p = PRESETS.find(x => x.id === id)!; setKind(id); setC(choicesFrom(p)); setOn(new Set((p.fields ?? []).map(f => f.name))); feel('tap') }
+  const choose = (id: string) => { const p = every.find(x => x.id === id)!; setKind(id); setC(choicesFrom(p)); setOn(new Set((p.fields ?? []).map(f => f.name))); feel('tap') }
   const setCol = (i: number, v: string) => setC({ ...c, columns: c.columns.map((x, k) => (k === i ? v : x)) })
   const create = () => {
     const name = ref.current!.value.trim() || preset.name
@@ -210,6 +217,11 @@ function NewSpace({ close }: { close: () => void }) {
         <header className="ns-head"><b>New space</b><button type="button" className="icon" aria-label="Close" onClick={close}><Icon n="x" s={16} /></button></header>
         <div className="ns-body">
           <div className="ns-pick presets" role="radiogroup" aria-label="Start from">
+            {mine.length > 0 && <h4 className="ns-group">Yours</h4>}
+            {mine.map(p => <div key={p.id} className="ns-own"><button type="button" role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => choose(p.id)}>{p.name}<small>{p.says}</small></button>
+              <button type="button" className="mi-x" aria-label={`Remove the template ${p.name}`} onClick={() => { removeMine(p.id); setMine(myTemplates()); if (kind === p.id) choose('plain') }}><Icon n="x" s={12} /></button></div>)}
+            {shared.map(g => [<h4 key={g.org} className="ns-group">{g.name}</h4>, ...g.list.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => choose(p.id)}>{p.name}<small>{p.says}</small></button>)])}
+            {(mine.length > 0 || shared.length > 0) && <h4 className="ns-group">Starting points</h4>}
             {PRESETS.map(p => <button type="button" key={p.id} role="radio" aria-checked={kind === p.id} className={kind === p.id ? 'on' : ''} onClick={() => choose(p.id)}>{p.name}<small>{p.says}</small></button>)}
           </div>
           <div className="ns-make">

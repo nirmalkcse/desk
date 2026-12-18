@@ -16,6 +16,7 @@ import { loud, startPost } from './lib/post'
 import { growDialogsFromTouch } from './ui/grow'
 import { enableTilt } from './ui/tilt'
 import { installPress } from './ui/press'
+import { applySolid } from './ui/profile'
 import { Safe } from './ui/Safe'
 import { watchForErrors } from './lib/oops'
 
@@ -29,6 +30,7 @@ init().then(() => {
   growDialogsFromTouch(document.getElementById('root')!)
   enableTilt()
   installPress()
+  applySolid()
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)
 })
 

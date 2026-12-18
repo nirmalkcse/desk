@@ -1,42 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, AUTH_MESSAGE, ApiError, signOut, updateMe, useAuth } from '../lib/auth'
+import { api, AUTH_MESSAGE, ApiError, useAuth } from '../lib/auth'
 import { canEdit, canSay, createInvite, joinInvite, leaveSpace, membersOf, myOrgs, orgOf, refreshSpaces, removeMember, roleOf, setMemberRole, shareSpace, syncOf, useSync, loadMembers, type Member, type Role } from '../lib/sync'
 import { initials } from '../rooms/me'
 import { useAppState } from '../lib/store'
 import { Icon, lab } from './bits'
 import { setUI, toast } from './ui'
-import { AccountForm, Colours, Security } from './signin'
-import { Face, RoomSetting } from './Post'
+import { AccountForm } from './signin'
+import { Face } from './Post'
 import { go } from './route'
-import { Tools } from './Tools'
 import { Wait } from './States'
+import { usePhoto } from '../lib/photos'
 
-export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number }; size?: number; ring?: boolean }) {
-  return <span role="img" aria-label={u.name} className={'av' + (ring ? ' ring' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }} data-i={initials(u.name)} />
+export function Avatar({ u, size = 26, ring }: { u: { name: string; color: number; id?: string; photo?: string | null }; size?: number; ring?: boolean }) {
+  const src = usePhoto(u.id, u.photo)
+  return <span role="img" aria-label={u.name} className={'av' + (ring ? ' ring' : '') + (src ? ' has-photo' : '')} title={u.name} style={{ width: size, height: size, background: lab(u.color), fontSize: size * 0.38 }} data-i={initials(u.name)}>{src && <img src={src} alt="" />}</span>
 }
 
-export function AccountDialog() {
-  const auth = useAuth()
-  const close = () => setUI({ account: false })
-  const [name, setName] = useState(auth?.user.name ?? '')
-  return (
-    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
-      <div className={'dialog' + (auth ? ' wide' : '')} role="dialog" aria-label="Account">
-        {!auth ? <AccountForm onDone={close} why="Sign in to share spaces and keep your name in rooms." /> : (
-          <div className="acct">
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}><Avatar u={auth.user} size={44} /><div><b>{auth.user.name}</b><div className="sub" style={{ margin: 0 }}>{auth.user.email}</div></div></div>
-            <input className="input" value={name} aria-label="Your name" onChange={e => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== auth.user.name) updateMe({ name: name.trim() }).then(() => toast('Name updated')).catch(() => toast('Couldn’t update your name')) }} />
-            <Colours value={auth.user.color} pick={color => void updateMe({ color }).catch(() => {})} />
-            <RoomSetting />
-            <Tools />
-            <Security />
-            <button className="btn wide" onClick={() => { signOut(); close(); toast('Signed out') }}>Sign out</button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
 
 /** #join-<token>: accept an invite, signing in first if needed. */
 export function JoinPage({ token }: { token: string }) {

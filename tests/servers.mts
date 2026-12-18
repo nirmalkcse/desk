@@ -11,7 +11,7 @@ import { WebsocketProvider } from 'y-websocket'
 import { realPostgres } from './pg.mts'
 let bad = 0; const ok = (n: string, v: unknown, x = '') => { if (!v) bad++; console.log(v ? 'PASS' : 'FAIL', n, x) }, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), until = async (f: () => unknown, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(25)) if (await f()) return true; return false }
 const db = await realPostgres(), home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-two-')), PORTS = [8791, 8792], up: (ChildProcess | null)[] = [null, null]
-const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DESK_|DATA_DIR|DB_PATH|DATABASE_URL)/.test(k)))
+const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DESK_|DATA_DIR|DB_PATH|DATABASE_URL)/.test(k))), DESK_NO_ENVFILE: '1' }
 const start = async (i: number) => { up[i] = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...clean, PORT: String(PORTS[i]), DESK_DATA: home, DATABASE_URL: db.url, DESK_BACKUPS: '0' }, stdio: ['ignore', process.env.LOUD ? 'inherit' : 'ignore', 'inherit'] }); ok(`server ${i + 1} is up`, await until(() => fetch(`http://localhost:${PORTS[i]}/healthz`).then(r => r.ok, () => false), 20_000)) }
 await Promise.all([start(0), start(1)]) // both at once, on an empty database: they mustn't trip over each other
 const call = async (i: number, m: string, p: string, b?: unknown, t?: string) => { const r = await fetch(`http://localhost:${PORTS[i]}/api/${p}`, { method: m, headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: b ? JSON.stringify(b) : undefined }); return await r.json() as any }

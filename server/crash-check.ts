@@ -10,7 +10,7 @@ import * as sync from 'y-protocols/sync'
 import * as enc from 'lib0/encoding'
 import * as dec from 'lib0/decoding'
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-crash-')), PORT = '8797', env = { ...process.env, PORT, DESK_DATA: home, DB_PATH: '', DATA_DIR: '', DESK_AI: 'off' } as NodeJS.ProcessEnv
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-crash-')), PORT = '8797', env = { ...process.env, DESK_NO_ENVFILE: '1', PORT, DESK_DATA: home, DB_PATH: '', DATA_DIR: '', DESK_AI: 'off' } as NodeJS.ProcessEnv
 delete env.DB_PATH; delete env.DATA_DIR
 let failed = 0
 const ok = (n: string, v: boolean, x = '') => { console.log(`${v ? 'PASS' : 'FAIL'} ${n} ${x}`); if (!v) failed++ }

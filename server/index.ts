@@ -47,6 +47,7 @@ import { inRoom, join, liveStats, pass, readOnly, ROOM_ID, saveAll, settled, sta
 import { startDocs } from './docs'
 import { nightly } from './backup'
 import { iceServers } from './ice'
+import { offerSetupCode } from './admin'
 
 const LK = config.livekit, started = Date.now()
 app.db = await openDb()
@@ -171,6 +172,6 @@ async function shutdown() {
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown)
 process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e))
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
-nightly(saveAll); digest(); startHooks(); startRules(); startKeeping(); startStatus(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
+void offerSetupCode().catch(() => {}); nightly(saveAll); digest(); startHooks(); startRules(); startKeeping(); startStatus(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
 if (process.env.SMTP_URL && !config.url) log('DESK_URL isn’t set, so links in emails point at localhost. Set it to the address people use.')
 server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

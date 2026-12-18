@@ -26,7 +26,9 @@ import { CalendarView } from './more'
 import { TableView } from './Table'
 import { AiDialog } from './ai'
 import { ImportExport } from './ImportExport'
-import { AccountDialog, JoinPage, ShareDialog, SpacePresence } from './account'
+import { JoinPage, ShareDialog, SpacePresence } from './account'
+import { FrontDoor, ProfilePage, rememberBack } from './profile'
+import { AdminPage } from './AdminPage'
 import { CallBar, SpaceCall } from '../rooms/CallBar'
 import { FloatingPlayer } from '../rooms/Music'
 import { flipLamp, isDark } from './daylight'
@@ -37,8 +39,12 @@ import { go, useRoute } from './route'
 import { Menu } from './ViewBar'
 import { FieldsDialog } from './Fields'
 import { touchRecent } from '../lib/recent'
+import { getAuth } from '../lib/auth'
 import { Wait } from './States'
 import { examplesIn, forgetExamples, useExamples } from '../lib/examples'
+import { saveMine, shareTemplate, templateFrom } from '../lib/templates'
+import { orgOf } from '../lib/sync'
+import { SWITCH } from '../lib/feel'
 
 
 /** Views appear as they become useful (progressive disclosure). */
@@ -142,18 +148,44 @@ function ExamplesBar({ id }: { id: string }) {
 
 /** Everything a space can do that isn't the one thing you came for, in one place. */
 function SpaceMore({ id, team, undo }: { id: string; team: boolean; undo: () => void }) {
-  const s = useAppState(), sp = s.spaces.find(x => x.id === id), [fields, setFields] = useState(false)
+  const s = useAppState(), sp = s.spaces.find(x => x.id === id), [fields, setFields] = useState(false), [saving, setSaving] = useState(false)
   if (!sp) return null
   return <>
     <Menu name="More" label={<Icon n="more" s={17} />}>{close => <div className="pick list more-menu">
       <button role="menuitemcheckbox" aria-checked={team} onClick={() => { setSpaceMode(id, team ? 'simple' : 'team'); toast(team ? 'Team tools off' : 'Team tools on', undo); close() }}><Icon n="sliders" s={15} />Team tools<span className="grow" />{team && <Icon n="checks" s={14} />}</button>
       <button role="menuitem" onClick={() => { let rid = sp.roomId; if (!rid) { rid = newRoomId(); linkRoom(id, rid) } rememberRoom(rid, sp.name); go(`room-${rid}`); close() }}><Icon n="sound" s={15} />Room</button>
       <button role="menuitem" onClick={() => { setFields(true); close() }}><Icon n="keys" s={15} />Fields</button>
+      <button role="menuitem" onClick={() => { setSaving(true); close() }}><Icon n="board" s={15} />Save as a template</button>
       <hr />
       <button role="menuitem" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo); close() }}><Icon n="archive" s={15} />Archive space</button>
     </div>}</Menu>
     {fields && <FieldsDialog spaceId={id} close={() => setFields(false)} />}
+    {saving && <SaveTemplate id={id} close={() => setSaving(false)} />}
   </>
+}
+
+/** Keep a space's shape as a template: on this device, or shared with its organisation by an admin. */
+function SaveTemplate({ id, close }: { id: string; close: () => void }) {
+  const s = useAppState(), sp = s.spaces.find(x => x.id === id), org = orgOf(id), canShare = !!org && (org.role === 'owner' || org.role === 'admin')
+  const [name, setName] = useState(sp?.name ?? ''), [cards, setCards] = useState(true), [share, setShare] = useState(false), [busy, setBusy] = useState(false)
+  if (!sp) return null
+  const save = async () => {
+    setBusy(true); const t = templateFrom(s, id, name, cards)
+    try { if (share && org) { await shareTemplate(org.id, t); toast(`“${t.name}” is shared with ${org.name}`) } else { saveMine(t); toast(`“${t.name}” is saved. It’s there next time you make a space`) } feel('success'); close() }
+    catch { toast('Couldn’t save the template') } setBusy(false)
+  }
+  return (
+    <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
+      <form className="dialog save-tpl" role="dialog" aria-label="Save as a template" onSubmit={e => { e.preventDefault(); void save() }}>
+        <h2>Save as a template</h2>
+        <p className="sub">Its columns, fields and the view it opens on, ready for the next space like it.</p>
+        <input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} aria-label="Template name" placeholder="Template name" />
+        <label className="ns-sw"><span>Include its cards as examples<small>Up to 20, marked as examples in each new space</small></span><input type="checkbox" role="switch" {...SWITCH} checked={cards} onChange={e => setCards(e.target.checked)} /></label>
+        {canShare && <label className="ns-sw"><span>Share with {org!.name}<small>Everyone in it sees this template when they make a space</small></span><input type="checkbox" role="switch" {...SWITCH} checked={share} onChange={e => setShare(e.target.checked)} /></label>}
+        <div className="row-c end"><button type="button" className="btn ghost" onClick={close}>Cancel</button><button className="btn primary" disabled={busy}>Save template</button></div>
+      </form>
+    </div>
+  )
 }
 
 export function App() {
@@ -161,6 +193,8 @@ export function App() {
   const ui = useUI()
   let route = useRoute()
   useEffect(() => { const m = /^(s|d|room)-(.+)$/.exec(route); if (m) touchRecent(m[1] === 's' ? 'space' : m[1] === 'd' ? 'doc' : 'room', m[2]) }, [route])
+  // "Account" is a place now: your profile, or the front door if you're signed out. Afterwards you come back here.
+  useEffect(() => { if (!ui.account) return; rememberBack(route); setUI({ account: false }); go(getAuth() ? 'me' : 'signin') }, [ui.account])
   const spaceId = route.startsWith('s-') ? route.slice(2) : null
   const space = spaceId ? s.spaces.find(x => x.id === spaceId && !x.archivedAt) : undefined
   if (spaceId && !space) route = 'desk'
@@ -213,6 +247,9 @@ export function App() {
           {route === 'logbook' && <Logbook />}
           {route === 'drawer' && <Drawer />}
           {route === 'status' && <StatusPage />}
+          {route === 'signin' && <FrontDoor />}
+          {route === 'me' && <ProfilePage />}
+          {route === 'admin' && <AdminPage />}
           {route.startsWith('connect-') && <ConnectPage key={route} id={route.slice(8)} />}
           {route.startsWith('form-') && <FormPage id={route.slice(5)} />}
           {route.startsWith('ask-') && <AskPage token={route.slice(4)} />}
@@ -233,7 +270,6 @@ export function App() {
       {ui.keys && <Shortcuts />}
       {ui.ai && <AiDialog key={ui.ai} />}
       {ui.io && <ImportExport />}
-      {ui.account && <AccountDialog />}
       {ui.share && <ShareDialog id={ui.share} />}
       <Rail route={route} />
       <CallBar route={route} />
