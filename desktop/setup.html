@@ -56,6 +56,7 @@
     $('ver').textContent = 'Desk ' + s.version
     if (s.mode) document.querySelector(`input[value=${s.mode}]`).checked = true
     if (s.url) $('url').value = s.url
+    if (s.team) document.querySelector('input[value=remote] + div span').textContent = `Your team’s shared Desk at ${s.team}.`
     if (q.get('error')) { $('title').textContent = q.get('retry') ? 'Desk can’t connect' : 'Something went wrong'; $('err').textContent = q.get('error'); $('go').textContent = q.get('retry') ? 'Try again' : 'Continue' }
     sync()
   })

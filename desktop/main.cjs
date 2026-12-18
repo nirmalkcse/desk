@@ -111,7 +111,8 @@ async function open() {
     await win.loadURL(current)
   } catch (e) { log('open', e); win.loadFile(SETUP, { query: { error: String(e.message ?? e) } }) }
 }
-ipcMain.handle('setup:state', () => ({ mode: settings.mode ?? null, url: settings.url ?? '', version: app.getVersion() }))
+// The build's shared server comes pre-filled under "My team's server", so switching to it is one click.
+ipcMain.handle('setup:state', () => ({ mode: settings.mode ?? null, url: settings.url || CONFIG.server || '', team: CONFIG.server ? safeHost(CONFIG.server) : '', version: app.getVersion() }))
 ipcMain.handle('setup:choose', async (e, mode, url) => {
   if (!isSetupSender(e)) return { error: 'Not allowed' }
   if (mode === 'remote') { const c = await check(String(url ?? '')); if (c.error) return c; settings = { ...settings, mode, url: c.url } }
