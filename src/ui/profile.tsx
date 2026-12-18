@@ -46,7 +46,7 @@ const PARTS: { k: Part; label: string; icon: string; says: string }[] = [
 ]
 
 /** A group of settings: one rounded panel, rows divided by hairlines. */
-const Group = ({ title, note, children }: { title?: string; note?: string; children: ReactNode }) => (
+export const Group = ({ title, note, children }: { title?: string; note?: string; children: ReactNode }) => (
   <section className="ac-sec">{title && <h2>{title}</h2>}<div className="ac-group">{children}</div>{note && <p className="ac-note">{note}</p>}</section>
 )
 
@@ -140,6 +140,7 @@ function Appearance() {
       <label className="p-row"><span>Sounds<small>Real wood, paper, porcelain and pen for what you do, recorded, never synthesised</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.sound} onChange={e => { setPref('sound', e.target.checked); if (e.target.checked) { readySound(); setTimeout(() => feel('success'), 250) } }} /></label>
       {s.prefs.sound && <ChimePick />}
       <SpatialPick />
+      <a className="p-row link" href="#listen"><span>Listen to every sound<small>Each one, before and after, from left and right</small></span><Icon n="more" s={16} /></a>
       <label className="p-row"><span>Haptics<small>A small tap on phones that can</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>
     </Group>
   </>
@@ -158,7 +159,7 @@ function ChimePick() {
 }
 
 /** Headphones get sound from where it happens, through a measured human head; speakers get plain stereo. */
-function SpatialPick() {
+export function SpatialPick() {
   const [v, set] = useState<Spatial>(spatialNow)
   const pick = (x: Spatial) => { set(x); setSpatial(x); prepare('ui'); setTimeout(() => { play('tap', { az: -20 }); play('tap', { az: 20, delay: 0.32 }) }, 60) }
   return (

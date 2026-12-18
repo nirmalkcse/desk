@@ -454,3 +454,15 @@ p, .sub, .empty-state p { text-wrap: pretty; }
 }
 .ac-group .devices span em { display: inline-block; margin-left: var(--sp-2); font-style: normal; font-size: var(--t-cap); font-weight: var(--w-semi); padding: 1px var(--sp-2); border-radius: var(--r-full); background: var(--lake-soft); color: var(--lake); vertical-align: 1px; }
 .ac-group .p-row:has(> input[role=switch]) { flex-wrap: nowrap; }
+/* #listen: every sound, to hear. */
+.listen .ac-sec { margin-top: var(--sp-6); }
+.ls-row { padding-inline: var(--sp-4); }
+.ls-row > span:first-child { display: grid; gap: 2px; }
+.ls-row small { color: var(--muted); font-size: var(--t-foot); }
+.ac-group .ls-btns { display: flex; flex-direction: row; align-items: center; gap: var(--sp-1); flex-shrink: 0; }
+.ls-btns .btn { height: 28px; padding: 0 var(--sp-3); }
+.ls-meter { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); color: var(--muted); font-size: var(--t-cap); }
+.ls-bar { position: relative; flex: 1; height: 3px; border-radius: var(--r-full); background: var(--line); overflow: hidden; }
+.ls-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--l, 0)); background: var(--lake); transition: transform 60ms linear; }
+.ls-meter .num { width: 48px; text-align: right; }
+.ac-group .ls-places { grid-template-columns: repeat(3, 1fr); }

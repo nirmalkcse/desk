@@ -25,7 +25,7 @@ interface Spot { kind: string; at: number; dur: number; az: number }
 interface Manifest { places: Record<string, { beds: Bed[]; moments: { file: string | null; spots: Spot[] } }> }
 
 /** When each place's moments come (seconds between, first after), and who answers a finished focus block. */
-const LIFE: Record<Exclude<PlaceId, "brown">, { every: Record<string, [number, number, number]>; answer: string }> = {
+export const LIFE: Record<Exclude<PlaceId, "brown">, { every: Record<string, [number, number, number]>; answer: string }> = {
   rain: { every: { thunder: [70, 170, 35] }, answer: "bird" },
   forest: { every: { bird: [25, 70, 9], woodpecker: [70, 160, 40] }, answer: "bird" },
   waterfall: { every: { bird: [45, 110, 20] }, answer: "bird" },

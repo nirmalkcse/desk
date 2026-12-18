@@ -226,7 +226,7 @@ Rest, hover (mouse only), focus (`:focus-visible`), pressed, busy, done, failed,
 `feel('selection' | 'light' | 'medium' | 'success' | 'warning' | 'error')`. Desk already has `feel()` with 10 vibration patterns, called from 38 files; it narrows to this vocabulary:
 - **Visual, always.**
 - **Haptic** where a physical thing would click, only on the frame it happens: a card landing in a column, a dial detent, hold-to-confirm completing. Chrome on Android vibrates (10 ms). Firefox removed vibration in 2024 and Safari never had it; the iPhone trick of clicking a hidden switch was patched in iOS 26.5, so it's out, and the copy of that trick in `src/lib/feel.ts` comes out too. On iPhone, Desk's real on/off settings become native `switch` inputs, which give a real click when *you* flip them. The desktop app can add trackpad haptics on a Mac later.
-- **Sound, rarely and quietly,** synthesised with Web Audio (no files to load), 20–80 ms, peaking around −24 dB, and **off until you turn it on** (Profile → Sound). On Safari it's set to *ambient*, so it mixes with your music and respects the silent switch. Every sound has a visual twin. Desk already synthesises tones and paper rustles, off by default; they're tuned to these limits. Paper slide for a card landing, a pencil tick for done, a soft wooden knock for a drawer closing, a brass tick for the timer. Never on errors.
+- **Sound, rarely and quietly** (since 18 Dec 2026, real recordings: see [docs/sound.md](sound.md); this first version was synthesised with Web Audio, no files to load), 20–80 ms, peaking around −24 dB, and **off until you turn it on** (Profile → Sound). On Safari it's set to *ambient*, so it mixes with your music and respects the silent switch. Every sound has a visual twin. Desk already synthesises tones and paper rustles, off by default; they're tuned to these limits. Paper slide for a card landing, a pencil tick for done, a soft wooden knock for a drawer closing, a brass tick for the timer. Never on errors.
 
 ---
 
@@ -322,7 +322,7 @@ A notification in Desk is a **knock**: someone at your door. It should be rare, 
 - **The tap** (mentions, approvals): a felt-tipped mallet on a small porcelain bowl. One strike, its inharmonic ring decaying naturally over about 600 ms, a little warm wood in the transient, a hint of the room around it.
 - **The ring** (calls): two soft knuckle knocks on a wooden door, then the porcelain answers. It repeats gently every 4 seconds, a little quieter each time, and stops after 30 s or as soon as you answer.
 
-How it's made: rendered by Desk's own foley engine (`src/rooms/sound/foley.ts`), which already models struck objects from measured vibration modes. Nothing is a sample, so there are no audio files to license. The rules:
+How it's made (superseded 18 Dec 2026: the knocks are now real recordings, see [docs/sound.md](sound.md)): rendered by Desk's own foley engine (`src/rooms/sound/foley.ts`, since removed), which already models struck objects from measured vibration modes. Nothing is a sample, so there are no audio files to license. The rules:
 - Nothing above about 6 kHz (no sparkle that pierces), with the fundamental of the bowl around 700–900 Hz.
 - A natural decay, never a hard cut-off; peaks around −18 dB so it sits under music rather than over it.
 - No two notifications in a row sound identical: each strike varies very slightly in force and position, the way a real one would.
