@@ -11,7 +11,7 @@ import { keyOf, todayKey } from '../lib/dates'
 import { Icon } from './bits'
 import { toast } from './ui'
 import { askNotifyOnce, notify, trayTitle } from '../lib/desktop'
-import { feel } from '../lib/feel'
+import { feel, SWITCH } from '../lib/feel'
 import { askNext } from './NextLine'
 import { focusUntil } from '../lib/post'
 
@@ -171,8 +171,8 @@ export function Timer() {
           {t.card && <div className="ts-on"><span>On</span><b>{t.card.title}</b><button aria-label="Unlink card" onClick={() => set({ ...t, card: null })}><Icon n="x" s={13} /></button></div>}
           <div className="ts-row"><span>Focus</span><div className="ts-chips">{FOCUS.map(m => <button key={m} className={prefs.focusMin === m ? 'on' : ''} onClick={() => pick('focus', m)}>{m}</button>)}</div></div>
           <div className="ts-row"><span>Break</span><div className="ts-chips">{BREAK.map(m => <button key={m} className={prefs.breakMin === m ? 'on' : ''} onClick={() => pick('break', m)}>{m}</button>)}</div></div>
-          <label className="ts-toggle"><span>Longer break every 4th<small>{longMin} min</small></span><input type="checkbox" role="switch" checked={every > 0} onChange={e => setPref('longEvery', e.target.checked ? 4 : 0)} /></label>
-          <label className="ts-toggle"><span>Start next block automatically</span><input type="checkbox" role="switch" checked={auto} onChange={e => setPref('autoNext', e.target.checked)} /></label>
+          <label className="ts-toggle"><span>Longer break every 4th<small>{longMin} min</small></span><input type="checkbox" role="switch" {...SWITCH} checked={every > 0} onChange={e => setPref('longEvery', e.target.checked ? 4 : 0)} /></label>
+          <label className="ts-toggle"><span>Start next block automatically</span><input type="checkbox" role="switch" {...SWITCH} checked={auto} onChange={e => setPref('autoNext', e.target.checked)} /></label>
           <div className="ts-today">
             <span className="ts-dots" aria-label={`${sessions.length} sessions today`}>{Array.from({ length: dots }, (_, i) => <i key={i} className={i < inCycle ? 'on' : ''} />)}</span>
             <span>{sessions.length ? `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${todayMin} min today` : 'No sessions yet today'}</span>

@@ -5,7 +5,7 @@ import { ready, recipeOf, RECIPES, type Recipe } from '../lib/recipes'
 import { addThing, colsOf, deleteThing, patchSpace, thingsOf, undo, updateThing, useAppState } from '../lib/store'
 import { canEdit, membersOf, roleOf, useSync } from '../lib/sync'
 import type { ID, Thing } from '../lib/types'
-import { feel } from '../lib/feel'
+import { feel, SWITCH } from '../lib/feel'
 import { ago, Icon } from './bits'
 import { go } from './route'
 import { why } from './signin'
@@ -26,7 +26,7 @@ function Rules({ spaceId, can }: { spaceId: ID; can: boolean }) {
   const s = useAppState(), list = thingsOf(s, spaceId, 'rule'), [add, setAdd] = useState(false)
   return <section className="sec"><h2>When this, do that{list.length > 0 && <span className="c num">{list.length}</span>}{can && <button className="sec-act" aria-expanded={add} onClick={() => setAdd(!add)}>{add ? 'Done' : 'Add one'}</button>}</h2>
     {!list.length && !add && <p className="sub">Let Desk do the small things: give work to someone when it reaches them, ask for a yes, tidy what’s finished.</p>}
-    <ul className="rules-l">{list.map(t => { const r = recipeOf(t); return r && <li key={t.id} className={ready(t) ? '' : 'rest'}><Sentence r={r} t={t} spaceId={spaceId} set={p => updateThing(t.id, { data: p })} />{can && <><label className="set fopen"><input type="checkbox" role="switch" aria-label="On" checked={!!t.data.on} onChange={e => { updateThing(t.id, { data: { on: e.target.checked } }); feel('tap') }} /></label><button className="icon" aria-label="Remove" onClick={() => { deleteThing(t.id); toast('Removed', undo) }}><Icon n="x" s={14} /></button></>}{t.data.on && !ready(t) && <small>Fill in the blanks and it starts.</small>}</li> })}</ul>
+    <ul className="rules-l">{list.map(t => { const r = recipeOf(t); return r && <li key={t.id} className={ready(t) ? '' : 'rest'}><Sentence r={r} t={t} spaceId={spaceId} set={p => updateThing(t.id, { data: p })} />{can && <><label className="set fopen"><input type="checkbox" role="switch" {...SWITCH} aria-label="On" checked={!!t.data.on} onChange={e => { updateThing(t.id, { data: { on: e.target.checked } }); feel('tap') }} /></label><button className="icon" aria-label="Remove" onClick={() => { deleteThing(t.id); toast('Removed', undo) }}><Icon n="x" s={14} /></button></>}{t.data.on && !ready(t) && <small>Fill in the blanks and it starts.</small>}</li> })}</ul>
     {add && <div className="pick list rule-new">{RECIPES.map(r => <button key={r.id} onClick={() => { addThing('rule', spaceId, '', { recipe: r.id, on: true, ...(r.says.some(x => typeof x !== 'string' && x.blank === 'days') ? { days: r.id === 'done-drawer' ? 14 : 3 } : {}) }, getAuth()?.user.id); setAdd(false); feel('tap') }}>{r.says.map(x => (typeof x === 'string' ? x : { column: '…', to: '…', person: '…', days: 'n' }[x.blank])).join(' ')}</button>)}</div>}
   </section>
 }

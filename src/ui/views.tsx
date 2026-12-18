@@ -4,7 +4,7 @@ import type { Card, ID } from '../lib/types'
 import { cardById, cardsIn, colsOf, inDrawer, deleteCardForever, deleteSpaceForever, restoreCard, restoreSpace, thingById, useAppState } from '../lib/store'
 import { Glyph, PAGE_COLOR } from './Glyph'
 import { CardRow } from './cards'
-import { HoldButton, Icon, lab, ago } from './bits'
+import { HoldButton, Icon, lab, ago, Roll } from './bits'
 import { toast } from './ui'
 import { useGlide } from './glide'
 import { useLook, useShown } from './look'
@@ -16,7 +16,7 @@ export function Section({ title, cards, spaces }: { title: string; cards: Card[]
   if (!cards.length) return null
   return (
     <section className="sec">
-      <h2 data-glide={title}>{title}<span className="c num">{cards.length}</span></h2>
+      <h2 data-glide={title}>{title}<span className="c num"><Roll v={cards.length} /></span></h2>
       <Windowed keys={cards.map(c => c.id)} guess={62} scroller="page" row={id => { const c = cardById(s, id) ?? cards.find(x => x.id === id)!; return <CardRow c={c} space={spaces && c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined} /> }} />
     </section>
   )

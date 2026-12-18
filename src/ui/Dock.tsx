@@ -21,7 +21,7 @@ import { Avatar } from './account'
 import { buildItems } from './CommandMenu'
 import { setUI, toast } from './ui'
 import { go } from './route'
-import { feel, pulse } from '../lib/feel'
+import { feel, pulse, SWITCH } from '../lib/feel'
 import { switchTheme } from './daylight'
 
 type Panel = null | 'fan' | 'me' | 'new'
@@ -199,8 +199,8 @@ export function Dock({ route }: { route: string }) {
           <div className="rise-seg" role="radiogroup" aria-label="Theme">
             {(['light', 'system', 'dark'] as const).map(t => <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'on' : ''} onClick={() => { close(); switchTheme(t) }}><Icon n={t === 'light' ? 'sun' : t === 'dark' ? 'moon' : 'board'} s={15} />{t === 'system' ? 'Auto' : t[0].toUpperCase() + t.slice(1)}</button>)}
           </div>
-          <label className="rise-row toggle"><span>Sounds</span><input type="checkbox" role="switch" checked={s.prefs.sound} onChange={e => setPref('sound', e.target.checked)} /></label>
-          <label className="rise-row toggle"><span>Haptics on phones</span><input type="checkbox" role="switch" checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>
+          <label className="rise-row toggle"><span>Sounds</span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.sound} onChange={e => setPref('sound', e.target.checked)} /></label>
+          <label className="rise-row toggle"><span>Haptics on phones</span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>
           <a className="rise-row" href="#drawer"><Icon n="drawer" s={16} />Drawer</a>
           <button className="rise-row" onClick={() => { close(); setUI({ io: true }) }}><Icon n="archive" s={16} />Import and export</button>
           <button className="rise-row" onClick={() => { close(); setUI({ cmd: true }) }}><Icon n="search" s={16} />Search everything</button>

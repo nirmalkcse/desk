@@ -24,7 +24,17 @@ export function useGlide(box: RefObject<HTMLElement | null>, isDone: (id: string
     const done = new Map([...at.keys()].map(k => [k, isDone(k)])); was.current = { at, done }
     if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const moved = new Set([...at.keys()].filter(k => old.at.has(k) && old.done.get(k) !== done.get(k)))
-    if (!moved.size) return
+    if (!moved.size) {
+      // Something left (archived, deleted, swiped away): the rows below close the gap with a spring, no wait.
+      if (![...old.at.keys()].some(k => !at.has(k))) return
+      const ease = getComputedStyle(document.documentElement).getPropertyValue('--spring-smooth').trim() || 'cubic-bezier(.22,1,.36,1)'
+      for (const el of els) {
+        const from = old.at.get(keyOf(el)); if (from === undefined) continue
+        const dy = from - at.get(keyOf(el))! + drift(el)
+        if (Math.abs(dy) >= 1) el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { id: 'glide', duration: 480, easing: ease })
+      }
+      return
+    }
     for (const el of els) {
       const k = keyOf(el), from = old.at.get(k)
       if (from === undefined) { if (el.dataset.glide) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: BEAT, fill: 'backwards' }); continue }

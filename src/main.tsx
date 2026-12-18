@@ -14,6 +14,7 @@ import { toast } from './ui/ui'
 import { loud, startPost } from './lib/post'
 import { growDialogsFromTouch } from './ui/grow'
 import { enableTilt } from './ui/tilt'
+import { installPress } from './ui/press'
 import { Safe } from './ui/Safe'
 import { watchForErrors } from './lib/oops'
 
@@ -26,6 +27,7 @@ init().then(() => {
   loud.show = n => toast(`${n.by ?? 'Someone'} knocked: ${n.text}`, () => { location.hash = 'inbox' }, 15_000, 'Open')
   growDialogsFromTouch(document.getElementById('root')!)
   enableTilt()
+  installPress()
   createRoot(document.getElementById('root')!).render(<StrictMode><Safe whole><App /></Safe></StrictMode>)
 })
 

@@ -177,3 +177,15 @@ export function ago(t: number) {
   const h = Math.round(m / 60); if (h < 24) return `${h} h ago`
   const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`
 }
+
+/** A number that rolls digit by digit when it changes, like an odometer; screen readers get the plain value. */
+export function Roll({ v }: { v: number | string }) {
+  const s = String(v), n = s.length
+  return (
+    <span className="roll"><span className="sr">{s}</span>
+      <span aria-hidden="true">{[...s].map((ch, i) => /\d/.test(ch)
+        ? <span key={n - i} className="roll-d"><span style={{ '--d': ch } as CSSProperties} /></span>
+        : <span key={`${n - i}${ch}`} className="roll-ch" data-ch={ch} />)}</span>
+    </span>
+  )
+}

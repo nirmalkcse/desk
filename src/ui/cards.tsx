@@ -1,7 +1,8 @@
 import { memo } from 'react'
 import type { Card, Space } from '../lib/types'
 import { daysBetween, formatDue, formatTime, todayKey } from '../lib/dates'
-import { toggleDone, undo, getState, cardsIn, colsOf } from '../lib/store'
+import { toggleDone, undo, getState, cardsIn, colsOf, archiveCard } from '../lib/store'
+import { swipeRow } from './swipe'
 import { Check, Icon, lab } from './bits'
 import { setUI, toast } from './ui'
 import { membersOf, syncOf, useSync } from '../lib/sync'
@@ -78,7 +79,9 @@ export const CardFace = memo(function CardFace({ c, lift, ghost, i = 0 }: { c: C
 
 export function CardRow({ c, space }: { c: Card; space?: Space }) {
   return (
+    <div className="swipe" data-right={c.doneAt ? 'Not done' : 'Done'}>
     <div data-card-id={c.id} className={'row' + (c.doneAt ? ' done' : '')} role="group" aria-roledescription="card" tabIndex={0}
+      onPointerDown={e => swipeRow(e, { right: () => finish(c), left: () => { archiveCard(c.id); toast('Put in the drawer', undo) } })}
       onClick={() => setUI({ card: c.id })}
       onKeyDown={e => { if (e.key === 'Enter') setUI({ card: c.id }) }}>
       <Check on={!!c.doneAt} onToggle={() => finish(c)} label={c.doneAt ? 'Mark as not done' : 'Mark as done'} />
@@ -86,6 +89,7 @@ export function CardRow({ c, space }: { c: Card; space?: Space }) {
         <div className="t">{c.title || 'Untitled'}{c.lucky && <span style={{ color: 'var(--butter)' }}> ★</span>}</div>
         <Meta c={c} space={space} />
       </div>
+    </div>
     </div>
   )
 }

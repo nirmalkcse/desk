@@ -1,39 +1,29 @@
 /*
- * Sensory feedback in one place. Every action gets a visual response in the same frame;
- * haptics and sound are layered on top, never alone (they confirm what the eye already sees).
- *  - Android browsers: the Vibration API.
- *  - iPhone Safari: the native switch control's haptic (works on iOS 17.4 to 26.4; reportedly
- *    blocked in 26.5), triggered only from a real tap. A bonus, not a dependency.
- *  - Desktop: no web haptics exist; sound (off by default) and motion carry it.
+ * Sensory feedback in one place (docs/design-plan.md §6.2). Every action gets a visual response in the same
+ * frame; haptics and sound are layered on top, never alone. Each kind belongs to one of six classes, so the
+ * same kind of moment always feels the same:
+ *   selection  a choice made (tap, a pen line)      light    something lands (drop, stick, peel)
+ *   medium     something with weight (heavy, lamp)  success  it worked
+ *   warning    look again                           error    it didn't (reserved)
+ *  - Android: the Vibration API, one short pattern per class, only on the frame it happens.
+ *  - iPhone: Safari has no vibration, and the hidden-switch trick was blocked in iOS 26.5, so Desk's real
+ *    on/off settings are native switch inputs instead, which click when you flip them yourself.
+ *  - Desktop: no web haptics; motion and sound (off until you turn it on) carry it.
  */
 import { getState } from './store'
 
 export type Feel = 'tap' | 'success' | 'drop' | 'warn' | 'heavy' | 'chime' | 'peel' | 'stick' | 'pen' | 'lamp'
-
-const PATTERN: Record<Feel, number | number[]> = { tap: 8, success: [10, 40, 18], drop: 12, warn: [22, 50, 22], heavy: 28, chime: [14, 80, 14], peel: 10, stick: [6, 24, 14], pen: 6, lamp: [12, 60, 8] }
+type Class = 'selection' | 'light' | 'medium' | 'success' | 'warning' | 'error'
+const CLASS: Record<Feel, Class> = { tap: 'selection', pen: 'selection', drop: 'light', stick: 'light', peel: 'light', heavy: 'medium', lamp: 'medium', success: 'success', chime: 'success', warn: 'warning' }
+const PATTERN: Record<Class, number | number[]> = { selection: 8, light: 12, medium: 24, success: [10, 40, 16], warning: [20, 60, 20], error: [30, 50, 30, 50, 30] }
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
-const isIOS = typeof navigator !== 'undefined' && /iP(hone|ad|od)/.test(navigator.userAgent)
-
-let iosLabel: HTMLLabelElement | null = null
-function iosTick() {
-  if (!iosLabel) {
-    iosLabel = document.createElement('label')
-    iosLabel.setAttribute('aria-hidden', 'true')
-    iosLabel.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none'
-    const input = document.createElement('input')
-    input.type = 'checkbox'
-    input.setAttribute('switch', '')
-    input.tabIndex = -1
-    iosLabel.appendChild(input)
-    document.body.appendChild(iosLabel)
-  }
-  iosLabel.click()
-}
 
 let ctx: AudioContext | null = null
+/** Ambient on Safari: mixes with your music and respects the silent switch. */
+function audio() { try { (navigator as Navigator & { audioSession?: { type: string } }).audioSession!.type = 'ambient' } catch { /* not Safari */ } return new AudioContext() }
 function tone(freqs: number[], dur: number, gain: number, type: OscillatorType = 'sine') {
   try {
-    ctx ??= new AudioContext()
+    ctx ??= audio()
     const t = ctx.currentTime
     freqs.forEach((f, i) => {
       const o = ctx!.createOscillator(), g = ctx!.createGain(), at = t + i * dur * 0.6
@@ -46,7 +36,7 @@ function tone(freqs: number[], dur: number, gain: number, type: OscillatorType =
 /** Paper and pen are mostly noise: a hiss, shaped. `sweep` moves its colour from one pitch to another. */
 function rustle(dur: number, gain: number, sweep: [number, number], rough = 0) {
   try {
-    ctx ??= new AudioContext()
+    ctx ??= audio()
     const t = ctx.currentTime, n = Math.ceil(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (rough ? 0.45 + 0.55 * Math.abs(Math.sin((i / ctx.sampleRate) * rough)) : 1)
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
@@ -71,8 +61,7 @@ const SOUND: Partial<Record<Feel, () => void>> = {
 export function feel(kind: Feel) {
   if (getState().prefs.haptics !== false) {
     try {
-      if (canVibrate && !isIOS) navigator.vibrate(PATTERN[kind])
-      else if (isIOS) iosTick()
+      if (canVibrate) navigator.vibrate(PATTERN[CLASS[kind]])
     } catch { /* blocked */ }
   }
   if (getState().prefs.sound) SOUND[kind]?.()
@@ -84,3 +73,6 @@ export function pulse(el: Element | null | undefined, cls = 'bloom') {
   el.classList.remove(cls); void (el as HTMLElement).offsetWidth; el.classList.add(cls)
   setTimeout(() => el.classList.remove(cls), 700)
 }
+
+/** Spread on a checkbox that acts at once: Safari draws its native switch, which gives a real haptic on iPhone. */
+export const SWITCH = { switch: '' } as Record<string, string>

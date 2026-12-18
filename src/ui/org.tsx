@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, apiText, ApiError, useAuth, type OrgRef } from '../lib/auth'
 import { adopt, refreshSpaces, useSync, myOrgs } from '../lib/sync'
-import { feel } from '../lib/feel'
+import { feel, SWITCH } from '../lib/feel'
 import { Avatar } from './account'
 import { HoldButton, Icon, ago, shake } from './bits'
 import { AccountForm, why } from './signin'
@@ -121,7 +121,7 @@ function Spaces({ org }: { org: Org }) {
 function Rules({ org, reload }: { org: Org; reload: () => void }) {
   // It moves when you touch it, and goes back if the server says no.
   const [mine, setMine] = useState<NonNullable<Org['settings']>>({}), s = { ...org.settings, ...mine }, set = (v: object) => { feel('tap'); setMine(m => ({ ...m, ...v })); void api(`orgs/${org.id}`, 'PATCH', { settings: v }).then(() => { reload(); void refreshSpaces() }, e => { setMine({}); fail(e) }) }, own = org.role === 'owner', [name, setName] = useState('')
-  const sw = (k: 'twoStep' | 'ssoOnly' | 'guests' | 'hold', t: string, d: string, off = false) => <label className="set"><div><b>{t}</b><small>{d}</small></div><input type="checkbox" role="switch" checked={!!s[k]} disabled={off} onChange={e => set({ [k]: e.target.checked })} /></label>
+  const sw = (k: 'twoStep' | 'ssoOnly' | 'guests' | 'hold', t: string, d: string, off = false) => <label className="set"><div><b>{t}</b><small>{d}</small></div><input type="checkbox" role="switch" {...SWITCH} checked={!!s[k]} disabled={off} onChange={e => set({ [k]: e.target.checked })} /></label>
   return (
     <section className="sec rules">
       {sw('twoStep', 'Everyone uses two-step sign-in', 'A code, a passkey or company sign-in. Spaces stay shut until it’s on.')}

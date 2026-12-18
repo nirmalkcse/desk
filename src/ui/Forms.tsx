@@ -5,7 +5,7 @@ import { formatDue } from '../lib/dates'
 import { addThing, colsOf, deleteThing, thingsOf, uid, undo, updateThing, useAppState } from '../lib/store'
 import { getAuth } from '../lib/auth'
 import type { ID, Thing } from '../lib/types'
-import { feel } from '../lib/feel'
+import { feel, SWITCH } from '../lib/feel'
 import { HoldButton, Icon } from './bits'
 import { Wordmark } from './Logo'
 import { why } from './signin'
@@ -19,7 +19,7 @@ function FormEdit({ f }: { f: Thing }) {
   return (
     <article className="goal formed">
       <div className="goal-b" style={{ paddingTop: 16 }}>
-        <div className="row-c start"><input className="input" value={f.name} placeholder="What is this for?" aria-label="Form name" onChange={e => updateThing(f.id, { name: e.target.value.slice(0, 120) })} /><label className="set fopen"><input type="checkbox" role="switch" aria-label="Open" checked={!!f.data.open} disabled={!sp.shared} onChange={e => { updateThing(f.id, { data: { open: e.target.checked } }); feel('tap') }} /></label></div>
+        <div className="row-c start"><input className="input" value={f.name} placeholder="What is this for?" aria-label="Form name" onChange={e => updateThing(f.id, { name: e.target.value.slice(0, 120) })} /><label className="set fopen"><input type="checkbox" role="switch" {...SWITCH} aria-label="Open" checked={!!f.data.open} disabled={!sp.shared} onChange={e => { updateThing(f.id, { data: { open: e.target.checked } }); feel('tap') }} /></label></div>
         {!sp.shared ? <p className="sub">Share this space first, so there’s somewhere for requests to arrive.</p> : f.data.open ? <div className="row-c start"><input className="input" readOnly value={link} aria-label="Link to the form" onFocus={e => e.target.select()} /><button className="btn" onClick={() => void navigator.clipboard.writeText(link).then(() => toast('Link copied'))}>Copy</button></div> : <p className="sub">Closed. Turn it on and anyone with its link can send a request.</p>}
         <textarea className="input" rows={2} placeholder="A line to welcome people (optional)" aria-label="Introduction" value={f.data.intro ?? ''} onChange={e => updateThing(f.id, { data: { intro: e.target.value.slice(0, 600) } })} />
         <ol className="fqs">{qs.map((q, i) => <li key={q.id}><input className="input" value={q.label} placeholder={i ? 'Question' : 'What do you need?'} aria-label={`Question ${i + 1}`} onChange={e => one(q.id, { label: e.target.value.slice(0, 200) })} /><select aria-label="Kind of answer" value={q.type} onChange={e => one(q.id, { type: e.target.value as Q['type'] })}>{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

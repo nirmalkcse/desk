@@ -22,6 +22,10 @@ import { Breakdown, Sparkle } from './ai'
 import { canSay, loadMembers, membersOf, syncOf, useSync } from '../lib/sync'
 import { getAuth } from '../lib/auth'
 import { initials } from '../rooms/me'
+import { animate, projectedProgress, rubberband, SPRINGS, VelocityTracker } from '../lib/physics'
+
+/** On a phone the card is a sheet from the bottom you can pull down (docs/design-plan.md §5). */
+const asSheet = () => matchMedia('(max-width: 700px)').matches
 
 /** A radius token's value now (it grows where continuous corners are drawn). */
 const radius = (t: string) => getComputedStyle(document.documentElement).getPropertyValue(t).trim() || '14px'
@@ -132,6 +136,12 @@ export function CardSheet({ id }: { id: string }) {
     const el = paper.current!
     origin.current = originOf(id)
     origin.current?.classList.add('lifted-from')
+    if (asSheet()) {
+      document.documentElement.classList.add('sheeting')
+      veil.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
+      if (!reduced()) el.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 480, easing: getComputedStyle(document.documentElement).getPropertyValue('--spring-smooth').trim() || 'cubic-bezier(.22,1,.36,1)' })
+      return () => { origin.current?.classList.remove('lifted-from'); document.documentElement.classList.remove('sheeting') }
+    }
     veil.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })
     const from = origin.current?.getBoundingClientRect()
     if (!from || reduced()) { el.animate([{ opacity: 0, transform: 'translateY(8px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23,1,.32,1)' }); return }
@@ -150,6 +160,12 @@ export function CardSheet({ id }: { id: string }) {
     const el = paper.current
     const finish = () => { origin.current?.classList.remove('lifted-from'); setUI({ card: null, cardClosing: false }) }
     if (!el) return finish()
+    if (asSheet()) {
+      document.documentElement.classList.remove('sheeting')
+      veil.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' })
+      const a = el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translateY(100%)' }], { duration: reduced() ? 120 : 300, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' })
+      a.finished.then(finish, finish); return
+    }
     const back = originOf(id) ?? origin.current
     if (back !== origin.current) { origin.current?.classList.remove('lifted-from'); back?.classList.add('lifted-from'); origin.current = back }
     const to = back && back.isConnected ? back.getBoundingClientRect() : null
@@ -164,6 +180,36 @@ export function CardSheet({ id }: { id: string }) {
         ], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
     anim.finished.then(finish, finish)
   }, [ui.cardClosing, id])
+
+  // Pull the sheet down by its top bar: it follows the finger, gives way if pulled up, and closes if the
+  // flick was heading down far enough (judged from where it was going, not where the finger let go).
+  const pull = (e: React.PointerEvent) => {
+    const el = paper.current
+    if (!el || !asSheet() || e.button > 0) return
+    const y0 = e.clientY, h = el.getBoundingClientRect().height, v = new VelocityTracker()
+    let y = 0, dragging = false
+    const move = (m: PointerEvent) => {
+      const dy = m.clientY - y0
+      if (!dragging) { if (Math.abs(dy) < 6) return; dragging = true; el.setPointerCapture?.(m.pointerId); el.classList.add('pulling') }
+      y = dy < 0 ? -rubberband(-dy, h) : dy
+      v.add(y, m.timeStamp); el.style.transform = `translateY(${y}px)`
+      if (veil.current) veil.current.style.opacity = String(Math.max(0, 1 - y / h))
+    }
+    const up = (u: PointerEvent) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+      if (!dragging) return
+      el.classList.remove('pulling')
+      const speed = v.velocity(u.timeStamp)
+      if (projectedProgress(Math.max(0, y), speed, h) > 0.5) {
+        document.documentElement.classList.remove('sheeting')
+        animate({ from: y, to: h, velocity: speed, spring: SPRINGS.smooth, onUpdate: n => { el.style.transform = `translateY(${n}px)`; if (veil.current) veil.current.style.opacity = String(Math.max(0, 1 - n / h)) },
+          onComplete: () => { origin.current?.classList.remove('lifted-from'); setUI({ card: null, cardClosing: false }) } })
+      } else {
+        animate({ from: y, to: 0, velocity: speed, spring: SPRINGS.release, onUpdate: n => { el.style.transform = n ? `translateY(${n}px)` : ''; if (veil.current) veil.current.style.opacity = String(Math.max(0, 1 - n / h)) } })
+      }
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  }
 
   if (!c) return null
   const space = c.spaceId ? s.spaces.find(x => x.id === c.spaceId) : undefined
@@ -206,7 +252,7 @@ export function CardSheet({ id }: { id: string }) {
       <input ref={pickFile} type="file" multiple hidden onChange={e => { void attach(id, [...(e.target.files ?? [])]); e.target.value = '' }} />
       <div className={'lift-paper' + (over ? ' dropping' : '')} ref={paper} role="dialog" aria-modal="true" aria-label={c.title || 'Card'} onMouseDown={e => { if (!(e.target as HTMLElement).closest('.pill-wrap')) setOpen(null) }}>
         <div className="lift-inner" ref={inner}>
-          <div className="lift-top">
+          <div className="lift-top" onPointerDown={e => pull(e)}>
             <Pill name="where" {...P} label={<>{space ? <><i className="dot" style={{ background: lab(space.color) }} />{space.name}<span className="sep">›</span>{col?.name}</> : <><Icon n="inbox" s={14} />Inbox</>}</>}>
               <Where c={c} done={done} />
             </Pill>

@@ -498,11 +498,20 @@ Each phase is a commit on its own, with screenshots at 360, 390, 768, 1024, 1440
 |---|---|---|
 | **D0. Foundations** | Tokens in `src/styles/tokens.css` and the page frame in `src/styles/frame.css`; the repeats that fold safely folded (the rest, tangled with phone overrides, fold screen by screen in D2, where the rest of `styles.css` is split up); tokens (space, radius, type, colour roles, depth, motion, z-index), continuous corners, the page frame (three widths, one left edge, page head), the dock inset, hover gated to mice, 16 px fields, `dvh`, no `ease-in` on responses, the tracing-paper mark as a button, the bugs in 2b, one bottom stack | audit: 0 *breaks trust*, under 10 *feels cheap*; all pages share one left edge in screenshots |
 | **D1. Physics and feedback** | `physics.ts`, one press behaviour, springs as CSS, sheets with detents, rubber bands, View Transitions between pages and card ↔ sheet, the feedback vocabulary, sound (off by default) | the drag, sheet and travel tests pass; no long frames during a drag |
-| **D2. Screens** | Desk home, the one-row space header and smart search, board, card sheet, list and table, calendar, Logbook, Drawer, Rooms join, command menu, slips above the dock, **the template gallery and "Make it yours" sheet, and the new templates** | each screen matches its section above at every width |
+| **D2. Screens** | Desk home, the one-row space header and smart search, board, card sheet, list and table, calendar, Logbook, Drawer, Rooms join, command menu, slips above the dock, **the template gallery and "Make it yours" sheet, and the new templates**, and **the states pass** (below) | each screen matches its section above at every width |
 | **D3. Accounts and admin** | Front door, profile page (with photo, time zone, notifications, appearance), organisation admin restyled and hidden from members, server admin (owner's email from `DESK_ADMINS`), setup checks, **shared organisation templates** | non-admins get 404 from every admin route (tests); sign-in, reset and invite flows pass in the browser on both databases |
 | **D4. Knocks** | Invites to rooms and calls, the knock slip, native notifications (open tab, web push, desktop app), focus and quiet hours, mutes, three candidate tones for you to choose by ear | an invite reaches another signed-in browser in under a second and its computer's notification centre; nothing sounds while focusing; push can be turned off by a server admin |
 | **D5. The world** | The timer dial, the drawer, the shredder, the letter tray, the notebook ribbon, the key tag, the door, the ID badge, receipt slips, empty-state drawings | each moment works with a keyboard and under reduced motion |
 | **D6. Speed and the details pass** | Split the first load, virtual rows, preloading on intent, content-visibility, the little things list, a final second-nature critique | the speed budgets pass on a 4× slowed CPU; axe 0; audit 0 *feels cheap* |
+
+**The states pass (D2).** Every screen gets every state designed, not left to chance, and checked by a browser suite that captures each one at phone and desktop sizes, light and dark:
+- **Loading:** nothing for the first 300 ms; then a skeleton in the shape of what's coming (cards, rows, a document's lines), never a spinner where the shape is known; the old view stays, dimmed slightly, while a view switch finishes.
+- **Empty:** one quiet drawing from Desk's world, one true sentence about this place, one action. Never a blank page.
+- **Error:** what happened and what to do, in plain words, next to the thing that failed; a way to try again; nothing blamed on the person.
+- **Offline:** what still works (everything on this device) and what will catch up later, said once, not on every screen.
+- **Signed out / no permission:** what you can see, and the one step that would let you do more.
+- **Busy → done → failed:** buttons that change in place (a tick for 1.2 s, or the reason it failed), not slips for everything.
+- **Long and short content:** a 200-character card title, a one-letter space name, 0 and 10,000 cards, a name in Arabic.
 
 Order matters: subtraction and foundations first, so motion and metaphors land on a structure that won't move again.
 

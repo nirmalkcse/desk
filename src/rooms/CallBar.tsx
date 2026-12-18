@@ -12,7 +12,7 @@ import { Icon } from '../ui/bits'
 import { toast } from '../ui/ui'
 import { go } from '../ui/route'
 import { CaptionSwitch } from './CaptionLine'
-import { feel } from '../lib/feel'
+import { feel, SWITCH } from '../lib/feel'
 import { linkRoom, liveSpaces, newRoomId, rememberRoom, useAppState } from '../lib/store'
 import { canEdit, syncOf, useSync } from '../lib/sync'
 import type { Me } from './me'
@@ -221,7 +221,7 @@ function Devices() {
     <div className="cb-pop right">
       {all.every(x => !x) ? <p className="hint">Turn on your mic or camera once to choose which one to use.</p> : all}
       <CaptionSwitch room={c.roomId!} />
-      <label className="rise-row toggle"><span>Reduce background noise</span><input type="checkbox" role="switch" checked={c.saved.clean} onChange={e => void c.setClean(e.target.checked)} /></label>
+      <label className="rise-row toggle"><span>Reduce background noise</span><input type="checkbox" role="switch" {...SWITCH} checked={c.saved.clean} onChange={e => void c.setClean(e.target.checked)} /></label>
     </div>
   )
 }

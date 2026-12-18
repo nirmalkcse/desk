@@ -46,3 +46,44 @@
 
 /* Under a space's find-and-filter bar the view needs less air above it. */
 .content:has(> .viewbar) .page { padding-top: var(--sp-4); }
+
+/* On a phone the card is a sheet from the bottom: pull its top bar down to put it back (CardSheet.tsx). */
+@media (max-width: 700px) {
+  .lift { place-items: end stretch; padding: 0; overflow: hidden; }
+  .lift-paper {
+    width: 100%; max-height: calc(100dvh - max(40px, env(safe-area-inset-top, 0px) + 16px));
+    overflow-y: auto; overscroll-behavior: contain;
+    border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px); transform-origin: 50% 100%;
+  }
+  .lift-paper::before { content: ''; display: block; width: 36px; height: 5px; margin: var(--sp-2) auto 0; border-radius: var(--r-full); background: var(--line); }
+  .lift-top { touch-action: none; cursor: grab; }
+  .lift-paper.pulling { will-change: transform; }
+  .lift-paper.pulling .lift-top { cursor: grabbing; }
+  /* The page behind eases back a little, like a stack of paper under the one you picked up. */
+  .main { transition: scale var(--spring-smooth-dur) var(--spring-smooth), border-radius var(--spring-smooth-dur) var(--spring-smooth); }
+  html.sheeting .main { scale: .965; border-radius: var(--r-xl); overflow: hidden; }
+  /* Slips move to the top while a sheet holds the bottom, so they never cover it. */
+  html.sheeting .toasts { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + var(--sp-3)); }
+}
+
+/* Swipe a row (swipe.ts): what letting go will do waits underneath, and fills in as you go.
+   Drawn by the wrapper itself (no extra elements per row), and only while a swipe is under way. */
+.swipe { position: relative; border-radius: var(--r2); }
+.swipe > .row { position: relative; background: var(--paper); touch-action: pan-y; }
+.swipe > .row.swiping { transition: none; }
+.swipe[data-sw=right]::before, .swipe[data-sw=left]::before {
+  position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--sp-5); border-radius: inherit;
+  font-weight: var(--w-semi); font-size: var(--t-sub); color: #fff; opacity: calc(.35 + var(--sw, 0) * .65);
+}
+.swipe[data-sw=right]::before { content: '\2713\00a0\00a0' attr(data-right); background: var(--sage); justify-content: flex-start; }
+.swipe[data-sw=left]::before { content: 'Drawer'; background: var(--graphite); justify-content: flex-end; }
+
+/* Counts roll digit by digit (bits.tsx Roll). */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+/* inline-flex takes its baseline from the first digit, so it sits on the line like text; clip-path hides the rest. */
+.roll-d { display: inline-flex; height: 1.2em; line-height: 1.2em; clip-path: inset(0); }
+.roll-d > span { display: block; transform: translateY(calc(var(--d) * -1.2em)); transition: transform var(--spring-snappy-dur) var(--spring-snappy); }
+.roll-d > span::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; white-space: pre; display: block; }
+.roll-ch::before { content: attr(data-ch); }
+@media (prefers-reduced-motion: reduce) { .roll-d > span { transition: none; } }

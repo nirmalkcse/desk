@@ -14,7 +14,7 @@ import { useLook, useShown } from './look'
 import { isEmpty } from '../lib/query'
 import { feel, pulse } from '../lib/feel'
 import { CardFace } from './cards'
-import { Icon, shake } from './bits'
+import { Icon, shake, Roll } from './bits'
 import { setUI, toast } from './ui'
 
 function SortableCard({ id, i }: { id: ID; i: number }) {
@@ -45,7 +45,7 @@ function ColumnHead({ col, count, total }: { col: Column; count: number; total: 
         : <span onDoubleClick={() => setEdit(true)} title="Double-click to rename">{name}</span>}
       {!edit && !wipEdit && (
         <button className={'c num wip' + (over ? ' over' : '')} title={col.done ? '' : `Set a work-in-progress limit${total !== count ? ` (${total} cards in this column in total)` : ''}`} disabled={col.done}
-          onClick={() => setWipEdit(true)}>{col.wip != null ? `${total}/${col.wip}` : count}</button>
+          onClick={() => setWipEdit(true)}><Roll v={col.wip != null ? `${total}/${col.wip}` : count} /></button>
       )}
       {wipEdit && <input type="number" min="0" max="99" autoFocus aria-label="Work-in-progress limit (empty for none)" defaultValue={col.wip ?? ''} style={{ width: 64 }}
         onBlur={e => { const v = e.target.value.trim(); setWip(col.id, v === '' || Number(v) <= 0 ? null : Math.round(Number(v))); setWipEdit(false) }}
