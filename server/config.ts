@@ -38,6 +38,10 @@ export const config = {
   aiOpen: on(process.env.DESK_AI_OPEN),
   /** Open on the front door (sign in or create an account) when you're signed out. DESK_DOOR=off opens straight on your desk. */
   door: process.env.DESK_DOOR !== 'off',
+  /** Which address to listen on. The desktop app's built-in server uses 127.0.0.1, so only this computer can reach it. */
+  host: process.env.DESK_HOST || undefined,
+  /** A private server inside the desktop app: its first account looks after it, with no setup code to find. */
+  local: on(process.env.DESK_LOCAL),
   livekit: { url: process.env.LIVEKIT_URL ?? '', key: process.env.LIVEKIT_API_KEY ?? '', secret: process.env.LIVEKIT_API_SECRET ?? '' },
   origins: (process.env.DESK_ORIGINS ?? '').split(',').filter(Boolean),
 }

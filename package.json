@@ -11,15 +11,15 @@
     "typecheck": "tsc --noEmit",
     "server": "tsx watch server/index.ts",
     "start": "node --import tsx server/index.ts",
-    "desktop": "tauri dev",
-    "desktop:build": "tauri build",
     "check:security": "tsx server/security-check.ts",
     "backup": "tsx server/tools.ts backup",
     "restore": "tsx server/tools.ts restore",
     "check": "npm run typecheck && npm test && vite build",
     "check:crash": "tsx server/crash-check.ts",
     "check:servers": "tsx tests/servers.mts",
-    "check:browser": "node tests/run.mjs"
+    "check:browser": "node tests/run.mjs",
+    "desktop": "npm run build && node desktop/build.mjs && electron .",
+    "desktop:dist": "npm run build && node desktop/build.mjs && electron-builder --publish never"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -28,8 +28,6 @@
     "@node-saml/node-saml": "^5.2.0",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
-    "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-notification": "^2.8.1",
     "@tiptap/extension-collaboration": "^3.35.2",
     "@tiptap/extension-collaboration-caret": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
@@ -60,7 +58,6 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource/kalam": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
@@ -70,6 +67,9 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "axe-core": "^4.14.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "embedded-postgres": "^18.7.0-beta.19",
     "fake-indexeddb": "^6.2.9",
     "livekit-server-sdk": "^2.20.2",
@@ -82,5 +82,9 @@
     "ws": "^8.23.3",
     "y-websocket": "^3.1.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "main": "desktop/out/main.cjs",
+  "productName": "Desk",
+  "description": "Desk: a calm place to plan, focus and work together",
+  "author": "Desk contributors"
 }

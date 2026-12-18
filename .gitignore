@@ -15,3 +15,7 @@ desk-source.zip
 # Secrets written by setup.sh
 .env
 .env.*
+
+# Desktop app build output
+desktop/out
+release

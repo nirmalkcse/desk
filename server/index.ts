@@ -64,7 +64,7 @@ const healthy = async () => { try { return !!await app.db.get('SELECT 1 AS ok') 
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' }
 // The desktop app runs from its own origin; allow it (and any listed in DESK_ORIGINS) to call the API.
-const ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', ...config.origins])
+const ORIGINS = new Set(config.origins)
 let closing = false
 /** A document's words, without its shape. */
 function textOf(n: Y.XmlFragment | Y.XmlElement): string { return n.toArray().map(x => (x instanceof Y.XmlText ? x.toDelta().map((d: { insert: unknown }) => (typeof d.insert === 'string' ? d.insert : '')).join('') : x instanceof Y.XmlElement ? (x.nodeName === 'mention' ? String(x.getAttribute('label') ?? '') : textOf(x) + '\n') : '')).join('') }
@@ -174,4 +174,4 @@ process.on('unhandledRejection', e => log('unhandled', (e as Error)?.stack ?? e)
 process.on('uncaughtException', e => { log('crash', e.stack); void saveAll().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 5000).unref() })
 void offerSetupCode().catch(() => {}); nightly(saveAll); digest(); startHooks(); startRules(); startKeeping(); startStatus(); setInterval(() => void sweep().catch(() => {}), 86400_000).unref()
 if (process.env.SMTP_URL && !config.url) log('DESK_URL isn’t set, so links in emails point at localhost. Set it to the address people use.')
-server.listen(config.port, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))
+server.listen(config.port, config.host, () => log(`Desk server on :${config.port}${LK.url ? ` · calls via ${LK.url}` : ' · calls go browser to browser'} · data in ${config.home}`))

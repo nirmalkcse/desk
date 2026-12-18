@@ -1,0 +1,90 @@
+# Desk desktop installers (electron-builder). Build: npm run desktop:dist
+# Unsigned for now. To sign, add the secrets listed in .github/workflows/desktop.yml; nothing here changes.
+appId: app.desk.desktop
+productName: Desk
+copyright: Copyright © 2026 Desk contributors
+directories:
+  output: release
+  buildResources: desktop/build
+# The app itself is three small files; the web app and the server ride alongside as plain files.
+files:
+  - desktop/out/main.cjs
+  - desktop/out/preload.cjs
+  - desktop/setup.html
+  - desktop/assets/**
+  - package.json
+  - "!node_modules/**"
+extraResources:
+  - from: desktop/out/server.mjs
+    to: desk/server.mjs
+  - from: dist
+    to: desk/dist
+asar: true
+electronLanguages: [en-US, en-GB]
+
+win:
+  icon: desktop/build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  artifactName: Desk-Setup-${version}-${arch}.${ext}
+  # Signing: set WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD (or Azure Trusted Signing) in CI.
+nsis:
+  # A full wizard: welcome, licence, just me or everyone, folder, progress, finish.
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  license: LICENSE
+  installerIcon: desktop/build/icon.ico
+  uninstallerIcon: desktop/build/icon.ico
+  installerHeaderIcon: desktop/build/icon.ico
+  installerSidebar: desktop/build/installerSidebar.bmp
+  uninstallerSidebar: desktop/build/installerSidebar.bmp
+  installerHeader: desktop/build/installerHeader.bmp
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Desk
+  uninstallDisplayName: Desk
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  menuCategory: false
+  buildUniversalInstaller: false
+
+mac:
+  icon: desktop/build/icon.icns
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  artifactName: Desk-${version}-mac.${ext}
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: desktop/build/entitlements.mac.plist
+  entitlementsInherit: desktop/build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: Desk uses your camera when you turn it on in a room.
+    NSMicrophoneUsageDescription: Desk uses your microphone when you unmute in a room.
+  # Signing and notarization: set CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID in CI.
+dmg:
+  title: Desk ${version}
+  background: desktop/build/background.png
+  window: { width: 540, height: 380 }
+  iconSize: 96
+  contents:
+    - { x: 140, y: 190 }
+    - { x: 400, y: 190, type: link, path: /Applications }
+
+linux:
+  icon: desktop/assets/icon.png
+  category: Office
+  target: [AppImage]
+  artifactName: Desk-${version}-${arch}.${ext}
+
+publish:
+  provider: github
+  owner: nirmalkcse
+  repo: desk
+  releaseType: draft

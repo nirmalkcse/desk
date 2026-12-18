@@ -112,6 +112,8 @@ open.post('auth/signup', async a => {
   if (await app.db.get('SELECT 1 AS x FROM users WHERE email = ?', email)) no(409, 'email-taken')
   const u: User = { id: crypto.randomUUID(), email, name, color: Number.isInteger(b.color) && b.color >= 0 && b.color < 8 ? b.color : 5 }
   await app.db.run('INSERT INTO users (id, email, name, color, pass, created) VALUES (?, ?, ?, ?, ?, ?)', u.id, u.email, u.name, u.color, await hashPass(pass), Date.now())
+  // The desktop app's private server: whoever makes the first account there looks after it.
+  if (config.local && !await app.db.get('SELECT 1 AS x FROM server_admins')) await app.db.run('INSERT INTO server_admins (user_id, by_id, at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING', u.id, u.id, Date.now())
   if (canMail()) void ticket('verify', 60 * 24 * 3, u.id).then(t => mail(email, 'Confirm your email for Desk', [`Hello ${name},`, 'Please confirm this is your address, so you can get back in if you forget your password.'], { label: 'Confirm', href: `${ownUrl()}/#verify-${t}` }))
   return new Reply(201, await welcome(u, await newSession(u.id, a, 'password')))
 })

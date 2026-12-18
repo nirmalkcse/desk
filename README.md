@@ -265,23 +265,30 @@ Nothing to install, no accounts to open, no keys to buy. Details in [docs/api.md
 
 ## What's in Phase 4: desktop, AI and integrations
 
-### Desktop apps (Tauri 2, `src-tauri/`)
-- Native window for macOS and Windows (Linux too), about a tenth of an Electron app's size.
-- **Global quick add**: ⌥ Space / Alt+Space from anywhere opens Desk on the quick-add field.
-- **Menu-bar / tray timer**: the focus countdown shows in the macOS menu bar (tooltip on Windows); the tray menu
-  opens Desk, quick-adds, and starts or pauses the timer. Closing the window keeps Desk in the tray.
-- **Native notifications** when a focus block or break ends (in the browser: only when the tab is hidden and you allowed it).
-- One running copy: launching again focuses the open window.
+### Desktop apps (Windows and macOS, Electron, `desktop/`)
+- **A real installer.** Windows: a full wizard (welcome, licence, just you or everyone, folder, shortcuts, run
+  Desk), an uninstaller in Settings > Apps, x64 and ARM. macOS: a disk image to drag into Applications, one
+  universal build for Apple silicon and Intel.
+- **Where Desk lives, chosen on first run.** *On this computer*: a private Desk server runs inside the app, on
+  127.0.0.1 only, with its data in the app's own folder; the first account made there looks after it. *My team's
+  server*: the window opens your team's Desk address, so the app is always the same version as the server.
+  Change it any time from the tray or the menu.
+- **Quick add from anywhere**: ⌥ Space on a Mac, Alt+Shift+Space on Windows. **Tray / menu-bar timer**: the focus
+  countdown in the menu bar (tooltip on Windows); the tray opens Desk, quick-adds, and starts or pauses the timer.
+  Closing the window keeps Desk running there.
+- Native notifications, one running copy, the window reopens where you left it, links open in your browser, and
+  camera, microphone and screen sharing are allowed only for Desk's own pages.
+- **Updates** (Windows): published GitHub releases are downloaded in the background and offered on restart.
 
 ```bash
-npm run desktop          # dev window against the Vite dev server (needs Rust, and WebKitGTK on Linux)
-npm run desktop:build    # installers for the machine you're on
+npm run desktop        # build, then open the app from this checkout
+npm run desktop:dist   # installers for the machine you're on, in release/
 ```
 
-Mac and Windows installers are built by `.github/workflows/desktop.yml` when you push a tag like `v0.4.0`
-(draft GitHub release). Set the repository variable `DESK_SERVER_URL` so the desktop app can reach your Desk
-server for rooms, voice and AI; the server already allows the desktop app's origin. Apple signing and
-notarization secrets are listed in the workflow; unsigned builds show a warning on first open.
+Installers for Windows, macOS and Linux are built by `.github/workflows/desktop.yml` when you push a tag like
+`v0.5.0`, into a draft GitHub release. They're unsigned until you add the signing secrets listed in the workflow:
+until then Windows shows a SmartScreen notice (More info > Run anyway) and macOS asks you to allow Desk once in
+System Settings > Privacy & Security.
 
 ### AI assist (Claude, server-side)
 - **Break into steps** on any card: 3 to 7 first steps, pick which to keep, add as checklist items or cards.
@@ -314,7 +321,7 @@ Without credentials, AI buttons explain that AI isn't set up.
 | State | One immutable store (`src/lib/store.ts`) with named actions, undo/redo and an event log | Actions become Zero mutators; queries become Zero queries |
 | Storage | IndexedDB on device | Zero client replica, synced with Postgres |
 | Drag and drop | dnd-kit (pointer, touch and keyboard) | same |
-| Desktop | Tauri 2 shell (`src-tauri/`): global hotkey, tray timer, notifications | Signed releases |
+| Desktop | Electron app (`desktop/`): installer wizard, built-in or team server, global hotkey, tray timer, notifications, updates | Signed releases |
 | Rooms | Yjs over WebSocket (`server/index.ts`); calls over WebRTC, direct or through LiveKit | tldraw whiteboard, Zero for cards |
 
 Every write goes through a small named action (`addCard`, `moveCard`, `toggleDone`…), so adding the
@@ -344,7 +351,7 @@ src/rooms/ RoomPage, CallBar, Stage (screens, pointers), call, link (media), ses
 server/    index.ts (live documents, call set-up, time, AI, static app), ice.ts (STUN and TURN), accounts.ts (users, spaces, invites), ai.ts (Claude),
            security-check.ts, poke-timer.ts (dev helpers)
 src/lib/sync.ts  shared-space sync engine; auth.ts  account client
-src-tauri/ desktop shell (Rust): tray, global shortcut, notifications, single instance
+desktop/   desktop app (Electron): first-run setup, built-in server, tray, shortcut, notifications, installers
 src/styles.css   design tokens and components
 ```
 
