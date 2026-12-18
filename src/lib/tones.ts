@@ -1,5 +1,5 @@
 /*
- * Desk's own sound (docs/design-plan.md, "Knocks"): struck objects from Desk's world, rendered by the foley
+ * Desk's own sound (docs/design-plan.md, "Knocks"), a drop of water into a porcelain bowl by default: struck objects from Desk's world, rendered by the foley
  * engine from measured vibration modes, so nothing is a sample and nothing is synthetic. A tap for something
  * addressed to you; for a call, two knocks on a wooden door, then the same tap. No two strikes are identical.
  * Rules: nothing bright above ~6 kHz, a natural decay, peaks around -18 dB so it sits under music.
@@ -7,11 +7,15 @@
 import { humanise, renderParts, type Part } from '../rooms/sound/foley'
 import { prng } from '../rooms/sound/dsp'
 
-export type ToneId = 'porcelain' | 'brass' | 'drop'
+export type ToneId = 'drop' | 'porcelain' | 'brass'
 export type Knock = 'tap' | 'ring'
 interface Tone { name: string; says: string; tap: Part[] }
 
 export const TONES: Record<ToneId, Tone> = {
+  drop: { name: 'Drop', says: 'A drop of water into a porcelain bowl', tap: [
+    { kind: 'bubble', at: 0, peak: 0.55, f: 820, t60: 0.08, rise: 1.3, room: 0.3 },
+    { kind: 'impact', at: 0.018, peak: 0.4, material: 'ceramic', size: 2.2, hardness: 0.12, damp: 1.3, room: 0.35 },
+  ] },
   porcelain: { name: 'Porcelain', says: 'A felt mallet on a small porcelain bowl', tap: [
     { kind: 'impact', at: 0, peak: 0.9, material: 'ceramic', size: 1.8, hardness: 0.22, damp: 1.7, room: 0.32 },
     { kind: 'impact', at: 0, peak: 0.1, material: 'wood', size: 1.3, hardness: 0.3, room: 0.15 },
@@ -19,10 +23,6 @@ export const TONES: Record<ToneId, Tone> = {
   brass: { name: 'Brass', says: 'The same mallet on a brass cup, lower and warmer', tap: [
     { kind: 'impact', at: 0, peak: 0.75, material: 'metal', size: 2.5, hardness: 0.2, damp: 0.5, room: 0.3 },
     { kind: 'impact', at: 0, peak: 0.08, material: 'wood', size: 1.3, hardness: 0.3, room: 0.15 },
-  ] },
-  drop: { name: 'Drop', says: 'A drop of water into a porcelain bowl', tap: [
-    { kind: 'bubble', at: 0, peak: 0.55, f: 820, t60: 0.08, rise: 1.3, room: 0.3 },
-    { kind: 'impact', at: 0.018, peak: 0.4, material: 'ceramic', size: 2.2, hardness: 0.12, damp: 1.3, room: 0.35 },
   ] },
 }
 /** Two soft knocks on a wooden door, before the tap. */

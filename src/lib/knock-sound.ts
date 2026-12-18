@@ -11,7 +11,7 @@ let engine: Engine | null = null, loading: Promise<Engine> | null = null
 const load = () => (loading ??= Promise.all([import('./tones'), import('../rooms/sound/mix')]).then(([t, m]) => (engine = { renderKnock: t.renderKnock, impulseData: m.impulseData, ROOM: m.ROOM })))
 
 const KEY_ON = 'desk:knock-sound', KEY_TONE = 'desk:tone'
-export const DEFAULT_TONE: ToneId = 'porcelain'
+export const DEFAULT_TONE: ToneId = 'drop' // chosen by ear, 18 Dec 2026
 export const knockSoundOn = () => { try { return localStorage.getItem(KEY_ON) !== '0' } catch { return true } }
 export const setKnockSound = (on: boolean) => { try { localStorage.setItem(KEY_ON, on ? '1' : '0') } catch { /* private */ } }
 export const toneNow = (): ToneId => { try { const t = localStorage.getItem(KEY_TONE); return t === 'brass' || t === 'drop' || t === 'porcelain' ? t : DEFAULT_TONE } catch { return DEFAULT_TONE } }
