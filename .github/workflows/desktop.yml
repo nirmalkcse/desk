@@ -64,9 +64,15 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No certificate: building unsigned."; fi
+          EXTRA=""
+          if [ -z "$CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=false; echo "No certificate: building unsigned."
+            # A Mac refuses a completely unsigned app as "damaged"; an ad-hoc signature (free, no Apple account)
+            # gives the ordinary "unidentified developer" prompt instead, cleared once in Privacy & Security.
+            if [ "${{ matrix.os }}" = "macos-latest" ]; then EXTRA="-c.mac.identity=-"; fi
+          fi
           if [ "${{ github.event_name }}" = "push" ]; then PUBLISH=always; else PUBLISH=never; fi
-          npx electron-builder ${{ matrix.target }} --publish $PUBLISH
+          npx electron-builder ${{ matrix.target }} --publish $PUBLISH $EXTRA
 
       - name: Keep the installers with this run
         uses: actions/upload-artifact@v4
