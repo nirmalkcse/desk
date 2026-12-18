@@ -27,7 +27,7 @@ export function switchTheme(next: Theme) {
     flushSync(() => setPref('theme', next))
     if (next === 'system') delete root.dataset.theme; else root.dataset.theme = next
   }
-  feel('lamp')
+  feel('lamp', { on: !isDark(next) })
   now?.skipTransition() // clicked again partway: finish that one, start this one
   if (!document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return }
 

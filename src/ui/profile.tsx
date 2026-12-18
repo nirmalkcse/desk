@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, refreshMe, signOut, updateMe, useAuth, type Me } from '../lib/auth'
 import { setPref, useAppState } from '../lib/store'
-import { feel, SWITCH } from '../lib/feel'
+import { CHIMES, chimeNow, feel, readySound, setChime, SWITCH, type Chime } from '../lib/feel'
+import { play, prepare, setSpatial, spatialNow, type Spatial } from '../lib/sound'
 import { seedPhoto, squarePhoto } from '../lib/photos'
 import { AccountForm, Colours, Security } from './signin'
 import { Avatar } from './account'
@@ -16,7 +17,7 @@ import { Icon } from './bits'
 import { go } from './route'
 import { toast } from './ui'
 import { switchTheme } from './daylight'
-import { TONES, type ToneId } from '../lib/tones'
+import { TONES, type ToneId } from '../lib/knock-sound'
 import { knockSoundOn, ring, setKnockSound, setTone, tap, toneNow } from '../lib/knock-sound'
 import { canPush, pushing, setPushing } from '../lib/push'
 
@@ -136,10 +137,37 @@ function Appearance() {
       <label className="p-row"><span>Reduce transparency<small>Solid surfaces instead of frosted glass</small></span><input type="checkbox" role="switch" {...SWITCH} checked={isSolid} onChange={e => { try { localStorage.setItem('desk:solid', e.target.checked ? '1' : '0') } catch { /* private */ } setSolid(e.target.checked); applySolid(e.target.checked) }} /></label>
     </Group>
     <Group title="Feel">
-      <label className="p-row"><span>Sounds<small>Quiet paper and pencil sounds for what you do</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.sound} onChange={e => setPref('sound', e.target.checked)} /></label>
+      <label className="p-row"><span>Sounds<small>Real wood, paper, porcelain and pen for what you do, recorded, never synthesised</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.sound} onChange={e => { setPref('sound', e.target.checked); if (e.target.checked) { readySound(); setTimeout(() => feel('success'), 250) } }} /></label>
+      {s.prefs.sound && <ChimePick />}
+      <SpatialPick />
       <label className="p-row"><span>Haptics<small>A small tap on phones that can</small></span><input type="checkbox" role="switch" {...SWITCH} checked={s.prefs.haptics !== false} onChange={e => setPref('haptics', e.target.checked)} /></label>
     </Group>
   </>
+}
+
+/** The sound when focus time is up. */
+function ChimePick() {
+  const [c, set] = useState<Chime>(chimeNow)
+  return (
+    <div className="p-row p-tones" role="radiogroup" aria-label="When time is up"><span>When time is up<small>The kitchen timer’s ding</small></span>
+      <div className="tones">{(Object.keys(CHIMES) as Chime[]).map(k => (
+        <div key={k} className={'tone' + (c === k ? ' on' : '')}>
+          <button role="radio" aria-checked={c === k} className="tone-pick" onClick={() => { set(k); setChime(k); if (k !== 'piano') prepare('more'); feel('chime') }}><b>{CHIMES[k].name}</b><small>{CHIMES[k].says}</small></button>
+        </div>))}</div></div>
+  )
+}
+
+/** Headphones get sound from where it happens, through a measured human head; speakers get plain stereo. */
+function SpatialPick() {
+  const [v, set] = useState<Spatial>(spatialNow)
+  const pick = (x: Spatial) => { set(x); setSpatial(x); prepare('ui'); setTimeout(() => { play('tap', { az: -20 }); play('tap', { az: 20, delay: 0.32 }) }, 60) }
+  return (
+    <div className="p-row p-tones" role="radiogroup" aria-label="Listening on"><span>Listening on<small>With headphones, each sound comes from where it happens on screen</small></span>
+      <div className="tones">{([['headphones', 'Headphones', 'Sound all around you'], ['speakers', 'Speakers', 'Plain stereo']] as const).map(([k, n, says]) => (
+        <div key={k} className={'tone' + (v === k ? ' on' : '')}>
+          <button role="radio" aria-checked={v === k} className="tone-pick" onClick={() => pick(k)}><b>{n}</b><small>{says}</small></button>
+        </div>))}</div></div>
+  )
 }
 
 /** The way to the admin pages, for whoever runs this server; or the way to claim it with the code from its log. */
@@ -169,11 +197,11 @@ function Notifications() {
     <>
     <Group title="Sound">
       <label className="p-row"><span>Knock sounds<small>When someone calls you into a room, or something is addressed to you</small></span><input type="checkbox" role="switch" {...SWITCH} checked={on} onChange={e => { setOn(e.target.checked); setKnockSound(e.target.checked) }} /></label>
-      <div className="p-row p-tones" role="radiogroup" aria-label="Desk’s sound"><span>Desk’s sound<small>Struck objects, not synthesised. Each strike is a little different</small></span>
+      <div className="p-row p-tones" role="radiogroup" aria-label="Desk’s sound"><span>Desk’s sound<small>Real recordings of real objects. Each strike is a little different</small></span>
         <div className="tones">{(Object.keys(TONES) as ToneId[]).map(t => (
           <div key={t} className={'tone' + (tone === t ? ' on' : '')}>
             <button role="radio" aria-checked={tone === t} className="tone-pick" onClick={() => { setT(t); setTone(t); tap(t, true) }}><b>{TONES[t].name}</b><small>{TONES[t].says}</small></button>
-            <button className="btn sm ghost" aria-label={`Hear ${TONES[t].name} as a call`} onClick={() => { const stop = ring(t, true); stop() }}>Call</button>
+            <button className="btn sm ghost" aria-label={`Hear ${TONES[t].name} as a call`} onClick={() => { ring(t, true, 1) }}>Call</button>
           </div>))}</div></div>
     </Group>
     <Group title="When Desk is closed">

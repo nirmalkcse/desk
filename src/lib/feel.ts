@@ -11,6 +11,7 @@
  *  - Desktop: no web haptics; motion and sound (off until you turn it on) carry it.
  */
 import { getState } from './store'
+import { play, prepare } from './sound'
 
 export type Feel = 'tap' | 'success' | 'drop' | 'warn' | 'heavy' | 'chime' | 'peel' | 'stick' | 'pen' | 'lamp'
 type Class = 'selection' | 'light' | 'medium' | 'success' | 'warning' | 'error'
@@ -18,53 +19,42 @@ const CLASS: Record<Feel, Class> = { tap: 'selection', pen: 'selection', drop: '
 const PATTERN: Record<Class, number | number[]> = { selection: 8, light: 12, medium: 24, success: [10, 40, 16], warning: [20, 60, 20], error: [30, 50, 30, 50, 30] }
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator
 
-let ctx: AudioContext | null = null
-/** Ambient on Safari: mixes with your music and respects the silent switch. */
-function audio() { try { (navigator as Navigator & { audioSession?: { type: string } }).audioSession!.type = 'ambient' } catch { /* not Safari */ } return new AudioContext() }
-function tone(freqs: number[], dur: number, gain: number, type: OscillatorType = 'sine') {
-  try {
-    ctx ??= audio()
-    const t = ctx.currentTime
-    freqs.forEach((f, i) => {
-      const o = ctx!.createOscillator(), g = ctx!.createGain(), at = t + i * dur * 0.6
-      o.type = type; o.frequency.setValueAtTime(f, at)
-      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
-      o.connect(g).connect(ctx!.destination); o.start(at); o.stop(at + dur + 0.02)
-    })
-  } catch { /* no audio */ }
+/*
+ * Sound: real recordings from Desk's world (src/lib/sound.ts), not synthesised. A wooden key for a choice, a porcelain
+ * cup answering a wooden seat for "it worked", a card laid on a desk, a paper note pressed and peeled, a felt-tip
+ * stroke, two blocks meeting, two muted knocks on felt for "look again", the lamp's switch, a piano note when time's up.
+ */
+const CUE: Record<Feel, string> = { tap: 'tap', success: 'success', drop: 'drop', warn: 'warn', heavy: 'heavy', chime: 'chime', peel: 'peel', stick: 'stick', pen: 'pen', lamp: 'lamp-on' }
+export type Chime = 'piano' | 'bell' | 'porcelain'
+export const CHIMES: Record<Chime, { name: string; says: string }> = {
+  piano: { name: 'Piano', says: 'One soft note, let ring' },
+  bell: { name: 'Bell', says: 'A small hand bell, held lightly' },
+  porcelain: { name: 'Porcelain', says: 'A bowl struck twice with felt' },
 }
-/** Paper and pen are mostly noise: a hiss, shaped. `sweep` moves its colour from one pitch to another. */
-function rustle(dur: number, gain: number, sweep: [number, number], rough = 0) {
-  try {
-    ctx ??= audio()
-    const t = ctx.currentTime, n = Math.ceil(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0)
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (rough ? 0.45 + 0.55 * Math.abs(Math.sin((i / ctx.sampleRate) * rough)) : 1)
-    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
-    s.buffer = b; f.type = 'bandpass'; f.Q.value = 0.8
-    f.frequency.setValueAtTime(sweep[0], t); f.frequency.exponentialRampToValueAtTime(sweep[1], t + dur)
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + dur * 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    s.connect(f).connect(g).connect(ctx.destination); s.start(t)
-  } catch { /* no audio */ }
-}
-const SOUND: Partial<Record<Feel, () => void>> = {
-  peel: () => rustle(0.2, 0.07, [1400, 5200], 190),
-  stick: () => { rustle(0.07, 0.09, [2400, 700]); tone([150], 0.07, 0.04, 'sine') },
-  lamp: () => { rustle(0.03, 0.12, [2600, 900]); setTimeout(() => rustle(0.02, 0.07, [1800, 800]), 70) },
-  pen: () => rustle(0.42, 0.035, [3600, 4600], 46),
-  success: () => tone([1650, 2200], 0.06, 0.03, 'triangle'),
-  drop: () => tone([520], 0.05, 0.025, 'triangle'),
-  warn: () => tone([220], 0.12, 0.04, 'triangle'),
-  heavy: () => tone([160], 0.09, 0.05, 'triangle'),
-  chime: () => tone([660, 880], 0.5, 0.05),
+export const chimeNow = (): Chime => { try { const c = localStorage.getItem('desk:chime'); return c === 'bell' || c === 'porcelain' ? c : 'piano' } catch { return 'piano' } }
+export const setChime = (c: Chime) => { try { localStorage.setItem('desk:chime', c) } catch { /* private */ } }
+export const chimeCue = (c = chimeNow()) => c === 'piano' ? 'chime' : `chime-${c}`
+
+/** Loads the interface sounds ahead of their first use (when Sound is turned on, or on the first touch if it is). */
+export function readySound() { prepare('ui'); if (chimeNow() !== 'piano') prepare('more') }
+
+export interface FeelOpts {
+  /** Where it happened, so it's heard from there. Default: the last press. */
+  at?: Element | { x: number; y: number } | null
+  /** For the lamp: switched on (light) or off (dark). */
+  on?: boolean
 }
 
-export function feel(kind: Feel) {
+export function feel(kind: Feel, o: FeelOpts = {}) {
   if (getState().prefs.haptics !== false) {
     try {
       if (canVibrate) navigator.vibrate(PATTERN[CLASS[kind]])
     } catch { /* blocked */ }
   }
-  if (getState().prefs.sound) SOUND[kind]?.()
+  if (getState().prefs.sound) {
+    const cue = kind === 'lamp' ? (o.on === false ? 'lamp-off' : 'lamp-on') : kind === 'chime' ? chimeCue() : CUE[kind]
+    play(cue, { at: o.at })
+  }
 }
 
 /** A one-shot visual pulse on an element (the eye's half of the feedback). */

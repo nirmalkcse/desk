@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
     })())
     return
   }
-  e.respondWith((async () => { const hit = await caches.match(r); if (hit) return hit; const got = await fetch(r); if (got.ok && /\/(assets|icons|notes)\//.test(u.pathname)) { const c = await caches.open(CACHE); void c.put(r, got.clone()) } return got })())
+  e.respondWith((async () => { const hit = await caches.match(r); if (hit) return hit; const got = await fetch(r); if (got.ok && /\/(assets|icons|notes|sound)\//.test(u.pathname)) { const c = await caches.open(CACHE); void c.put(r, got.clone()) } return got })())
 })
 
 /*
