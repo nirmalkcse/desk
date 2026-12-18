@@ -14,6 +14,7 @@ import path from 'node:path'
 import { app, del, get, no, patch, post, Reply, type Ask, type User } from './api'
 import type { Val } from './db'
 import { config } from './config'
+import { delBlob, getBlob, putBlob } from './blobs'
 import { audit } from './audit'
 import { backup, listBackups } from './backup'
 import { canMail, mail } from './mail'
@@ -144,19 +145,19 @@ post('me/photo', async a => {
   for await (const c of a.req) { size += (c as Buffer).length; if (size > MAXPHOTO) no(413, 'too-big'); parts.push(c as Buffer) }
   const body = Buffer.concat(parts), type = kindOf(body); if (!type) no(400, 'not-a-photo')
   const v = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12) + '.' + type!.split('/')[1]
-  fs.mkdirSync(PHOTOS, { recursive: true }); fs.writeFileSync(path.join(PHOTOS, a.me.id), body)
+  await putBlob(`photo:${a.me.id}`, path.join(PHOTOS, a.me.id), body)
   await app.db.run('UPDATE users SET photo = ? WHERE id = ?', v, a.me.id)
   return new Reply(201, { photo: v })
 })
-del('me/photo', async a => { try { fs.rmSync(path.join(PHOTOS, a.me.id), { force: true }) } catch { /* gone */ } await app.db.run('UPDATE users SET photo = NULL WHERE id = ?', a.me.id); return { photo: null } })
+del('me/photo', async a => { try { await delBlob(`photo:${a.me.id}`, path.join(PHOTOS, a.me.id)) } catch { /* gone */ } await app.db.run('UPDATE users SET photo = NULL WHERE id = ?', a.me.id); return { photo: null } })
 /** Anyone signed in can see a face; the address carries the version, so it can be cached for good. */
 get('photos/:id', async a => {
   const id = a.params[0]; if (!/^[\w-]{8,60}$/.test(id)) no(404, 'not-found')
   const u = await app.db.get<{ photo: string | null }>('SELECT photo FROM users WHERE id = ?', id); if (!u?.photo) no(404, 'not-found')
-  const file = path.join(PHOTOS, id); if (!fs.existsSync(file)) no(404, 'not-found')
+  const bytes = await getBlob(`photo:${id}`, path.join(PHOTOS, id)); if (!bytes) no(404, 'not-found')
   const type = `image/${u!.photo!.split('.')[1] === 'jpeg' ? 'jpeg' : u!.photo!.split('.')[1]}`
   a.res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" })
-  a.res.end(fs.readFileSync(file)); return undefined
+  a.res.end(bytes); return undefined
 })
 
 /** For tests only: the code the log would show. */

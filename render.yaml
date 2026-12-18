@@ -1,0 +1,26 @@
+# Desk on Render's free tier, with its data in a free Neon Postgres database. Step by step: docs/hosting-render.md.
+# Nothing here costs money: one free web service, no disk (everything lives in Neon).
+services:
+  - type: web
+    name: desk
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      # Neon's *direct* connection string (pooling off): postgresql://…neon.tech/neondb?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: PORT
+        value: "8787"
+      # Render sits in front of Desk: believe its forwarded headers.
+      - key: DESK_PROXIES
+        value: "1"
+      # Neon keeps its own history; the free disk here is wiped on restart, so no backups to it.
+      - key: DESK_BACKUPS
+        value: "0"
+      # Attachments live in the database here: keep them small enough for Neon's free 0.5 GB.
+      - key: DESK_MAX_FILE_MB
+        value: "10"

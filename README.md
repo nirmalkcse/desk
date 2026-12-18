@@ -283,7 +283,8 @@ Nothing to install, no accounts to open, no keys to buy. Details in [docs/api.md
 - Native notifications, one running copy, the window reopens where you left it, links open in your browser, and
   camera, microphone and screen sharing are allowed only for Desk's own pages.
 - **A default server**: build with `DESK_DEFAULT_SERVER=https://…` (or the `DESK_SERVER_URL` repository variable in
-  CI) and the app opens it straight away. A free one on Oracle Cloud: [docs/hosting-oracle.md](docs/hosting-oracle.md).
+  CI) and the app opens it straight away. A free one with no card: Render and Neon, [docs/hosting-render.md](docs/hosting-render.md)
+  (or Oracle Cloud, [docs/hosting-oracle.md](docs/hosting-oracle.md)).
 
 ```bash
 npm run desktop        # build, then open the app from this checkout

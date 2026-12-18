@@ -111,6 +111,8 @@ const STEPS: string[] = [
   `CREATE TABLE push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at BIGINT NOT NULL);
    CREATE INDEX push_subs_user ON push_subs(user_id);
    ALTER TABLE users ADD COLUMN knocks TEXT`,
+  // 14. Photos and attachments, in the database when Desk runs on Postgres (blobs.ts).
+  `CREATE TABLE IF NOT EXISTS blobs (key TEXT PRIMARY KEY, data TEXT NOT NULL)`,
 ]
 
 /** Bring the database up to date. Safe to run every time, and by several servers at once. */

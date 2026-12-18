@@ -30,7 +30,7 @@ export const config = {
   /** Behind how many proxies (nginx, Caddy, a load balancer)? Their X-Forwarded-* headers are only believed if you say so. */
   proxies: Number(process.env.DESK_PROXIES ?? 0),
   /** The address people use, e.g. https://desk.example.com. Used in links and to insist on HTTPS. */
-  url: (process.env.DESK_URL ?? '').replace(/\/$/, ''),
+  url: (process.env.DESK_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, ''), // Render says where it is
   /** Who may create an account: anyone ('open'), or only people with an invitation ('invite'). */
   signup: (process.env.DESK_SIGNUP === 'invite' ? 'invite' : 'open') as 'open' | 'invite',
   /** Other places people can sign in with. See sso.ts. */
