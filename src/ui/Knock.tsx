@@ -22,7 +22,8 @@ const drop = (id: string) => { calls.find(c => c.id === id)?.stop(); set(calls.f
 const RING = 30_000
 
 /** A live notice arrived. Calls ring; what's addressed to you gets one soft tap; a hidden Desk shows a system notification. */
-export function heard(m: { id?: string; kind: string; by: string | null; byId?: string | null; color?: number | null; photo?: string | null; text: string; ref?: string | null; ring?: boolean }) {
+export function heard(m: { id?: string; kind: string; by: string | null; byId?: string | null; color?: number | null; photo?: string | null; text: string; ref?: string | null; ring?: boolean; hush?: boolean }) {
+  if (m.hush) return // from a space you've muted: it's in For you, quietly
   if (m.ring && m.ref && m.id) {
     if (calls.some(c => c.id === m.id)) return
     const call: Call = { id: m.id, by: m.by ?? 'Someone', byId: m.byId ?? null, color: m.color ?? 5, photo: m.photo ?? null, room: m.ref, name: m.text || 'a room', at: Date.now(), stop: ring() }

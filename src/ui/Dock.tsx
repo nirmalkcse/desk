@@ -5,7 +5,7 @@
  * Type and Enter adds to the current place; a few letters search everything. While you focus,
  * the dock's own bottom edge fills up as the progress bar.
  */
-import { canSeal, newPrivateId } from '../rooms/sealed'
+import { canSeal, newPrivateId } from '../rooms/ids'
 import { OrgMenu } from './org'
 import { myOrgs } from '../lib/sync'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'

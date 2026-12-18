@@ -47,13 +47,13 @@ input[type=checkbox][role=switch] {
 input[type=checkbox][role=switch]::after {
   content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; corner-shape: round;
   background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.12);
-  transition: translate var(--spring-snappy-dur) var(--spring-snappy), width var(--spring-micro-dur) var(--spring-micro);
+  transform-origin: left center; transition: translate var(--spring-snappy-dur) var(--spring-snappy), scale var(--spring-micro-dur) var(--spring-micro);
 }
 input[type=checkbox][role=switch]:checked { background: var(--sage); }
 input[type=checkbox][role=switch]:checked::after { translate: 16px 0; }
 /* Held down, the thumb stretches a little, the way it does on a phone. */
-input[type=checkbox][role=switch]:active::after { width: 24px; }
-input[type=checkbox][role=switch]:checked:active::after { translate: 12px 0; }
+input[type=checkbox][role=switch]:active::after { scale: 1.2 1; }
+input[type=checkbox][role=switch]:checked::after { transform-origin: right center; }
 input[type=checkbox][role=switch]:disabled { opacity: .45; cursor: default; }
 input[type=checkbox][role=switch]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .rise-row.toggle input[role=switch] { margin-left: auto; }
@@ -334,3 +334,21 @@ html.solid :is(.dock, .callbar, .toast, .rise, .pop, .overlay) { background-colo
 .tray .tray-row { transition: opacity var(--spring-swift-dur) var(--spring-swift), translate var(--spring-swift-dur) var(--spring-swift); }
 @starting-style { .tray .tray-row { opacity: 0; translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .presence .pfan, .tray .tray-row { transition: none; } }
+
+/* ── D6: the little things. ── */
+input, textarea, [contenteditable] { caret-color: var(--lake); }
+:root { accent-color: var(--lake); }
+h1, h2, h3, .t, .un-title { text-wrap: balance; }
+p, .sub, .empty-state p { text-wrap: pretty; }
+/* Scrollbars thin and quiet where the system draws them (Windows, Linux). */
+* { scrollbar-width: thin; scrollbar-color: light-dark(rgba(28,26,23,.22), rgba(255,255,255,.22)) transparent; }
+/* Days of the Logbook off screen aren't drawn until you scroll to them. */
+.lb-day { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+/* Printing a board or the Logbook gives a clean page: the work, not the furniture. */
+@media print {
+  .rail, .dock, .toasts, .knocks, .callbar, .viewbar, .examples-bar, .top .seg, .top .vmenu, .top .btn, .space-progress, .nextline { display: none !important; }
+  .app { padding-left: 0 !important; } .content { overflow: visible !important; padding-bottom: 0 !important; }
+  body, .main { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .board { overflow: visible !important; flex-wrap: wrap; } .card, .row { box-shadow: none !important; border: 1px solid #ddd; break-inside: avoid; }
+  * { animation: none !important; transition: none !important; }
+}

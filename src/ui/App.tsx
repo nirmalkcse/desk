@@ -1,11 +1,7 @@
-import type { CSSProperties } from 'react'
+import type { ComponentType, CSSProperties } from 'react'
 import { Safe } from './Safe'
-import { AskPage, FormPage } from './Forms'
 import { ConnectPage } from './Connect'
-import { StatusPage } from './Status'
 import { InboxPage } from './Post'
-import { Timeline } from './Timeline'
-import { Overview } from './Overview'
 import { ViewBar } from './ViewBar'
 import { OrgPage, TeamPage } from './org'
 import { ResetPage, SignedPage, VerifyPage } from './signin'
@@ -23,14 +19,8 @@ import { IconPick } from './IconPick'
 import { Desk, Drawer, ListView, Logbook } from './views'
 import { Backlog, Insights } from './agile'
 import { CalendarView } from './more'
-import { TableView } from './Table'
 import { AiDialog } from './ai'
-import { ImportExport } from './ImportExport'
 import { JoinPage, ShareDialog, SpacePresence } from './account'
-import { FrontDoor, ProfilePage, rememberBack } from './profile'
-import { AdminPage } from './AdminPage'
-import { CallBar, SpaceCall } from '../rooms/CallBar'
-import { FloatingPlayer } from '../rooms/Music'
 import { flipLamp, isDark } from './daylight'
 import { NotesHand, StuckNotes } from './notes'
 import { Icon } from './bits'
@@ -39,8 +29,9 @@ import { go, useRoute } from './route'
 import { Menu } from './ViewBar'
 import { FieldsDialog } from './Fields'
 import { touchRecent } from '../lib/recent'
-import { getAuth } from '../lib/auth'
+import { api, getAuth } from '../lib/auth'
 import { Wait } from './States'
+import { rememberBack } from './back'
 import { examplesIn, forgetExamples, useExamples } from '../lib/examples'
 import { saveMine, shareTemplate, templateFrom } from '../lib/templates'
 import { orgOf } from '../lib/sync'
@@ -63,6 +54,17 @@ function viewsFor(s: ReturnType<typeof useAppState>, id: string): View[] {
 const BARS = new Set<View>(['board', 'list', 'table', 'timeline', 'calendar'])
 const DocPage = lazy(() => import('./DocPage')), DocList = lazy(() => import('./DocPage').then(m => ({ default: m.DocList })))
 const RoomPage = lazy(() => import('../rooms/RoomPage'))
+// Pages most visits never open, and the call and music machinery (room sessions, Yjs, WebRTC), load when needed,
+// or quietly once the first screen is up, so the first screen comes sooner.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const named = <T,>(p: Promise<T>, k: keyof T) => p.then(m => ({ default: m[k] as unknown as ComponentType<any> }))
+const AskPage = lazy(() => named(import('./Forms'), 'AskPage')), FormPage = lazy(() => named(import('./Forms'), 'FormPage'))
+const StatusPage = lazy(() => named(import('./Status'), 'StatusPage')), Timeline = lazy(() => named(import('./Timeline'), 'Timeline')), Overview = lazy(() => named(import('./Overview'), 'Overview'))
+const TableView = lazy(() => named(import('./Table'), 'TableView')), ImportExport = lazy(() => named(import('./ImportExport'), 'ImportExport'))
+const FrontDoor = lazy(() => named(import('./profile'), 'FrontDoor')), ProfilePage = lazy(() => named(import('./profile'), 'ProfilePage')), AdminPage = lazy(() => named(import('./AdminPage'), 'AdminPage'))
+const CallBar = lazy(() => named(import('../rooms/CallBar'), 'CallBar')), SpaceCall = lazy(() => named(import('../rooms/CallBar'), 'SpaceCall')), FloatingPlayer = lazy(() => named(import('../rooms/Music'), 'FloatingPlayer'))
+const warm = () => { void import('../rooms/CallBar'); void import('../rooms/Music') }
+if (typeof window !== 'undefined') ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 4000 }) : setTimeout(warm, 2500))
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
@@ -127,7 +129,7 @@ function SpaceHeader({ id }: { id: string }) {
       </div>
       <span className="grow" />
       {sp.shared && <SpacePresence id={id} />}
-      <SpaceCall id={id} />
+      <Suspense fallback={null}><SpaceCall id={id} /></Suspense>
       <button className="btn share-btn" onClick={() => setUI({ share: id })}><Icon n="space" s={15} /><span>{sp.shared ? 'People' : 'Share'}</span></button>
       <SpaceMore id={id} team={team} undo={undo} />
       <div className="space-progress" role="img" aria-label={`${doneN} of ${all} cards done`} title={`${doneN} of ${all} done`}><i style={{ transform: `scaleX(${all ? doneN / all : 0})` }} /></div>
@@ -151,6 +153,9 @@ function ExamplesBar({ id }: { id: string }) {
 /** Everything a space can do that isn't the one thing you came for, in one place. */
 function SpaceMore({ id, team, undo }: { id: string; team: boolean; undo: () => void }) {
   const s = useAppState(), sp = s.spaces.find(x => x.id === id), [fields, setFields] = useState(false), [saving, setSaving] = useState(false)
+  const [muted, setMuted] = useState<number | null | undefined>(undefined) // until (0 for good), null when not muted, undefined while unknown
+  useEffect(() => { if (sp?.shared && getAuth()) void api<{ muted?: Record<string, number> }>('me/knocks').then(k => { const t = k.muted?.[id]; setMuted(t === undefined || (t && t < Date.now()) ? null : t) }, () => {}) }, [id, sp?.shared])
+  const mute = (until: number | null) => void api('me/knocks', 'PATCH', { mute: { space: id, until } }).then(() => { setMuted(until); toast(until === null ? 'You’ll hear from this space again' : until === 0 ? 'Muted until you turn it back on' : `Muted until ${new Date(until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`) }, () => toast('Couldn’t change that'))
   if (!sp) return null
   return <>
     <Menu name="More" label={<Icon n="more" s={17} />}>{close => <div className="pick list more-menu">
@@ -158,6 +163,10 @@ function SpaceMore({ id, team, undo }: { id: string; team: boolean; undo: () => 
       <button role="menuitem" onClick={() => { let rid = sp.roomId; if (!rid) { rid = newRoomId(); linkRoom(id, rid) } rememberRoom(rid, sp.name); go(`room-${rid}`); close() }}><Icon n="sound" s={15} />Room</button>
       <button role="menuitem" onClick={() => { setFields(true); close() }}><Icon n="keys" s={15} />Fields</button>
       <button role="menuitem" onClick={() => { setSaving(true); close() }}><Icon n="board" s={15} />Save as a template</button>
+      {muted !== undefined && <><hr />{muted !== null
+        ? <button role="menuitem" onClick={() => { mute(null); close() }}><Icon n="sound" s={15} />Unmute this space</button>
+        : <>{([['Mute for a day', 86400_000], ['Mute for a week', 7 * 86400_000], ['Mute until I turn it back on', 0]] as const).map(([l, ms]) =>
+          <button key={l} role="menuitem" onClick={() => { mute(ms ? Date.now() + ms : 0); close() }}><Icon n="sound" s={15} />{l}</button>)}</>}</>}
       <hr />
       <button role="menuitem" onClick={() => { archiveSpace(id); go('desk'); toast('Archived', undo); close() }}><Icon n="archive" s={15} />Archive space</button>
     </div>}</Menu>
@@ -247,7 +256,7 @@ export function App() {
         <div className="content page-in" ref={content} key={space ? `${route}:${view}` : route}>
           {space && <ExamplesBar id={space.id} />}
           {space && BARS.has(view) && viewsFor(s, space.id).includes('table') && <ViewBar spaceId={space.id} view={view} setView={v => setPref('views', { ...s.prefs.views, [space.id]: v })} canGroup={view !== 'board'} />}
-          <Safe reset={`${route}:${view}`}>
+          <Safe reset={`${route}:${view}`}><Suspense fallback={<Wait shape="page" label="Opening" />}>
           {space && view === 'board' && <Board spaceId={space.id} />}
           {space && view === 'list' && <ListView spaceId={space.id} />}
           {space && view === 'table' && <TableView spaceId={space.id} />}
@@ -276,7 +285,7 @@ export function App() {
           {route.startsWith('verify-') && <VerifyPage token={route.slice(7)} />}
           {route.startsWith('join-') && <JoinPage token={route.slice(5)} />}
           {route.startsWith('room-') && <Suspense fallback={<Wait shape="room" label="Opening the room" />}><RoomPage key={route} id={route.slice(5)} /></Suspense>}
-          </Safe>
+          </Suspense></Safe>
           <StuckNotes route={route} />
         </div>
       </main>
@@ -286,11 +295,10 @@ export function App() {
       {ui.cmd && <CommandMenu />}
       {ui.keys && <Shortcuts />}
       {ui.ai && <AiDialog key={ui.ai} />}
-      {ui.io && <ImportExport />}
+      {ui.io && <Suspense fallback={null}><ImportExport /></Suspense>}
       {ui.share && <ShareDialog id={ui.share} />}
       <Rail route={route} />
-      <CallBar route={route} />
-      <FloatingPlayer />
+      <Suspense fallback={null}><CallBar route={route} /><FloatingPlayer /></Suspense>
       <NotesHand route={route} />
       <Dock route={route} />
       <div className="toasts" aria-live="polite" style={{ '--n': ui.toasts.length } as CSSProperties}>

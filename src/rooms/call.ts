@@ -14,7 +14,8 @@ import { duckMusic } from './player'
 import { DIRECT_MAX, Mesh, relayed, type Health, type Link, type Tracks } from './link'
 import { closeRoom, openRoom, type Peer, type RoomSession } from './session'
 import type { Me } from './me'
-import { isPrivate, openId } from './sealed'
+import { isPrivate, openId } from './ids'
+import { callNow } from './callstate'
 
 export type CallState = 'off' | 'joining' | 'on'
 export interface Person extends Peer { isMe: boolean; tracks: Tracks; health: Health; talking: boolean }
@@ -80,7 +81,7 @@ class Call {
   private v = 0
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
   version = () => this.v
-  private bump = () => { this.v++; this.subs.forEach(f => f()) }
+  private bump = () => { this.v++; callNow.state = this.state; callNow.mic = this.mic; callNow.sharing = this.sharing; this.subs.forEach(f => f()) }
 
   get roomId() { return this.session?.id ?? null }
   get micTrack() { return this.mine.mic ?? null }

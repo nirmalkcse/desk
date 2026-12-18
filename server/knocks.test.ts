@@ -79,6 +79,14 @@ describe.each(makers)('knocks, on %s', (_n, make) => {
     expect((await s.call('PATCH', 'me/knocks', { quiet: { from: '25:00', to: '07:00' } }, ben.token)).body.quiet).toBeNull()
   })
 
+  it('a muted space still files its notices, but quietly; and mutes survive other settings', async () => {
+    await s.call('PATCH', 'me/knocks', { quiet: null, ring: false, mute: { space: 'sp1', until: 0 } }, ben.token)
+    await s.call('PATCH', 'me/knocks', { ring: true }, ben.token)
+    expect((await s.call('GET', 'me/knocks', undefined, ben.token)).body.muted).toEqual({ sp1: 0 })
+    await s.call('PATCH', 'me/knocks', { mute: { space: 'sp1', until: null } }, ben.token)
+    expect((await s.call('GET', 'me/knocks', undefined, ben.token)).body.muted).toEqual({})
+  })
+
   it('“Not now” reaches the caller at once', async () => {
     await s.call('PATCH', 'me/knocks', {}, ben.token); await invite()
     const n = (await s.call('GET', 'notices', undefined, ben.token)).body.list.find((x: any) => x.kind === 'invite')

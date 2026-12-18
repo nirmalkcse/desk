@@ -3,8 +3,12 @@
  * each so no two strikes are identical, played through a small warm room. Ambient on Safari, so it mixes with
  * music and respects the silent switch. On unless turned off in your profile; the tone is chosen there too.
  */
-import { renderKnock, type Knock, type ToneId } from './tones'
-import { impulseData, ROOM } from '../rooms/sound/mix'
+import type { Knock, ToneId } from './tones'
+
+// The sound engine (foley modes, the room) loads on the first touch of the page, not with the first screen.
+type Engine = { renderKnock: typeof import('./tones').renderKnock; impulseData: typeof import('../rooms/sound/mix').impulseData; ROOM: typeof import('../rooms/sound/mix').ROOM }
+let engine: Engine | null = null, loading: Promise<Engine> | null = null
+const load = () => (loading ??= Promise.all([import('./tones'), import('../rooms/sound/mix')]).then(([t, m]) => (engine = { renderKnock: t.renderKnock, impulseData: m.impulseData, ROOM: m.ROOM })))
 
 const KEY_ON = 'desk:knock-sound', KEY_TONE = 'desk:tone'
 export const DEFAULT_TONE: ToneId = 'porcelain'
@@ -19,19 +23,21 @@ function audio() {
   if (ctx) return ctx
   try { (navigator as Navigator & { audioSession?: { type: string } }).audioSession!.type = 'ambient' } catch { /* not Safari */ }
   ctx = new AudioContext()
-  const [l, r] = impulseData(ctx.sampleRate, ROOM), ir = ctx.createBuffer(2, l.length, ctx.sampleRate); ir.copyToChannel(l as Float32Array<ArrayBuffer>, 0); ir.copyToChannel(r as Float32Array<ArrayBuffer>, 1)
+  if (!engine) return ctx
+  const [l, r] = engine.impulseData(ctx.sampleRate, engine.ROOM), ir = ctx.createBuffer(2, l.length, ctx.sampleRate); ir.copyToChannel(l as Float32Array<ArrayBuffer>, 0); ir.copyToChannel(r as Float32Array<ArrayBuffer>, 1)
   room = ctx.createConvolver(); room.buffer = ir; const g = ctx.createGain(); g.gain.value = 0.22; room.connect(g).connect(ctx.destination)
   return ctx
 }
 /** Browsers only allow sound after someone has touched the page; this readies it on the first touch. */
-export function readyKnockSound() { const go = () => { void audio().resume().catch(() => {}); removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true) }; addEventListener('pointerdown', go, true); addEventListener('keydown', go, true) }
+export function readyKnockSound() { const go = () => { void load().then(() => { if (ctx && !room) { void ctx.close().catch(() => {}); ctx = null } void audio().resume().catch(() => {}) }); removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true) }; addEventListener('pointerdown', go, true); addEventListener('keydown', go, true) }
 function variant(t: ToneId, k: Knock): AudioBuffer {
   const c = audio(), key = `${t}-${k}`
   let list = made.get(key); if (!list) { list = []; made.set(key, list) }
-  if (list.length < 4) { const [L, R] = renderKnock(t, k, c.sampleRate, 101 + list.length * 37), b = c.createBuffer(2, L.length, c.sampleRate); b.copyToChannel(L as Float32Array<ArrayBuffer>, 0); b.copyToChannel(R as Float32Array<ArrayBuffer>, 1); list.push(b); return b }
+  if (list.length < 4) { const [L, R] = engine!.renderKnock(t, k, c.sampleRate, 101 + list.length * 37), b = c.createBuffer(2, L.length, c.sampleRate); b.copyToChannel(L as Float32Array<ArrayBuffer>, 0); b.copyToChannel(R as Float32Array<ArrayBuffer>, 1); list.push(b); return b }
   return list[Math.floor(Math.random() * list.length)]
 }
 function strike(t: ToneId, k: Knock, db = 0) {
+  if (!engine) { void load().then(() => strike(t, k, db)); return }
   const c = audio(); if (c.state !== 'running') return
   const s = c.createBufferSource(), g = c.createGain(); s.buffer = variant(t, k); g.gain.value = 10 ** (db / 20)
   s.connect(g); g.connect(c.destination); if (room) g.connect(room); s.start()

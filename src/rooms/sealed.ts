@@ -7,15 +7,17 @@ import * as Y from 'yjs'
 import * as aw from 'y-protocols/awareness'
 import { wsUrl } from '../lib/server'
 import { RoomConn } from './conn'
+import { isPrivate, openId, canSeal, newPrivateId } from './ids'
+export { isPrivate, openId, canSeal, newPrivateId }
 
 const BOX = 1, FLEETING = 2, WHOLE = 3, READY = 4, FOLD = 120
 const un64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-export const isPrivate = (id: string) => id.startsWith('priv-')
+
 /** The part the server may know. */
-export const openId = (id: string) => id.split('.')[0]
-export const canSeal = () => typeof crypto !== 'undefined' && !!crypto.subtle
+
+
 /** A new private room: its name, and the key that never leaves the link. */
-export const newPrivateId = () => `priv-${Array.from(crypto.getRandomValues(new Uint8Array(14)), n => 'abcdefghijkmnpqrstuvwxyz23456789'[n % 32]).join('')}.${b64(crypto.getRandomValues(new Uint8Array(32)))}`
+
 
 const text = new TextEncoder(), words = new TextDecoder()
 export async function keysFrom(id: string) {

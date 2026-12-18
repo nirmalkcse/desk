@@ -5,7 +5,7 @@
  * a live miniature of that place, with a field to add to it, so you can look in without leaving.
  * Wide screens only; on phones the dock's fan does this job.
  */
-import { canSeal, newPrivateId } from '../rooms/sealed'
+import { canSeal, newPrivateId } from '../rooms/ids'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Space } from '../lib/types'
 import { addSpaceFrom, cardsIn, cardsOf, colsOf, countOf, dueBetween, finishedBetween, inDrawer, liveSpaces, newRoomId, rememberRoom, toggleDone, undo, useAppState } from '../lib/store'

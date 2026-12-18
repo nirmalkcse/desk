@@ -9,6 +9,7 @@ import { feel, SWITCH } from '../lib/feel'
 import { seedPhoto, squarePhoto } from '../lib/photos'
 import { AccountForm, Colours, Security } from './signin'
 import { Avatar } from './account'
+import { applySolid, goBack, solid } from './back'
 import { RoomSetting } from './Post'
 import { Tools } from './Tools'
 import { Icon } from './bits'
@@ -19,11 +20,6 @@ import { TONES, type ToneId } from '../lib/tones'
 import { knockSoundOn, ring, setKnockSound, setTone, tap, toneNow } from '../lib/knock-sound'
 import { canPush, pushing, setPushing } from '../lib/push'
 
-/** Where to go once you're in: the page you came from. */
-export const rememberBack = (route: string) => { if (!/^(signin|me|admin)$/.test(route)) try { sessionStorage.setItem('desk:back', route) } catch { /* private mode */ } }
-const back = () => { try { return sessionStorage.getItem('desk:back') || 'desk' } catch { return 'desk' } }
-/** Back to where you were, unless you've already gone somewhere else meanwhile. */
-const goBack = () => { if (location.hash === '#signin') go(back()) }
 
 /** #signin: the front door. A page of its own, not a box over something else. */
 export function FrontDoor() {
@@ -36,9 +32,6 @@ export function FrontDoor() {
   )
 }
 
-/** Reduce transparency: solid surfaces instead of frosted glass, everywhere (Safari and Firefox don't pass on the system setting). */
-export const solid = () => { try { return localStorage.getItem('desk:solid') === '1' } catch { return false } }
-export const applySolid = (on = solid()) => document.documentElement.classList.toggle('solid', on)
 
 /** #me: your profile. Your badge, then everything about you, one section at a time. */
 export function ProfilePage() {

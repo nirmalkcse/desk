@@ -4,12 +4,45 @@ import type { Card, Field, FieldValue, ID } from './types'
 
 export interface Filter { q?: string; /** Account ids, plus 'me' and 'none'. */ who?: string[]; labels?: number[]; due?: 'late' | 'today' | 'week' | 'none'; priority?: number[]; goal?: string[]; state?: 'open' | 'done' | 'blocked'; f?: Record<ID, FieldValue[]> }
 export interface Look { filter: Filter; sort?: { by: string; dir: 1 | -1 }; group?: string }
-export interface Ctx { me?: ID | null; today?: string; blocked: (c: Card) => boolean }
+export interface Ctx { me?: ID | null; today?: string; blocked: (c: Card) => boolean; /** A person's name, for @name in the find field. */ nameOf?: (id: ID) => string | undefined }
+
+/**
+ * Words in the find field that filter instead of search: "urgent" "high" "medium" "low", "late" "overdue" "today"
+ * "this week", "done" "open" "waiting", and "@name" or "@me". Anything in quotes is searched as it's written.
+ */
+export interface Typed { text: string; priority?: number; due?: 'late' | 'today' | 'week'; state?: 'open' | 'done' | 'blocked'; who: string[] }
+const seen = new Map<string, Typed>()
+export function typed(q: string): Typed {
+  const had = seen.get(q); if (had) return had
+  const out: Typed = { text: '', who: [] }, words: string[] = []
+  const src = q.toLowerCase().replace(/"([^"]*)"/g, (_, x: string) => { words.push(x); return ' ' }).replace(/\bthis week\b/g, ' \u0001week ')
+  for (const w of src.split(/\s+/).filter(Boolean)) {
+    const pr = ({ urgent: 4, high: 3, medium: 2, low: 1 } as Record<string, number>)[w]
+    if (pr) out.priority = pr
+    else if (w === 'late' || w === 'overdue') out.due = 'late'
+    else if (w === 'today') out.due = 'today'
+    else if (w === '\u0001week') out.due = 'week'
+    else if (w === 'done' || w === 'finished') out.state = 'done'
+    else if (w === 'open') out.state = 'open'
+    else if (w === 'waiting' || w === 'blocked') out.state = 'blocked'
+    else if (w.startsWith('@') && w.length > 1) out.who.push(w.slice(1))
+    else words.push(w)
+  }
+  out.text = words.join(' ').trim()
+  if (seen.size > 200) seen.clear(); seen.set(q, out); return out
+}
 
 export const isEmpty = (f: Filter) => !Object.entries(f).some(([, v]) => (Array.isArray(v) ? v.length : typeof v === 'object' && v ? Object.values(v).some(x => (x as unknown[]).length) : v))
 export function matches(c: Card, f: Filter, ctx: Ctx): boolean {
   const today = ctx.today ?? todayKey()
-  if (f.q) { const q = f.q.toLowerCase(); if (!c.title.toLowerCase().includes(q) && !c.notes.toLowerCase().includes(q)) return false }
+  if (f.q) {
+    const t = typed(f.q)
+    if (t.text) { const q = t.text; if (!c.title.toLowerCase().includes(q) && !c.notes.toLowerCase().includes(q)) return false }
+    if (t.priority && (c.priority ?? 0) !== t.priority) return false
+    if (t.state === 'open' ? c.doneAt : t.state === 'done' ? !c.doneAt : t.state === 'blocked' && !ctx.blocked(c)) return false
+    if (t.due && !(c.due && (t.due === 'late' ? c.due < today && !c.doneAt : t.due === 'today' ? c.due === today : c.due >= today && c.due <= addDays(today, 7)))) return false
+    for (const w of t.who) { if (w === 'me' ? !ctx.me || c.assignee !== ctx.me : !c.assignee || !(ctx.nameOf?.(c.assignee) ?? '').toLowerCase().includes(w)) return false }
+  }
   if (f.who?.length && !f.who.some(w => (w === 'none' ? !c.assignee : w === 'me' ? !!ctx.me && c.assignee === ctx.me : c.assignee === w))) return false
   if (f.labels?.length && !f.labels.some(l => c.labels.includes(l))) return false
   if (f.priority?.length && !f.priority.includes(c.priority ?? 0)) return false

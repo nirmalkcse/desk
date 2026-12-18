@@ -1,6 +1,6 @@
 import { Glyph } from './Glyph'
 import { kindOf, type SpaceKind } from '../lib/kinds'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, getAuth } from '../lib/auth'
 import type { State } from '../lib/types'
 import { addSpace, cardById, getState, hasSample, liveSpaces, loadSample, removeSample, setPref, undo, redo, useAppState } from '../lib/store'
@@ -10,8 +10,7 @@ import { go } from './route'
 import { switchTheme } from './daylight'
 import { stuckIds, tidyUp } from './notes'
 import { getPlaces } from './paper/places'
-import { call, canShare } from '../rooms/call'
-import { askShare } from '../rooms/Stage'
+import { callNow, canShareScreen, loadCall } from '../rooms/callstate'
 import { forgiving, recent } from '../lib/recent'
 
 export interface Item { group: string; label: string; icon?: string; color?: number; kind?: SpaceKind; keys?: string[]; sub?: ReactNode; run: () => void }
@@ -19,6 +18,13 @@ export interface Item { group: string; label: string; icon?: string; color?: num
 const match = (label: string, q: string) => {
   const l = label.toLowerCase()
   return q.split(/\s+/).every(w => l.includes(w))
+}
+
+/** Every card's title and notes in lower case, worked out once per change to the cards, not once per keystroke. */
+const lows = new WeakMap<object, { title: string[]; notes: string[] }>()
+function lowered(cards: readonly { title: string; notes: string }[]) {
+  let l = lows.get(cards); if (!l) { l = { title: cards.map(c => c.title.toLowerCase()), notes: cards.map(c => (c.notes ?? '').toLowerCase()) }; lows.set(cards, l) }
+  return l
 }
 
 interface Hit { space: string; kind: string; id: string; card: string | null; title: string; snip: string }
@@ -32,10 +38,10 @@ function useFar(q: string, close: () => void): Item[] {
 
 export function CommandMenu() {
   const s = useAppState()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(''), dq = useDeferredValue(q) // typing never waits for the results
   const [sel, setSel] = useState(0)
   const close = () => setUI({ cmd: false })
-  const far = useFar(q, close), items = useMemo(() => { const here = buildItems(s, q, close), had = new Set(here.map(i => i.label)); const more = far.filter(f => !had.has(f.label)), at = here.findIndex(i => i.group === 'AI assist' || i.label.startsWith('New space')); return at < 0 ? [...here, ...more] : [...here.slice(0, at), ...more, ...here.slice(at)] }, [q, s, far]) // eslint-disable-line
+  const far = useFar(dq, close), items = useMemo(() => { const here = buildItems(s, dq, close), had = new Set(here.map(i => i.label)); const more = far.filter(f => !had.has(f.label)), at = here.findIndex(i => i.group === 'AI assist' || i.label.startsWith('New space')); return at < 0 ? [...here, ...more] : [...here.slice(0, at), ...more, ...here.slice(at)] }, [dq, s, far]) // eslint-disable-line
   const cur = Math.min(sel, items.length - 1)
   let last = ''
   return (
@@ -47,7 +53,8 @@ export function CommandMenu() {
           onKeyDown={e => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((cur + 1) % items.length) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((cur - 1 + items.length) % items.length) }
-            else if (e.key === 'Enter') { e.preventDefault(); items[cur]?.run() }
+            // Enter acts on what's typed, even if the list is still catching up with the last key.
+            else if (e.key === 'Enter') { e.preventDefault(); (dq === q ? items : buildItems(s, q, close))[dq === q ? cur : 0]?.run() }
             else if (e.key === 'Escape') { e.preventDefault(); close() }
           }} />
         <ul id="cmd-list" role="listbox">
@@ -74,10 +81,11 @@ export function CommandMenu() {
 export function buildItems(s: State, q: string, close: () => void): Item[] {
     const t = q.trim().toLowerCase()
   const theme = s.prefs.theme, here = liveSpaces(s).find(x => x.id === location.hash.slice(3) && x.shared)
-  const inCall: Item[] = call.state !== 'on' ? [] : [
-    { group: 'Call', label: call.mic ? 'Mute' : 'Unmute', icon: call.mic ? 'micoff' : 'mic', keys: ['M'], run: () => { void call.setMic(!call.mic); close() } },
-    ...(canShare() ? [{ group: 'Call', label: call.sharing ? 'Stop sharing your screen' : 'Share your screen', icon: 'screen', run: () => { close(); if (call.sharing) call.unshare(); else askShare() } }] : []),
-    { group: 'Call', label: 'Leave the call', icon: 'hang', run: () => { call.leave(); close() } },
+  // The call itself loads only when one of these is used.
+  const inCall: Item[] = callNow.state !== 'on' ? [] : [
+    { group: 'Call', label: callNow.mic ? 'Mute' : 'Unmute', icon: callNow.mic ? 'micoff' : 'mic', keys: ['M'], run: () => { void loadCall().then(({ call }) => call.setMic(!call.mic)); close() } },
+    ...(canShareScreen() ? [{ group: 'Call', label: callNow.sharing ? 'Stop sharing your screen' : 'Share your screen', icon: 'screen', run: () => { close(); if (callNow.sharing) void loadCall().then(({ call }) => call.unshare()); else void import('../rooms/Stage').then(m => m.askShare()) } }] : []),
+    { group: 'Call', label: 'Leave the call', icon: 'hang', run: () => { void loadCall().then(({ call }) => call.leave()); close() } },
   ]
   const actions: Item[] = [
     { group: 'Actions', label: 'New card', icon: 'plus', keys: ['N'], run: () => { close(); setTimeout(() => dispatchEvent(new Event('desk:quickadd')), 30) } },
@@ -116,8 +124,10 @@ export function buildItems(s: State, q: string, close: () => void): Item[] {
   }
   // APO-12 finds that very card.
   const k = /^([a-z][a-z0-9]{0,7})-(\d+)$/.exec(t), keyed = k ? new Set(s.spaces.filter(x => x.key?.toLowerCase() === k[1]).map(x => x.id)) : null, isKey = (c: { spaceId: string | null; n?: number }) => !!keyed && c.n === Number(k![2]) && keyed.has(c.spaceId ?? '')
-  const cards: Item[] = getState().cards
-    .filter(c => !c.archivedAt && (isKey(c) || match(c.title, t) || match(c.notes, t)))
+  const all = getState().cards, low = lowered(all), words = t.split(/\s+/).filter(Boolean)
+  const hit = (i: number) => words.every(w => low.title[i].includes(w)) || words.every(w => low.notes[i].includes(w))
+  const cards: Item[] = all
+    .filter((c, i) => !c.archivedAt && (isKey(c) || hit(i)))
     .sort((a, b) => Number(isKey(b)) - Number(isKey(a)) || Number(!!a.doneAt) - Number(!!b.doneAt) || b.updatedAt - a.updatedAt)
     .slice(0, 8)
     .map(c => ({ group: 'Cards', label: c.title || 'Untitled', icon: c.doneAt ? 'checks' : 'note', run: () => { setUI({ cmd: false, card: c.id }) } }))

@@ -30,10 +30,11 @@ export async function notice(to: string, kind: NoticeKind, n: { by?: User | null
   // One line per card and kind until it's been seen, so a burst of changes isn't a burst of noise.
   if (n.card && kind !== 'slip' && kind !== 'knock') await app.db.run('DELETE FROM notices WHERE user_id = ? AND card_id = ? AND kind = ? AND seen IS NULL AND by_id = ?', to, n.card, kind, n.by?.id ?? '')
   await app.db.run('INSERT INTO notices (id, user_id, at, show_at, kind, by_id, by_name, by_color, space_id, card_id, text, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, to, at, wait || at, kind, n.by?.id ?? '', n.by?.name ?? null, n.by?.color ?? null, n.space ?? null, n.card ?? null, (n.text ?? '').slice(0, 600), n.ref ?? null)
+  const hush = mutedNow(k, n.space) // a muted space still files its notices, quietly: no ring, no tap, no push
   if (!wait) {
-    nudge(to, { t: 'notice', id, kind, by: n.by?.name ?? null, byId: n.by?.id ?? null, color: n.by?.color ?? null, photo: n.by?.photo ?? null, text: (n.text ?? '').slice(0, 160), space: undefined, where: n.space ?? null, card: n.card ?? null, ref: n.ref ?? null, loud: kind === 'knock' || kind === 'invite', ring: kind === 'invite' })
+    nudge(to, { t: 'notice', id, hush, kind, by: n.by?.name ?? null, byId: n.by?.id ?? null, color: n.by?.color ?? null, photo: n.by?.photo ?? null, text: (n.text ?? '').slice(0, 160), space: undefined, where: n.space ?? null, card: n.card ?? null, ref: n.ref ?? null, loud: !hush && (kind === 'knock' || kind === 'invite'), ring: !hush && kind === 'invite' })
     // When Desk is closed: a push to every device they asked to be reached on, for what's addressed to them.
-    if (PUSHED.has(kind)) void push(to, { title: kind === 'invite' ? `${n.by?.name ?? 'Someone'} is calling you` : SAYS[kind](n.by?.name ?? 'Someone'), body: kind === 'invite' ? `Into ${n.text || 'a room'}` : (n.text ?? '').slice(0, 140), tag: kind === 'invite' ? `invite-${n.ref ?? id}` : id,
+    if (PUSHED.has(kind) && !hush) void push(to, { title: kind === 'invite' ? `${n.by?.name ?? 'Someone'} is calling you` : SAYS[kind](n.by?.name ?? 'Someone'), body: kind === 'invite' ? `Into ${n.text || 'a room'}` : (n.text ?? '').slice(0, 140), tag: kind === 'invite' ? `invite-${n.ref ?? id}` : id,
       url: kind === 'invite' && n.ref ? `#room-${n.ref}` : n.card ? `#s-${n.space}` : '#inbox', ring: kind === 'invite', urgent: kind === 'invite' || kind === 'knock' }).catch(() => {})
   }
   return wait ? 'break' : 'now'
@@ -139,7 +140,8 @@ export const SAYS: Record<NoticeKind, (who: string) => string> = { invite: w => 
 
 /** What reaches someone through a push when Desk is closed: only what's addressed to them. */
 const PUSHED = new Set<NoticeKind>(['invite', 'knock', 'mention', 'asked', 'handed', 'assigned', 'slip'])
-export interface Knocks { quiet?: { from: string; to: string } | null; tz?: number; ring?: boolean }
+export interface Knocks { quiet?: { from: string; to: string } | null; tz?: number; ring?: boolean; /** Spaces that stay quiet: id → until (ms; 0 for good). */ muted?: Record<string, number> }
+const mutedNow = (k: Knocks, space?: string | null) => !!space && k.muted?.[space] !== undefined && (k.muted[space] === 0 || k.muted[space] > Date.now())
 export async function knocksOf(user: string): Promise<Knocks> { try { return JSON.parse((await app.db.get<{ knocks: string | null }>('SELECT knocks FROM users WHERE id = ?', user))?.knocks || '{}') } catch { return {} } }
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
 /** Pure: if it's quiet hours for them right now (in their own time zone), when they end; else 0. */
@@ -153,8 +155,17 @@ export function quietUntil(k: Knocks, now = Date.now()): number {
 }
 get('me/knocks', async a => knocksOf(a.me.id))
 patch('me/knocks', async a => {
-  const b = await a.body(), hhmm = /^([01]\d|2[0-3]):[0-5]\d$/, quiet = b.quiet && hhmm.test(b.quiet.from) && hhmm.test(b.quiet.to) && b.quiet.from !== b.quiet.to ? { from: b.quiet.from, to: b.quiet.to } : null
-  const k: Knocks = { quiet, tz: Number.isInteger(b.tz) && Math.abs(b.tz) <= 840 ? b.tz : 0, ring: !!b.ring }
+  // Only what's sent changes: setting quiet hours doesn't forget your mutes, and the other way round.
+  const b = await a.body(), was = await knocksOf(a.me.id), hhmm = /^([01]\d|2[0-3]):[0-5]\d$/, k: Knocks = { ...was }
+  if ('quiet' in b) k.quiet = b.quiet && hhmm.test(b.quiet.from) && hhmm.test(b.quiet.to) && b.quiet.from !== b.quiet.to ? { from: b.quiet.from, to: b.quiet.to } : null
+  if ('tz' in b) k.tz = Number.isInteger(b.tz) && Math.abs(b.tz) <= 840 ? b.tz : 0
+  if ('ring' in b) k.ring = !!b.ring
+  if (b.mute && typeof b.mute.space === 'string' && b.mute.space.length < 80) {
+    const m = { ...(k.muted ?? {}) }, until = Number(b.mute.until)
+    if (b.mute.until === null) delete m[b.mute.space]; else m[b.mute.space] = Number.isFinite(until) && until >= 0 ? until : 0
+    for (const [id, t] of Object.entries(m)) if (t && t < Date.now()) delete m[id] // tidy away mutes that have run out
+    k.muted = Object.fromEntries(Object.entries(m).slice(-200))
+  }
   await app.db.run('UPDATE users SET knocks = ? WHERE id = ?', JSON.stringify(k), a.me.id); return k
 })
 /** Call someone into a room: it rings for them, on every screen they've let Desk reach. Only people you share something with. */
